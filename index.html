@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Neural Network Visual Atlas · 3Blue1Brown Style</title>
+<title>Neural Network Visual Atlas</title>
 <style>
   :root {
     --bg: #0B0D11;
@@ -14,7 +14,7 @@
     --ink-dim: #94A3B8;
     --muted: #64748B;
 
-    /* 3Blue1Brown (Manim) Semantic Palette */
+    /* Semantic Palette */
     --blue: #58C4DD;
     --teal: #5CD0B3;
     --yellow: #F4D348;
@@ -353,7 +353,7 @@
         <span class="brand-mark math"><i>f</i></span>
         <div class="brand-text">
           <span class="brand-title">Visual Atlas</span>
-          <span class="brand-sub">3Blue1Brown · Interactive</span>
+          <span class="brand-sub">AI for Science · Interactive</span>
         </div>
       </div>
       <button class="btn-toggle" id="btnToggle" type="button" title="Collapse / Expand Sidebar ([)">
@@ -387,6 +387,19 @@
 // MODEL CATALOG — Add a single entry here to include any future visualizer!
 // ============================================================================
 const GROUPS = [
+  {
+    title: 'Atlas',
+    items: [
+      {
+        id: 'overview',
+        name: 'Overview',
+        desc: 'Folding & Design timeline',
+        file: 'overview.html',
+        glyph: '<span style="font-size:13px">&#8862;</span>',
+        color: '#F4D348',
+      },
+    ],
+  },
   {
     title: 'Foundations',
     items: [
@@ -538,14 +551,19 @@ window.addEventListener('hashchange', () => {
   if (hashId && hashId !== activeId) selectModel(hashId, false);
 });
 
+window.addEventListener('message', e => {
+  if (e.data && e.data.type === 'select-model' && e.data.id) {
+    selectModel(e.data.id);
+  }
+});
+
 // Initialize
 buildNav();
 const savedCollapsed = (() => { try { return localStorage.getItem('visual_atlas_collapsed') === '1'; } catch (_) { return false; } })();
 if (savedCollapsed || window.innerWidth < 960) setCollapsed(true);
 
 const initialHash = location.hash.replace(/^#/, '');
-const savedId = (() => { try { return localStorage.getItem('visual_atlas_last'); } catch (_) { return null; } })();
-selectModel(initialHash || savedId || 'simplefold', !initialHash);
+selectModel(initialHash || 'overview', !initialHash);
 </script>
 </body>
 </html>

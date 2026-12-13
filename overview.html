@@ -1,0 +1,493 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Overview · Neural Network Visual Atlas</title>
+<style>
+  :root {
+    --bg: #0B0D11;
+    --grid: #141923;
+    --card-bg: rgba(16, 20, 29, 0.92);
+    --card-planned: rgba(14, 17, 24, 0.72);
+    --border: rgba(148, 163, 184, 0.16);
+    --border-dashed: rgba(148, 163, 184, 0.22);
+    --ink: #F1F5F9;
+    --ink-dim: #94A3B8;
+    --muted: #64748B;
+
+    /* Semantic Palette */
+    --blue: #58C4DD;
+    --teal: #5CD0B3;
+    --yellow: #F4D348;
+    --red: #FC6255;
+    --green: #83C167;
+    --purple: #C59CE0;
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    min-height: 100vh;
+    background-color: var(--bg);
+    background-image:
+      linear-gradient(to right, var(--grid) 1px, transparent 1px),
+      linear-gradient(to bottom, var(--grid) 1px, transparent 1px);
+    background-size: 40px 40px;
+    color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
+  }
+
+  .math {
+    font-family: "Latin Modern Math", "Computer Modern Serif", "STIX Two Math", "Times New Roman", Georgia, serif;
+    font-style: italic;
+  }
+  .mono {
+    font-family: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .page {
+    max-width: 1320px;
+    margin: 0 auto;
+    padding: 28px 32px 48px;
+  }
+
+  /* ---- Header ---- */
+  .hero {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 20px;
+    flex-wrap: wrap;
+    margin-bottom: 26px;
+    padding-bottom: 18px;
+    border-bottom: 1px solid var(--border);
+  }
+  .hero-left {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .hero-title {
+    margin: 0;
+    font-size: 24px;
+    font-weight: 700;
+    letter-spacing: -0.015em;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .hero-quote {
+    margin: 0;
+    font-size: 14px;
+    color: var(--ink-dim);
+  }
+  .hero-quote em {
+    color: var(--yellow);
+    font-family: "Latin Modern Math", Georgia, serif;
+    font-style: italic;
+  }
+
+  .hero-right {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .stat-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 12px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: rgba(16, 20, 29, 0.85);
+    font-size: 12px;
+    color: var(--ink-dim);
+  }
+  .dot-live {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--green);
+    box-shadow: 0 0 8px rgba(131, 193, 103, 0.8);
+    display: inline-block;
+  }
+  .dot-plan {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    border: 1.5px solid var(--muted);
+    display: inline-block;
+  }
+
+  .filter-group {
+    display: inline-flex;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    padding: 2px;
+  }
+  .filter-group button {
+    border: none;
+    background: transparent;
+    color: var(--ink-dim);
+    font-size: 12px;
+    font-weight: 500;
+    padding: 5px 11px;
+    border-radius: 7px;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  .filter-group button:hover { color: var(--ink); }
+  .filter-group button.active {
+    background: rgba(244, 211, 72, 0.16);
+    color: var(--yellow);
+    font-weight: 600;
+  }
+
+  /* ---- Swimlane Tracks ---- */
+  .track {
+    margin-bottom: 22px;
+    border-radius: 14px;
+    border: 1px solid var(--border);
+    background: rgba(12, 15, 22, 0.72);
+    padding: 16px 18px 18px;
+  }
+  .track-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 14px;
+  }
+  .track-title {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    font-size: 13.5px;
+    font-weight: 650;
+    letter-spacing: 0.02em;
+  }
+  .track-accent {
+    width: 9px;
+    height: 9px;
+    border-radius: 3px;
+  }
+  .track-sub {
+    font-size: 11.5px;
+    color: var(--muted);
+    font-weight: 400;
+  }
+  .track-scroll-hint {
+    font-size: 11px;
+    color: var(--muted);
+  }
+
+  .timeline-row {
+    display: flex;
+    align-items: stretch;
+    gap: 0;
+    overflow-x: auto;
+    padding: 4px 2px 10px;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(148, 163, 184, 0.25) transparent;
+  }
+  .timeline-row::-webkit-scrollbar { height: 6px; }
+  .timeline-row::-webkit-scrollbar-thumb {
+    background: rgba(148, 163, 184, 0.22);
+    border-radius: 99px;
+  }
+
+  .node-wrap {
+    display: flex;
+    align-items: center;
+    flex-shrink: 0;
+  }
+
+  .arrow-conn {
+    width: 30px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    color: rgba(148, 163, 184, 0.35);
+  }
+  .arrow-conn.live-edge {
+    color: rgba(244, 211, 72, 0.65);
+  }
+
+  /* ---- Model Cards ---- */
+  .mcard {
+    width: 212px;
+    min-height: 114px;
+    border-radius: 11px;
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 6px;
+    position: relative;
+    transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease, opacity 0.16s ease;
+    text-align: left;
+  }
+
+  .mcard.live {
+    background: var(--card-bg);
+    border: 1.4px solid rgba(131, 193, 103, 0.48);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+    cursor: pointer;
+  }
+  .mcard.live:hover {
+    transform: translateY(-2px);
+    border-color: var(--yellow);
+    box-shadow: 0 12px 28px rgba(244, 211, 72, 0.14);
+  }
+
+  .mcard.planned {
+    background: var(--card-planned);
+    border: 1.2px dashed var(--border-dashed);
+    cursor: default;
+  }
+  .mcard.planned:hover {
+    border-color: rgba(148, 163, 184, 0.42);
+  }
+
+  .mcard.dimmed {
+    opacity: 0.22;
+  }
+
+  .mcard-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .mcard-date {
+    font-size: 10.5px;
+    color: var(--muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .badge {
+    font-size: 9.5px;
+    font-weight: 650;
+    letter-spacing: 0.05em;
+    padding: 2px 6px;
+    border-radius: 999px;
+    flex-shrink: 0;
+  }
+  .badge.live {
+    background: rgba(131, 193, 103, 0.16);
+    color: var(--green);
+    border: 1px solid rgba(131, 193, 103, 0.45);
+  }
+  .badge.planned {
+    background: rgba(148, 163, 184, 0.08);
+    color: var(--muted);
+    border: 1px solid rgba(148, 163, 184, 0.2);
+  }
+
+  .mcard-name {
+    font-size: 15px;
+    font-weight: 650;
+    color: var(--ink);
+    line-height: 1.2;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .mcard.planned .mcard-name {
+    color: #CBD5E1;
+  }
+  .mcard.live .mcard-arrow {
+    color: var(--yellow);
+    font-size: 13px;
+    opacity: 0.75;
+    transition: transform 0.15s ease, opacity 0.15s ease;
+  }
+  .mcard.live:hover .mcard-arrow {
+    transform: translateX(3px);
+    opacity: 1;
+  }
+
+  .mcard-desc {
+    font-size: 11.5px;
+    line-height: 1.4;
+    color: var(--ink-dim);
+  }
+  .mcard.planned .mcard-desc {
+    color: var(--muted);
+  }
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="hero">
+    <div class="hero-left">
+      <h1 class="hero-title">
+        <span>Visual Atlas</span>
+        <span style="font-size:13px;font-weight:500;color:var(--teal);padding:2px 9px;border-radius:999px;border:1px solid rgba(92,208,179,0.32);background:rgba(92,208,179,0.08)">Roadmap &amp; Timeline</span>
+      </h1>
+      <p class="hero-quote"><em>"Don't try to understand it. Feel it."</em> &mdash; Focus on <strong>Protein Folding</strong> &amp; <strong>Protein Design</strong></p>
+    </div>
+    <div class="hero-right">
+      <div class="stat-pill" id="statPill"></div>
+      <div class="filter-group" id="filterGroup">
+        <button data-filter="all" class="active" type="button">All</button>
+        <button data-filter="live" type="button">Interactive</button>
+        <button data-filter="planned" type="button">Planned</button>
+      </div>
+    </div>
+  </header>
+
+  <main id="tracksRoot"></main>
+</div>
+
+<script>
+const TRACKS = [
+  {
+    id: 'folding',
+    title: 'Protein Folding',
+    sub: 'Structure Prediction Timeline',
+    accent: '#83C167',
+    nodes: [
+      { date: '2018.12 · GDM', name: 'AlphaFold 1', desc: 'Distance-map CNN + gradient folding', status: 'planned' },
+      { date: '2020.11 · GDM', name: 'AlphaFold 2', desc: 'Evoformer pair track + SE(3) IPA', status: 'planned' },
+      { date: '2021.07 · Baker', name: 'RoseTTAFold', desc: 'Three-track 1D/2D/3D network', status: 'planned' },
+      { date: '2022.07 · Meta', name: 'ESMFold', desc: 'Single-sequence PLM + folding trunk', status: 'planned' },
+      { date: '2024.05 · GDM', name: 'AlphaFold 3', desc: 'Pairformer + all-atom diffusion', status: 'planned' },
+      { date: '2025.09 · Apple', name: 'SimpleFold', desc: 'Pure Transformer + all-atom flow matching', status: 'live', modelId: 'simplefold', file: 'simplefold-explainer.html' },
+      { date: '2026.02 · Isomorphic', name: 'IsoDDE', desc: 'Next-gen biomolecular structure engine', status: 'planned' },
+      { date: '2026.05 · ESM / Biohub', name: 'ESMFold2', desc: 'Scaled language-guided folding', status: 'planned' },
+      { date: '2026.11 · SimpleX', name: 'Tetra-1', desc: 'Unified biomolecular folding model', status: 'planned' },
+      { date: '2026.12 · Apple', name: 'SimpleFold2', desc: 'All-atom biomolecular co-folding', status: 'planned' },
+    ]
+  },
+  {
+    id: 'structure-design',
+    title: 'Protein Design',
+    sub: 'De Novo Backbone & All-Atom Design Timeline',
+    accent: '#5CD0B3',
+    nodes: [
+      { date: '1998+ · Baker', name: 'Rosetta', desc: 'Physics-based energy & fragment assembly', status: 'planned' },
+      { date: '2022.12 · Baker', name: 'RFdiffusion', desc: 'SE(3) frame diffusion for de novo backbones', status: 'planned' },
+      { date: '2025.06 · Chai', name: 'Chai-2', desc: 'Zero-shot all-atom antibody & binder design', status: 'planned' },
+      { date: '2026.10 · GDM', name: 'AlphaProtein Novo', desc: 'Generative de novo protein design', status: 'planned' },
+      { date: '2026.11 · Molence', name: 'Mol-1', desc: 'Unified molecular & protein design', status: 'planned' },
+      { date: '2026.12 · Aureka', name: 'OpenDDE v2', desc: 'Open unified drug & protein design', status: 'planned' },
+    ]
+  },
+  {
+    id: 'foundations',
+    title: 'Foundations & Generative Primitives',
+    sub: 'Core Building Blocks Behind Modern Protein Models',
+    accent: '#F4D348',
+    nodes: [
+      { date: '1986 · Foundations', name: 'RNN', desc: 'Recurrent hidden state & BPTT', status: 'live', modelId: 'rnn', file: 'rnn-explainer.html' },
+      { date: '2017.06 · Google', name: 'Transformer', desc: 'Multi-head attention & KV cache', status: 'live', modelId: 'transformer', file: 'transformer-explainer.html' },
+      { date: '2020.06 · DDPM', name: 'Image Diffusion', desc: 'Gaussian noising & U-Net denoiser', status: 'live', modelId: 'diffusion', file: 'diffusion-explainer.html' },
+      { date: '2022.10 · Rectified', name: 'Flow Matching', desc: 'Straight velocity fields & Euler ODE', status: 'live', modelId: 'flow-matching', file: 'flow-matching-explainer.html' },
+      { date: '2024 · Discrete', name: 'Text Diffusion', desc: 'Masked bidirectional parallel decoding', status: 'live', modelId: 'text-diffusion', file: 'text-diffusion-explainer.html' },
+    ]
+  }
+];
+
+let currentFilter = 'all';
+
+function openModel(node) {
+  if (!node.modelId) return;
+  if (window.parent && window.parent !== window) {
+    window.parent.postMessage({ type: 'select-model', id: node.modelId }, '*');
+  } else {
+    window.location.href = node.file;
+  }
+}
+
+function renderStats() {
+  let live = 0, planned = 0;
+  for (const t of TRACKS) {
+    for (const n of t.nodes) {
+      if (n.status === 'live') live++;
+      else planned++;
+    }
+  }
+  document.getElementById('statPill').innerHTML =
+    `<span class="dot-live"></span><strong style="color:var(--ink)">${live}</strong> Interactive` +
+    `<span style="opacity:0.35">|</span>` +
+    `<span class="dot-plan"></span><strong style="color:var(--ink-dim)">${planned}</strong> Planned`;
+}
+
+function renderTracks() {
+  const root = document.getElementById('tracksRoot');
+  root.innerHTML = TRACKS.map(track => {
+    const cardsHtml = track.nodes.map((node, i) => {
+      const isLive = node.status === 'live';
+      const dimmed = (currentFilter === 'live' && !isLive) || (currentFilter === 'planned' && isLive);
+      const arrow = i < track.nodes.length - 1
+        ? `<div class="arrow-conn ${isLive ? 'live-edge' : ''}">
+             <svg width="22" height="12" viewBox="0 0 22 12" fill="none">
+               <line x1="1" y1="6" x2="17" y2="6" stroke="currentColor" stroke-width="1.5" ${isLive ? '' : 'stroke-dasharray="3 2.5"'}/>
+               <polyline points="13,2 18.5,6 13,10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+             </svg>
+           </div>`
+        : '';
+
+      const tag = isLive ? 'button' : 'div';
+      const extraAttr = isLive ? `type="button" data-model="${node.modelId}" data-file="${node.file}"` : '';
+      return `<div class="node-wrap">
+        <${tag} class="mcard ${node.status}${dimmed ? ' dimmed' : ''}" ${extraAttr}>
+          <div class="mcard-top">
+            <span class="mcard-date mono">${node.date}</span>
+            <span class="badge ${node.status}">${isLive ? 'LIVE' : 'PLANNED'}</span>
+          </div>
+          <div class="mcard-name">
+            <span>${node.name}</span>
+            ${isLive ? '<span class="mcard-arrow">&rarr;</span>' : ''}
+          </div>
+          <div class="mcard-desc">${node.desc}</div>
+        </${tag}>
+        ${arrow}
+      </div>`;
+    }).join('');
+
+    const liveCount = track.nodes.filter(n => n.status === 'live').length;
+    return `<section class="track">
+      <div class="track-head">
+        <div class="track-title">
+          <span class="track-accent" style="background:${track.accent}"></span>
+          <span>${track.title}</span>
+          <span class="track-sub">&middot; ${track.sub}</span>
+        </div>
+        <span class="track-scroll-hint mono">${liveCount}/${track.nodes.length} live &rarr;</span>
+      </div>
+      <div class="timeline-row">${cardsHtml}</div>
+    </section>`;
+  }).join('');
+
+  root.querySelectorAll('.mcard.live').forEach(btn => {
+    btn.addEventListener('click', () => {
+      openModel({ modelId: btn.dataset.model, file: btn.dataset.file });
+    });
+  });
+}
+
+document.querySelectorAll('#filterGroup button').forEach(btn => {
+  btn.addEventListener('click', () => {
+    currentFilter = btn.dataset.filter;
+    document.querySelectorAll('#filterGroup button').forEach(b => b.classList.toggle('active', b === btn));
+    renderTracks();
+  });
+});
+
+renderStats();
+renderTracks();
+</script>
+</body>
+</html>

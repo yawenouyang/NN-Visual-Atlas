@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Recurrent Neural Network · 3Blue1Brown Visual Style</title>
+<title>Recurrent Neural Network · Visual Atlas</title>
 <style>
   :root {
     /* Authentic 3Blue1Brown (Manim) Palette */
@@ -409,7 +409,7 @@
         <button id="btnUnfold" class="active" type="button">Unfolded</button>
         <button id="btnFold" type="button">Folded</button>
       </div>
-      <button id="btnPhrase" class="btn-ghost mono" type="button">"not very good"</button>
+      <button id="btnPhrase" class="btn-ghost mono" type="button">"Pro · Ala · Leu"</button>
       <button id="btnPlay" class="btn-ghost" type="button">Pause</button>
     </div>
   </div>
@@ -441,26 +441,26 @@ const D_OUT = 2;
 
 const PHRASES = [
   {
-    label: '"not very good"',
+    label: '"Pro · Ala · Leu"',
     tokens: [
-      { word: 'not',  x: [0.00, 1.00, 0.10] }, // [Positive, Negation, Degree]
-      { word: 'very', x: [0.00, 0.00, 1.00] },
-      { word: 'good', x: [1.00, 0.00, 0.20] }
+      { word: 'Pro', x: [0.00, 1.00, 0.10] }, // [Helix Prop., Pro Breaker, Packing]
+      { word: 'Ala', x: [0.00, 0.00, 1.00] },
+      { word: 'Leu', x: [1.00, 0.00, 0.20] }
     ]
   },
   {
-    label: '"so very good"',
+    label: '"Glu · Ala · Leu"',
     tokens: [
-      { word: 'so',   x: [0.25, 0.00, 0.85] },
-      { word: 'very', x: [0.00, 0.00, 1.00] },
-      { word: 'good', x: [1.00, 0.00, 0.20] }
+      { word: 'Glu', x: [0.25, 0.00, 0.85] },
+      { word: 'Ala', x: [0.00, 0.00, 1.00] },
+      { word: 'Leu', x: [1.00, 0.00, 0.20] }
     ]
   }
 ];
 
-const IN_NAMES  = ['Positive', 'Negation', 'Degree'];
-const HID_NAMES = ['Pos Sentiment', 'Neg Memory', 'Amplifier', 'Flip State'];
-const OUT_NAMES = ['Negative', 'Positive'];
+const IN_NAMES  = ['Helix Prop.', 'Pro Breaker', 'Packing'];
+const HID_NAMES = ['H-bond State', 'Kink Memory', 'Core Pack', 'Breaker Flip'];
+const OUT_NAMES = ['Coil', 'Helix'];
 
 // W_xh: 4 x 3
 const W_XH = [
@@ -497,17 +497,17 @@ const softmaxVec = (z) => {
   return e.map(v => v / s);
 };
 
-// Ground-truth Teacher Forcing target labels per phrase (0 = Neg, 1 = Pos)
+// Ground-truth Teacher Forcing target labels per peptide motif (0 = Coil, 1 = Helix)
 const PHRASE_TARGETS = [
-  [0, 0, 0], // "not very good" -> Neg
-  [1, 1, 1]  // "so very good"  -> Pos
+  [0, 0, 0], // "Pro · Ala · Leu" -> Coil (Proline breaks α-helix)
+  [1, 1, 1]  // "Glu · Ala · Leu" -> Helix
 ];
 
-// Autoregressive Generation Vocabulary & 4x4 Readout (uses same W_XH, W_HH0!)
+// Autoregressive Peptide Generation Vocabulary & 4x4 Readout (uses same W_XH, W_HH0!)
 const GEN_VOCAB = [
-  { word: 'very',  x: [ 0.00, 0.00, 1.00] },
-  { word: 'good',  x: [ 1.00, 0.00, 0.20] },
-  { word: 'bad',   x: [-1.00, 0.20, 0.15] },
+  { word: 'Ala',   x: [ 0.00, 0.00, 1.00] },
+  { word: 'Leu',   x: [ 1.00, 0.00, 0.20] },
+  { word: 'Gly',   x: [-1.00, 0.20, 0.15] },
   { word: '⟨eos⟩', x: [ 0.00, 0.00, 0.00] }
 ];
 const W_GEN = [
@@ -562,7 +562,7 @@ function solveBPTT(rnn, phraseIdx, rho) {
       t: t + 1,
       word: st.word,
       targetIdx: tgt,
-      targetLabel: tgt === 0 ? 'Neg' : 'Pos',
+      targetLabel: tgt === 0 ? 'Coil' : 'Helix',
       yStar,
       loss,
       dLogits,
@@ -1617,7 +1617,7 @@ function rebuildOverlayLabels() {
       const probs = state.rnn.steps[s].probs;
       const isNeg = probs[0] >= 0.5;
       const tagCol = isNeg ? 'var(--red)' : 'var(--green)';
-      const tagTxt = isNeg ? 'Neg' : 'Pos';
+      const tagTxt = isNeg ? 'Coil' : 'Helix';
       yLbl.innerHTML = `<span class="math" style="color:var(--green);font-size:17px"><i>&#375;</i><sub>${sub}</sub></span> <span class="mono" style="font-size:11.5px;color:${tagCol};margin-left:4px">${tagTxt}</span>`;
       const act = Math.floor(((state.clock % 3) + 3) % 3);
       const op = s === act ? 1 : clamp(1 - state.foldK * 1.3, 0, 1);
@@ -2320,7 +2320,7 @@ function renderPanel() {
       W_hy: {
         sym: '<span class="math" style="color:var(--green);font-size:18px"><i>W</i><sub><i>hy</i></sub></span>',
         title: 'Shared Output Readout (2 × 4)',
-        desc: 'Maps the 4 hidden neurons to Negative (Neg) and Positive (Pos) class scores',
+        desc: 'Maps the 4 hidden neurons to Coil (disordered) and α-Helix propensity scores',
         M: W_HY,
         cls: ''
       }
@@ -2337,8 +2337,8 @@ function renderPanel() {
             ? `<div>• Self-loop <span class="mono" style="color:var(--blue)">W_hh[2,2] = ${(0.94 * state.rho).toFixed(2)}</span>: controls how many steps the negation memory from <span class="mono">"not"</span> persists.</div>
                <div>• Cross-coupling <span class="mono" style="color:var(--blue)">W_hh[4,2] = ${(1.68 * state.rho).toFixed(2)}</span>: when negation memory is active, seeing <span class="mono">"good"</span> flips the sentiment.</div>`
             : sel.kind === 'W_xh'
-            ? `<div>• Column 1 encodes "Positive" (<span class="mono">"good"</span> drives neuron 1); Column 2 encodes "Negation" (<span class="mono">"not"</span> drives neuron 2).</div>`
-            : `<div>• Row 1 scores Negative and Row 2 scores Positive, then <span class="mono">softmax</span> normalizes them into the top output probabilities.</div>`
+            ? `<div>• Column 1 encodes Helix Propensity (<span class="mono">"Leu"</span> drives neuron 1); Column 2 encodes Proline Breaker (<span class="mono">"Pro"</span> drives neuron 2).</div>`
+            : `<div>• Row 1 scores Coil and Row 2 scores α-Helix, then <span class="mono">softmax</span> normalizes them into the top output probabilities.</div>`
           }
         </div>
       </div>
@@ -2369,7 +2369,7 @@ function renderPanel() {
     panelTitle.innerHTML = `
       <span class="math" style="color:var(--blue);font-size:18px"><i>x</i><sub>${st.t}</sub></span>
       <span>Input Vector at <i>t</i> = ${st.t} <span class="mono">"${st.word}"</span></span>
-      <span class="panel-desc">3 input neurons encode: [Positive, Negation, Degree]</span>
+      <span class="panel-desc">3 input neurons encode biophysical features: [Helix Prop., Pro Breaker, Packing]</span>
     `;
     panelBody.innerHTML = `
       <div class="matrix-eq" style="justify-content:flex-start;gap:24px">
