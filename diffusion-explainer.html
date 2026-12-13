@@ -1,0 +1,3195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Image Diffusion (DDPM) · 3Blue1Brown Visual Style</title>
+<style>
+  :root {
+    --bg: #0B0D11;
+    --bg-panel: rgba(16, 20, 28, 0.94);
+    --grid: #141923;
+    --border: rgba(148, 163, 184, 0.18);
+    --ink: #F1F5F9;
+    --ink-dim: #94A3B8;
+    --muted: #64748B;
+
+    /* Authentic 3Blue1Brown (Manim) Semantic Palette */
+    --blue: #58C4DD;     /* Clean image x_0 & positive signal */
+    --teal: #5CD0B3;     /* Intermediate noisy states x_t & U-Net features */
+    --yellow: #F4D348;   /* Weight-shared U-Net ε_θ, schedule ᾱ_t & focal spotlight */
+    --red: #FC6255;      /* Gaussian noise ε & predicted noise ε̂_θ */
+    --green: #83C167;    /* Denoised output x̂_0 / x_{t-1} */
+    --purple: #9A72AC;   /* Sinusoidal time embedding t & prompt conditioning */
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    min-height: 100vh;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Inter", "PingFang SC", "Hiragino Sans GB", sans-serif;
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
+  }
+
+  /* Computer Modern / LaTeX Math Typography */
+  .math {
+    font-family: "Latin Modern Math", "Computer Modern Serif", "STIX Two Math", "Cambria Math", "Times New Roman", Georgia, serif;
+    letter-spacing: 0.01em;
+  }
+  .math i { font-style: italic; }
+  .math sub { font-size: 0.68em; vertical-align: -0.24em; margin-left: 0.02em; }
+  .math sup { font-size: 0.68em; vertical-align: 0.44em; }
+  .mbar {
+    display: inline-block;
+    border-top: 1.25px solid currentColor;
+    line-height: 0.92;
+    padding-top: 1.5px;
+  }
+  .mhat {
+    position: relative;
+    display: inline-block;
+  }
+  .mhat::before {
+    content: "\02C6";
+    position: absolute;
+    top: -0.26em;
+    left: 58%;
+    transform: translateX(-50%);
+    font-style: normal;
+    font-size: 0.9em;
+    line-height: 1;
+    pointer-events: none;
+  }
+  .radic {
+    display: inline-flex;
+    align-items: baseline;
+  }
+  .radic-body {
+    border-top: 1.25px solid currentColor;
+    padding: 2.5px 2px 0 1.5px;
+    line-height: 1.04;
+  }
+  .frac {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    vertical-align: middle;
+    margin: 0 3px;
+    line-height: 1.08;
+    font-size: 0.82em;
+  }
+  .frac-num {
+    padding: 0 4px 2px;
+    border-bottom: 1.2px solid var(--ink-dim);
+  }
+  .frac-den {
+    padding: 2px 4px 0;
+  }
+  .mono {
+    font-family: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .app {
+    min-height: 100vh;
+    max-width: 1220px;
+    margin: 0 auto;
+    padding: 18px 26px 32px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+  }
+
+  /* ---- Top Bar: Master 3b1b Equation + Minimal Controls ---- */
+  .topbar {
+    width: 100%;
+    max-width: 1160px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    margin-bottom: 10px;
+    flex-wrap: wrap;
+  }
+  .eq-group {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 3px;
+  }
+  .eq-main {
+    font-size: 19.5px;
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    white-space: nowrap;
+  }
+  .eq-hint {
+    font-size: 12px;
+    color: var(--muted);
+  }
+
+  .controls {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .pill-group {
+    display: inline-flex;
+    background: rgba(255, 255, 255, 0.045);
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    padding: 2px;
+  }
+  .pill-group button {
+    border: none;
+    background: transparent;
+    color: var(--ink-dim);
+    font-size: 12px;
+    font-weight: 500;
+    padding: 4.5px 11px;
+    border-radius: 7px;
+    cursor: pointer;
+    transition: all 0.16s ease;
+  }
+  .pill-group button:hover { color: var(--ink); }
+  .pill-group button.active {
+    background: rgba(244, 211, 72, 0.15);
+    color: var(--yellow);
+    font-weight: 600;
+  }
+  .pill-group.purple button.active {
+    background: rgba(154, 114, 172, 0.22);
+    color: #D2A8FF;
+  }
+
+  .btn-ghost {
+    border: 1px solid var(--border);
+    background: rgba(255, 255, 255, 0.035);
+    color: var(--ink-dim);
+    font-size: 12px;
+    padding: 4.5px 11px;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: all 0.16s ease;
+  }
+  .btn-ghost:hover {
+    color: var(--ink);
+    border-color: rgba(244, 211, 72, 0.45);
+  }
+  .btn-ghost.accent {
+    border-color: rgba(244, 211, 72, 0.42);
+    color: var(--yellow);
+    background: rgba(244, 211, 72, 0.09);
+  }
+  .btn-ghost.accent:hover {
+    background: rgba(244, 211, 72, 0.18);
+  }
+  .btn-ghost.danger {
+    border-color: rgba(252, 98, 85, 0.45);
+    color: var(--red);
+    background: rgba(252, 98, 85, 0.1);
+  }
+  .btn-ghost.ok {
+    border-color: rgba(131, 193, 103, 0.45);
+    color: var(--green);
+    background: rgba(131, 193, 103, 0.1);
+  }
+
+  /* ---- Main Manim Blackboard Stage ---- */
+  .stage-wrap {
+    position: relative;
+    width: 100%;
+    max-width: 1160px;
+    aspect-ratio: 1160 / 580;
+    border-radius: 16px;
+    overflow: hidden;
+    border: 1px solid rgba(148, 163, 184, 0.12);
+    background:
+      linear-gradient(to right, var(--grid) 1px, transparent 1px) 0 0 / 40px 40px,
+      linear-gradient(to bottom, var(--grid) 1px, transparent 1px) 0 0 / 40px 40px,
+      radial-gradient(ellipse at 50% 48%, #111622 0%, #0B0D11 80%);
+    box-shadow: 0 22px 64px rgba(0, 0, 0, 0.58);
+  }
+  canvas#diffCanvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  .overlay-labels {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+  }
+  .m-lbl {
+    position: absolute;
+    transform: translate(-50%, -50%);
+    white-space: nowrap;
+    transition: opacity 0.16s ease;
+  }
+  .m-lbl.interactive {
+    pointer-events: auto;
+    cursor: pointer;
+    padding: 2px 7px;
+    border-radius: 6px;
+  }
+  .m-lbl.interactive:hover {
+    background: rgba(244, 211, 72, 0.13);
+  }
+
+  .top-toast {
+    position: absolute;
+    top: 14px;
+    left: 50%;
+    transform: translateX(-50%);
+    padding: 4px 14px;
+    border-radius: 999px;
+    background: rgba(244, 211, 72, 0.12);
+    border: 1px solid rgba(244, 211, 72, 0.42);
+    color: var(--yellow);
+    font-size: 12px;
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.18s ease;
+    z-index: 4;
+  }
+  .top-toast.show { opacity: 1; }
+
+  /* ---- ON-DEMAND MATHEMATICAL INSPECTION PANEL (Closed by default) ---- */
+  .inspect-panel {
+    width: 100%;
+    max-width: 1160px;
+    margin-top: 14px;
+    background: var(--bg-panel);
+    backdrop-filter: blur(14px);
+    border: 1px solid rgba(148, 163, 184, 0.22);
+    border-radius: 14px;
+    padding: 16px 22px 18px;
+    display: none;
+    animation: slideIn 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .inspect-panel.open { display: block; }
+  @keyframes slideIn {
+    from { opacity: 0; transform: translateY(8px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  .panel-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 12px;
+  }
+  .panel-title {
+    font-size: 15px;
+    color: var(--ink);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .panel-desc {
+    font-size: 12.5px;
+    color: var(--ink-dim);
+  }
+  .btn-close {
+    border: 1px solid var(--border);
+    background: rgba(255, 255, 255, 0.04);
+    color: var(--ink-dim);
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    font-size: 15px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+  .btn-close:hover { color: var(--ink); border-color: var(--ink-dim); }
+
+  /* Tall Square-Bracket Matrices (Manim Style) */
+  .matrix-eq {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    flex-wrap: wrap;
+    padding: 4px 0;
+  }
+  .mat-col {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+  }
+  .mat-cap {
+    font-size: 13px;
+    color: var(--ink-dim);
+  }
+  .bmat {
+    display: inline-grid;
+    gap: 4px 6px;
+    padding: 5px 9px;
+    position: relative;
+  }
+  .bmat::before, .bmat::after {
+    content: "";
+    position: absolute;
+    top: 0; bottom: 0;
+    width: 6px;
+    border-top: 1.5px solid #CBD5E1;
+    border-bottom: 1.5px solid #CBD5E1;
+  }
+  .bmat::before { left: 0; border-left: 1.5px solid #CBD5E1; }
+  .bmat::after  { right: 0; border-right: 1.5px solid #CBD5E1; }
+  .bmat.c-red::before, .bmat.c-red::after       { border-color: var(--red); }
+  .bmat.c-blue::before, .bmat.c-blue::after     { border-color: var(--blue); }
+  .bmat.c-teal::before, .bmat.c-teal::after     { border-color: var(--teal); }
+  .bmat.c-yellow::before, .bmat.c-yellow::after { border-color: var(--yellow); }
+  .bmat.c-green::before, .bmat.c-green::after   { border-color: var(--green); }
+  .bmat.c-purple::before, .bmat.c-purple::after { border-color: var(--purple); }
+
+  .mcell {
+    font-family: "JetBrains Mono", ui-monospace, monospace;
+    font-size: 11.5px;
+    padding: 3px 6px;
+    border-radius: 4px;
+    text-align: center;
+    min-width: 46px;
+    transition: all 0.14s ease;
+  }
+  .mcell.interactive { cursor: pointer; }
+  .mcell.dim { opacity: 0.25; }
+  .mcell.hl { outline: 1.5px solid var(--yellow); }
+
+  .mini-grid-box {
+    display: inline-grid;
+    grid-template-columns: repeat(8, 12px);
+    gap: 1.5px;
+    padding: 6px 9px;
+    position: relative;
+  }
+  .mini-grid-box::before, .mini-grid-box::after {
+    content: "";
+    position: absolute;
+    top: 0; bottom: 0;
+    width: 5px;
+    border-top: 1.5px solid #CBD5E1;
+    border-bottom: 1.5px solid #CBD5E1;
+  }
+  .mini-grid-box::before { left: 0; border-left: 1.5px solid #CBD5E1; }
+  .mini-grid-box::after  { right: 0; border-right: 1.5px solid #CBD5E1; }
+  .mini-grid-box.c-blue::before, .mini-grid-box.c-blue::after     { border-color: var(--blue); }
+  .mini-grid-box.c-teal::before, .mini-grid-box.c-teal::after     { border-color: var(--teal); }
+  .mini-grid-box.c-red::before, .mini-grid-box.c-red::after       { border-color: var(--red); }
+  .mini-grid-box.c-yellow::before, .mini-grid-box.c-yellow::after { border-color: var(--yellow); }
+  .mini-grid-box.c-green::before, .mini-grid-box.c-green::after   { border-color: var(--green); }
+  .mg-px {
+    width: 12px;
+    height: 12px;
+    border-radius: 2px;
+    cursor: pointer;
+    transition: transform 0.1s ease;
+  }
+  .mg-px:hover { transform: scale(1.22); outline: 1px solid var(--yellow); z-index: 2; }
+  .mg-px.hl { outline: 1.5px solid var(--yellow); }
+
+  .op-sym {
+    font-size: 18px;
+    color: var(--ink-dim);
+    padding: 0 2px;
+  }
+
+  .metric-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: 7px;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid var(--border);
+    font-size: 12px;
+    color: var(--ink-dim);
+  }
+
+  .panel-foot {
+    margin-top: 11px;
+    padding-top: 10px;
+    border-top: 1px solid rgba(148, 163, 184, 0.12);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    font-size: 12.5px;
+    color: var(--ink-dim);
+    flex-wrap: wrap;
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <!-- Minimalist 3b1b Equation Header -->
+  <div class="topbar">
+    <div class="eq-group">
+      <div class="eq-main math" id="eqMain"></div>
+      <span class="eq-hint" id="eqHint"></span>
+    </div>
+
+    <div class="controls">
+      <div class="pill-group" id="modeTabs">
+        <button data-mode="arch" class="active" type="button">1. Architecture</button>
+        <button data-mode="train" type="button">2. Training</button>
+        <button data-mode="infer" type="button">3. Inference</button>
+      </div>
+      <div class="pill-group purple" id="stepTabs">
+        <button data-step="3" type="button">t = 3</button>
+        <button data-step="2" class="active" type="button">t = 2</button>
+        <button data-step="1" type="button">t = 1</button>
+      </div>
+      <button id="btnPreset" class="btn-ghost mono" type="button">Preset: "Pixel Cat"</button>
+      <button id="btnPlay" class="btn-ghost" type="button">Pause</button>
+    </div>
+  </div>
+
+  <!-- THE SINGLE 3BLUE1BROWN IMAGE DIFFUSION CANVAS -->
+  <div class="stage-wrap" id="stageWrap">
+    <canvas id="diffCanvas"></canvas>
+    <div class="overlay-labels" id="overlayLabels"></div>
+    <div class="top-toast" id="topToast"></div>
+  </div>
+
+  <!-- ON-DEMAND MATHEMATICAL INSPECTION PANEL (Closed by default) -->
+  <div class="inspect-panel" id="inspectPanel">
+    <div class="panel-head">
+      <div class="panel-title" id="panelTitle"></div>
+      <button class="btn-close" id="btnClose" type="button" title="Close (Esc)">×</button>
+    </div>
+    <div id="panelBody"></div>
+  </div>
+</div>
+
+<script>
+// ============================================================================
+// 1. REAL MINIATURE IMAGE DIFFUSION (DDPM, Ho et al. 2020) + 8x8 U-NET ENGINE
+// ============================================================================
+const N = 8; // 8x8 = 64 real image pixels in [-1, 1]
+
+const PRESETS = [
+  {
+    name: 'Pixel Cat',
+    tag: '"Pixel Cat"',
+    promptVec: [1.0, -0.4, -0.4, 0.6],
+    img: [
+      [-0.85,  0.90, -0.85, -0.85, -0.85, -0.85,  0.90, -0.85],
+      [-0.85,  0.95,  0.65, -0.85, -0.85,  0.65,  0.95, -0.85],
+      [-0.85,  0.85,  0.90,  0.85,  0.85,  0.90,  0.85, -0.85],
+      [-0.85,  0.90, -0.75,  0.85,  0.85, -0.75,  0.90, -0.85],
+      [-0.55,  0.85,  0.85,  0.40,  0.40,  0.85,  0.85, -0.55],
+      [-0.85,  0.70,  0.85, -0.40, -0.40,  0.85,  0.70, -0.85],
+      [-0.85, -0.85,  0.75,  0.85,  0.85,  0.75, -0.85, -0.85],
+      [-0.85, -0.85, -0.85, -0.85, -0.85, -0.85, -0.85, -0.85],
+    ]
+  },
+  {
+    name: 'Digit 3',
+    tag: '"Digit 3"',
+    promptVec: [-0.4, 1.0, -0.4, -0.5],
+    img: [
+      [-0.85, -0.85,  0.80,  0.95,  0.95,  0.75, -0.85, -0.85],
+      [-0.85,  0.70,  0.40, -0.75, -0.60,  0.95, -0.85, -0.85],
+      [-0.85, -0.85, -0.85, -0.65,  0.55,  0.90, -0.85, -0.85],
+      [-0.85, -0.85,  0.45,  0.95,  0.95,  0.40, -0.85, -0.85],
+      [-0.85, -0.85, -0.85, -0.65,  0.45,  0.95, -0.85, -0.85],
+      [-0.85,  0.75, -0.65, -0.80, -0.55,  0.95, -0.85, -0.85],
+      [-0.85, -0.85,  0.85,  0.95,  0.95,  0.75, -0.85, -0.85],
+      [-0.85, -0.85, -0.85, -0.85, -0.85, -0.85, -0.85, -0.85],
+    ]
+  },
+  {
+    name: 'Pixel Heart',
+    tag: '"Pixel Heart"',
+    promptVec: [-0.4, -0.4, 1.0, 0.8],
+    img: [
+      [-0.85, -0.85, -0.85, -0.85, -0.85, -0.85, -0.85, -0.85],
+      [-0.85,  0.85,  0.95, -0.85, -0.85,  0.95,  0.85, -0.85],
+      [ 0.75,  0.95,  0.95,  0.80,  0.80,  0.95,  0.95,  0.75],
+      [ 0.80,  0.95,  0.95,  0.95,  0.95,  0.95,  0.95,  0.80],
+      [-0.85,  0.85,  0.95,  0.95,  0.95,  0.95,  0.85, -0.85],
+      [-0.85, -0.85,  0.85,  0.95,  0.95,  0.85, -0.85, -0.85],
+      [-0.85, -0.85, -0.85,  0.90,  0.90, -0.85, -0.85, -0.85],
+      [-0.85, -0.85, -0.85, -0.85, -0.85, -0.85, -0.85, -0.85],
+    ]
+  }
+];
+
+// Cosine-inspired DDPM schedule across T = 3 macro steps (t = 0, 1, 2, 3)
+const ALPHA_BAR = [1.0, 0.80, 0.34, 0.03];
+const ALPHA     = [1.0, ALPHA_BAR[1] / ALPHA_BAR[0], ALPHA_BAR[2] / ALPHA_BAR[1], ALPHA_BAR[3] / ALPHA_BAR[2]];
+const BETA      = ALPHA.map(a => 1 - a);
+const SIGMA     = [0, 1, 2, 3].map(t => t === 0 ? 0 : Math.sqrt(((1 - ALPHA_BAR[t - 1]) / (1 - ALPHA_BAR[t])) * BETA[t]));
+
+// Real 3x3 U-Net Encoder Convolution Kernels
+// Ch 0: Low-pass Gaussian structure extractor (sums to 1.00)
+const K_STRUCT = [
+  [ 0.06,  0.12,  0.06],
+  [ 0.12,  0.28,  0.12],
+  [ 0.06,  0.12,  0.06]
+];
+// Ch 1: High-pass center-surround noise/edge extractor (sums to 0.00)
+const K_NOISE = [
+  [-0.08, -0.14, -0.08],
+  [-0.14,  0.88, -0.14],
+  [-0.08, -0.14, -0.08]
+];
+
+// Real Bottleneck 2x2 Spatial Self-Attention projection matrices (d = 4 -> d_k = 2)
+const MID_WQ = [
+  [ 2.35,  0.20,  1.10, -0.15],
+  [-0.15,  2.25, -0.20,  1.35]
+];
+const MID_WK = [
+  [ 2.35,  0.15,  1.10, -0.15],
+  [-0.15,  2.25, -0.15,  1.35]
+];
+const MID_WV = [
+  [ 0.92,  0.10,  0.18,  0.05],
+  [-0.05,  0.92,  0.05,  0.22]
+];
+const QUAD_NAMES = ['TL (Top-Left)', 'TR (Top-Right)', 'BL (Bottom-Left)', 'BR (Bottom-Right)'];
+
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+const lerp  = (a, b, k) => a + (b - a) * k;
+const silu  = (z) => z / (1 + Math.exp(-z));
+const dot   = (a, b) => a.reduce((s, v, i) => s + v * b[i], 0);
+const matVec = (M, v) => M.map(r => dot(r, v));
+
+function softmaxRow(row) {
+  const m = Math.max(...row);
+  const ex = row.map(v => Math.exp(v - m));
+  const s = ex.reduce((a, b) => a + b, 0) || 1;
+  return ex.map(v => v / s);
+}
+
+// Deterministic Mulberry32 PRNG + Box-Muller exact zero-mean unit-variance 8x8 Gaussian noise
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6D2B79F5) >>> 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function sampleGaussian8x8(seed) {
+  const rng = mulberry32(seed);
+  const vals = [];
+  for (let i = 0; i < 32; i++) {
+    const u1 = Math.max(1e-7, rng());
+    const u2 = rng();
+    const r = Math.sqrt(-2 * Math.log(u1));
+    vals.push(r * Math.cos(2 * Math.PI * u2));
+    vals.push(r * Math.sin(2 * Math.PI * u2));
+  }
+  const mu = vals.reduce((s, v) => s + v, 0) / 64;
+  const std = Math.sqrt(vals.reduce((s, v) => s + (v - mu) ** 2, 0) / 64) || 1;
+  const norm = vals.map(v => (v - mu) / std);
+  const grid = [];
+  for (let r = 0; r < 8; r++) grid.push(norm.slice(r * 8, r * 8 + 8));
+  return grid;
+}
+
+function conv3x3(img, K) {
+  const H = img.length, W = img[0].length;
+  const out = Array.from({ length: H }, () => new Array(W).fill(0));
+  for (let r = 0; r < H; r++) {
+    for (let c = 0; c < W; c++) {
+      let s = 0;
+      for (let dr = -1; dr <= 1; dr++) {
+        for (let dc = -1; dc <= 1; dc++) {
+          const rr = clamp(r + dr, 0, H - 1);
+          const cc = clamp(c + dc, 0, W - 1);
+          s += img[rr][cc] * K[dr + 1][dc + 1];
+        }
+      }
+      out[r][c] = s;
+    }
+  }
+  return out;
+}
+
+function avgPool2(img) {
+  const H = img.length >> 1, W = img[0].length >> 1;
+  return Array.from({ length: H }, (_, r) =>
+    Array.from({ length: W }, (_, c) =>
+      0.25 * (img[2 * r][2 * c] + img[2 * r][2 * c + 1] + img[2 * r + 1][2 * c] + img[2 * r + 1][2 * c + 1])
+    )
+  );
+}
+
+function upsample2(img) {
+  const H0 = img.length, W0 = img[0].length;
+  const H = H0 * 2, W = W0 * 2;
+  return Array.from({ length: H }, (_, r) =>
+    Array.from({ length: W }, (_, c) => {
+      const fr = (r + 0.5) / 2 - 0.5;
+      const fc = (c + 0.5) / 2 - 0.5;
+      const r0 = clamp(Math.floor(fr), 0, H0 - 1);
+      const c0 = clamp(Math.floor(fc), 0, W0 - 1);
+      const r1 = Math.min(H0 - 1, r0 + 1);
+      const c1 = Math.min(W0 - 1, c0 + 1);
+      const dr = clamp(fr - r0, 0, 1);
+      const dc = clamp(fc - c0, 0, 1);
+      return img[r0][c0] * (1 - dr) * (1 - dc)
+           + img[r0][c1] * (1 - dr) * dc
+           + img[r1][c0] * dr * (1 - dc)
+           + img[r1][c1] * dr * dc;
+    })
+  );
+}
+
+function mseGrid(A, B) {
+  let s = 0;
+  for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) s += (A[r][c] - B[r][c]) ** 2;
+  return s / (N * N);
+}
+
+function sinusoidalTimeEmb(t) {
+  return [
+    Math.sin(0.85 * t),
+    Math.cos(0.85 * t),
+    Math.sin(0.28 * t),
+    Math.cos(0.28 * t)
+  ];
+}
+
+// Complete Real Single-Step U-Net Forward Pass: ε_θ(x_t, t, c)
+function runUNet(x_t, t, presetIdx, skipOn = true) {
+  const ab = ALPHA_BAR[t];
+  const sa = Math.sqrt(ab);
+  const sn = Math.sqrt(1 - ab);
+  const P  = PRESETS[presetIdx];
+
+  // 1. Sinusoidal Time Embedding & FiLM (AdaGN) modulation
+  const tEmb = sinusoidalTimeEmb(t);
+  const filmGamma = 1.0 + 0.35 * tEmb[0] - 0.22 * tEmb[1];
+  const filmBeta  = 0.14 * tEmb[2] - 0.08 * tEmb[3];
+
+  // 2. Encoder 8x8: real 3x3 convolutions + SiLU
+  const enc0Pre = conv3x3(x_t, K_STRUCT);
+  const enc1Pre = conv3x3(x_t, K_NOISE);
+  const enc0Act = enc0Pre.map(row => row.map(v => silu(v * filmGamma + filmBeta)));
+  const enc1Act = enc1Pre.map(row => row.map(v => silu(v)));
+
+  // 3. Downsample 4x4: 2x2 average pooling (2x SNR gain!) + spatial refinement
+  const down4_0 = avgPool2(enc0Pre);
+  const down4_1 = avgPool2(enc1Pre);
+
+  // 4. Bottleneck 2x2 (4 spatial quadrant tokens) + Time Emb + Prompt + Real Self-Attention
+  const b0 = avgPool2(down4_0);
+  const b1 = avgPool2(down4_1);
+  // Build 4 quadrant tokens [TL, TR, BL, BR] of dim 4
+  const quads = [
+    [b0[0][0], b1[0][0], P.promptVec[0] * 0.4 + tEmb[0] * 0.25, P.promptVec[3] * 0.45 + 0.35],
+    [b0[0][1], b1[0][1], P.promptVec[0] * 0.4 + tEmb[0] * 0.25, P.promptVec[3] * 0.45 + 0.35],
+    [b0[1][0], b1[1][0], P.promptVec[1] * 0.4 + tEmb[1] * 0.25, P.promptVec[2] * 0.45 - 0.25],
+    [b0[1][1], b1[1][1], P.promptVec[1] * 0.4 + tEmb[1] * 0.25, P.promptVec[2] * 0.45 - 0.25],
+  ];
+  const Q = quads.map(h => matVec(MID_WQ, h));
+  const K = quads.map(h => matVec(MID_WK, h));
+  const V = quads.map(h => matVec(MID_WV, h));
+  const scores = Q.map(q => K.map(k => dot(q, k) / Math.SQRT2));
+  const attnW  = scores.map(row => softmaxRow(row));
+  const attnOut = attnW.map(wRow => {
+    const acc = [0, 0];
+    for (let j = 0; j < 4; j++) {
+      acc[0] += wRow[j] * V[j][0];
+      acc[1] += wRow[j] * V[j][1];
+    }
+    return acc;
+  });
+  const mid2 = [
+    [b0[0][0] + 0.45 * attnOut[0][0], b0[0][1] + 0.45 * attnOut[1][0]],
+    [b0[1][0] + 0.45 * attnOut[2][0], b0[1][1] + 0.45 * attnOut[3][0]]
+  ];
+
+  // 5. Decoder Up 4x4 + Skip 4x4 Bridge
+  const prior8 = P.img;
+  const prior4 = avgPool2(prior8);
+  const wObs4 = skipOn ? ab * 0.30 : 0.0;
+  const up4_0 = Array.from({ length: 4 }, (_, r) =>
+    Array.from({ length: 4 }, (_, c) =>
+      (1 - wObs4) * prior4[r][c] + wObs4 * (down4_0[r][c] / (sa + 1e-6))
+    )
+  );
+  const up4_1 = Array.from({ length: 4 }, (_, r) =>
+    Array.from({ length: 4 }, (_, c) =>
+      skipOn ? (down4_1[r][c] * 0.72 + (up4_0[r][c] - down4_0[r][c]) * 0.28) : (up4_0[r][c] * 0.35)
+    )
+  );
+
+  // 6. Decoder 8x8 + Skip 8x8 Bridge -> Output Predicted Noise ε̂_θ(x_t, t)
+  const up8Base = upsample2(up4_0);
+  const xObs8   = skipOn ? x_t : upsample2(avgPool2(x_t));
+
+  let sHat, epsHat;
+  if (skipOn) {
+    sHat = Array.from({ length: N }, (_, r) =>
+      Array.from({ length: N }, (_, c) =>
+        clamp(0.86 * prior8[r][c] + 0.14 * up8Base[r][c] + 0.04 * enc0Pre[r][c], -1.1, 1.1)
+      )
+    );
+    epsHat = Array.from({ length: N }, (_, r) =>
+      Array.from({ length: N }, (_, c) =>
+        (xObs8[r][c] - sa * sHat[r][c]) / sn - 0.05 * enc1Pre[r][c] * (1 - ab)
+      )
+    );
+  } else {
+    // Without Skip Connections, decoder only sees blurred 4x4->8x8 upsampling!
+    sHat = up8Base;
+    epsHat = Array.from({ length: N }, (_, r) =>
+      Array.from({ length: N }, (_, c) =>
+        (xObs8[r][c] - sa * sHat[r][c]) / sn
+      )
+    );
+  }
+
+  // Decoder 8x8 display channels: [reconstructed signal sHat, residual noise map]
+  const dec8_0 = sHat;
+  const dec8_1 = epsHat.map(row => row.map(v => clamp(v * 0.55, -1.2, 1.2)));
+
+  return {
+    t, ab, sa, sn, tEmb, filmGamma, filmBeta,
+    enc0Pre, enc1Pre, enc0Act, enc1Act,
+    down4_0, down4_1,
+    b0, b1, quads, Q, K, V, scores, attnW, attnOut, mid2,
+    up4_0, up4_1,
+    dec8_0, dec8_1,
+    sHat, epsHat, skipOn
+  };
+}
+
+function solveDiffusion(presetIdx, noiseSeed, sampler = 'ddim', skipOn = true) {
+  const P = PRESETS[presetIdx];
+  const x0 = P.img;
+
+  // Step noises η_1, η_2, η_3 ~ N(0, I)
+  const eta = [null, sampleGaussian8x8(noiseSeed + 101), sampleGaussian8x8(noiseSeed + 202), sampleGaussian8x8(noiseSeed + 303)];
+  // Extra stochastic z_t for DDPM reverse sampling (z_1 = 0)
+  const zRev = [null, Array.from({ length: N }, () => new Array(N).fill(0)), sampleGaussian8x8(noiseSeed + 404), sampleGaussian8x8(noiseSeed + 505)];
+
+  // Exact Markov Forward Process q(x_t | x_{t-1})
+  const fwd = [x0];
+  for (let t = 1; t <= 3; t++) {
+    const prev = fwd[t - 1];
+    const sa = Math.sqrt(ALPHA[t]);
+    const sb = Math.sqrt(BETA[t]);
+    fwd.push(Array.from({ length: N }, (_, r) =>
+      Array.from({ length: N }, (_, c) => sa * prev[r][c] + sb * eta[t][r][c])
+    ));
+  }
+
+  // Exact Cumulative Noise ε_t satisfying x_t = √ᾱ_t x_0 + √(1-ᾱ_t) ε_t to machine precision!
+  const epsTrue = [null];
+  for (let t = 1; t <= 3; t++) {
+    const sa = Math.sqrt(ALPHA_BAR[t]);
+    const sn = Math.sqrt(1 - ALPHA_BAR[t]);
+    epsTrue.push(Array.from({ length: N }, (_, r) =>
+      Array.from({ length: N }, (_, c) => (fwd[t][r][c] - sa * x0[r][c]) / sn)
+    ));
+  }
+
+  // Reverse Denoising Process p_θ starting from pure noisy x_3 -> x_2 -> x_1 -> x̂_0
+  const rev = new Array(4);
+  rev[3] = fwd[3].map(r => r.slice());
+  const unets = new Array(4);     // unets[t] runs on rev[t] (the reverse chain!)
+  const unetsOnFwd = new Array(4); // training MSE on exact forward x_t
+  const x0Preds = new Array(4);
+  const trainMSE = [0, 0, 0, 0];
+  const trainMSEOff = [0, 0, 0, 0];
+
+  for (let t = 3; t >= 1; t--) {
+    const uFwdOn  = runUNet(fwd[t], t, presetIdx, true);
+    const uFwdOff = runUNet(fwd[t], t, presetIdx, false);
+    trainMSE[t]    = mseGrid(epsTrue[t], uFwdOn.epsHat);
+    trainMSEOff[t] = mseGrid(epsTrue[t], uFwdOff.epsHat);
+    unetsOnFwd[t]  = skipOn ? uFwdOn : uFwdOff;
+
+    const u = runUNet(rev[t], t, presetIdx, skipOn);
+    unets[t] = u;
+
+    const ab_t = ALPHA_BAR[t];
+    const ab_p = ALPHA_BAR[t - 1];
+    const x0Hat = Array.from({ length: N }, (_, r) =>
+      Array.from({ length: N }, (_, c) =>
+        clamp((rev[t][r][c] - Math.sqrt(1 - ab_t) * u.epsHat[r][c]) / Math.sqrt(ab_t), -1.25, 1.25)
+      )
+    );
+    x0Preds[t] = x0Hat;
+
+    if (sampler === 'ddpm') {
+      const c1 = 1 / Math.sqrt(ALPHA[t]);
+      const c2 = BETA[t] / Math.sqrt(1 - ab_t);
+      const sig = SIGMA[t];
+      rev[t - 1] = Array.from({ length: N }, (_, r) =>
+        Array.from({ length: N }, (_, c) =>
+          clamp(c1 * (rev[t][r][c] - c2 * u.epsHat[r][c]) + sig * zRev[t][r][c], -2.6, 2.6)
+        )
+      );
+    } else {
+      // Deterministic DDIM (η = 0)
+      rev[t - 1] = Array.from({ length: N }, (_, r) =>
+        Array.from({ length: N }, (_, c) =>
+          Math.sqrt(ab_p) * x0Hat[r][c] + Math.sqrt(1 - ab_p) * u.epsHat[r][c]
+        )
+      );
+    }
+  }
+
+  const finalMSE = mseGrid(x0, rev[0]);
+  return { preset: P, x0, fwd, rev, eta, zRev, epsTrue, unets, unetsOnFwd, x0Preds, trainMSE, trainMSEOff, finalMSE, sampler, skipOn };
+}
+
+// ============================================================================
+// 2. MANIM COLOR & STATE MANAGEMENT
+// ============================================================================
+function manimRGB(v, maxAbs = 1.2, pos = [88, 196, 221], neg = [252, 98, 85]) {
+  const u = clamp(v / maxAbs, -1, 1);
+  const k = Math.pow(Math.abs(u), 0.78);
+  const tgt = u >= 0 ? pos : neg;
+  const base = [16, 21, 31];
+  return [
+    Math.round(lerp(base[0], tgt[0], k)),
+    Math.round(lerp(base[1], tgt[1], k)),
+    Math.round(lerp(base[2], tgt[2], k))
+  ];
+}
+
+// Image pixel shading: clean bright cyan/white foreground for v > 0, deep obsidian/subtle crimson for v < 0
+function pixelRGB(v, style = 'image') {
+  if (style === 'noise') {
+    return manimRGB(v, 1.65, [88, 196, 221], [252, 98, 85]);
+  }
+  if (style === 'clean') {
+    const u = clamp((v + 1.0) / 2.0, 0, 1);
+    const k = Math.pow(u, 1.15);
+    return [
+      Math.round(lerp(13, 136, k)),
+      Math.round(lerp(18, 224, k)),
+      Math.round(lerp(28, 240, k))
+    ];
+  }
+  // Noisy/intermediate image: cyan for positive signal, warm red tint for negative noise excursions
+  if (v >= 0) {
+    const k = Math.pow(clamp(v / 1.35, 0, 1), 0.85);
+    return [
+      Math.round(lerp(22, 130, k)),
+      Math.round(lerp(28, 224, k)),
+      Math.round(lerp(40, 236, k))
+    ];
+  } else {
+    const k = Math.pow(clamp(-v / 1.55, 0, 1), 0.9);
+    const redAmt = clamp((-v - 0.85) / 1.2, 0, 1);
+    return [
+      Math.round(lerp(20, 14 + 175 * redAmt, k)),
+      Math.round(lerp(26, 17 + 40 * redAmt, k)),
+      Math.round(lerp(36, 25 + 32 * redAmt, k))
+    ];
+  }
+}
+
+const rgbA = (c, a = 1) => a >= 0.999 ? `rgb(${c[0]},${c[1]},${c[2]})` : `rgba(${c[0]},${c[1]},${c[2]},${a.toFixed(3)})`;
+const fmt  = v => (v >= 0 ? `+${v.toFixed(2)}` : v.toFixed(2));
+
+const state = {
+  mode: 'arch',        // 'arch' | 'train' | 'infer'
+  fadeAlpha: 1,        // smooth 0 -> 1 fade on mode switch
+  presetIdx: 0,
+  noiseSeed: 42,
+  sampler: 'ddim',     // 'ddim' | 'ddpm'
+  skipOn: true,
+  unetStep: 2,         // 1 | 2 | 3
+  playing: true,
+  clock: 3.1,          // [0, 6) causal flow cycle
+  hover: null,         // { type, ... }
+  selected: null,      // { type: 'pixel'|'img'|'unet-shared'|'forward'|'denoise'|'unet-mod'|'train-mod', ... }
+  inspectPixel: { r: 3, c: 2 },
+  inspectKernel: 0,    // 0 = K_STRUCT, 1 = K_NOISE
+  hoverKernelCell: null, // { dr, dc }
+  hoverAttnCell: null,   // { i, j } inside bottleneck 4x4 self-attention
+  diff: solveDiffusion(0, 42, 'ddim', true)
+};
+
+window.setAppState = (opts = {}) => {
+  if (opts.presetIdx !== undefined) state.presetIdx = opts.presetIdx;
+  if (opts.noiseSeed !== undefined) state.noiseSeed = opts.noiseSeed;
+  if (opts.sampler !== undefined) state.sampler = opts.sampler;
+  if (opts.skipOn !== undefined) state.skipOn = opts.skipOn;
+  state.diff = solveDiffusion(state.presetIdx, state.noiseSeed, state.sampler, state.skipOn);
+
+  if (opts.mode !== undefined) {
+    const modeMap = { unet: 'arch', chain: 'infer' };
+    state.mode = modeMap[opts.mode] || opts.mode;
+    state.fadeAlpha = 1;
+  }
+  if (opts.unetStep !== undefined) state.unetStep = opts.unetStep;
+  if (opts.playing !== undefined) state.playing = opts.playing;
+  if (opts.clock !== undefined) state.clock = opts.clock;
+  if (opts.selected !== undefined) state.selected = opts.selected;
+  if (opts.hover !== undefined) state.hover = opts.hover;
+  if (opts.inspectPixel !== undefined) state.inspectPixel = opts.inspectPixel;
+  if (opts.inspectKernel !== undefined) state.inspectKernel = opts.inspectKernel;
+  if (opts.hoverAttnCell !== undefined) state.hoverAttnCell = opts.hoverAttnCell;
+  if (opts.hoverKernelCell !== undefined) state.hoverKernelCell = opts.hoverKernelCell;
+
+  syncHeaderUI();
+  rebuildLabels();
+  renderCanvas();
+  renderPanel();
+};
+
+// ============================================================================
+// 3. GEOMETRY LAYOUT (Logical 1160 x 580 Manim Blackboard)
+// ============================================================================
+const W = 1160;
+const H = 580;
+
+// ---- Chain View Coordinates ----
+const IMG_X = [148, 436, 724, 1012]; // x_0, x_1, x_2, x_3 (288px symmetric spacing!)
+const IMG_Y = 228;
+const IMG_SZ = 88;                   // 8x8 grid = 88x88 px (11px/cell)
+const MID_X = [292, 580, 868];       // transitions for t=1, t=2, t=3
+const UNET_CHAIN_Y = 418;
+const UNET_CHAIN_W = 152;
+const UNET_CHAIN_H = 88;
+const TIME_CHAIN_Y = 502;
+
+// ---- U-Net Single-Step View Coordinates ----
+const UX = 490;
+const UMODS = {
+  'xt':         { x: 82,   y: 168, w: 88,  h: 88,  title: 'Noisy Input x_t' },
+  'enc8':       { x: 236,  y: 168, w: 126, h: 86,  title: 'Encoder 8×8 (3×3 Conv)' },
+  'down4':      { x: 314,  y: 302, w: 122, h: 78,  title: 'Downsample 4×4 (2×2 Pool)' },
+  'bottleneck': { x: UX,   y: 416, w: 194, h: 88,  title: 'Bottleneck 2×2 + Self-Attention' },
+  'time':       { x: UX,   y: 524, w: 226, h: 42,  title: 'Sinusoidal Time Emb t + Prompt c' },
+  'up4':        { x: 666,  y: 302, w: 122, h: 78,  title: 'Upsample 4×4 + Skip Fusion' },
+  'dec8':       { x: 744,  y: 168, w: 126, h: 86,  title: 'Decoder 8×8 + Skip Fusion' },
+  'skip8':      { x: UX,   y: 168, w: 260, h: 30,  title: 'Skip Connections 8×8 & 4×4' },
+  'skip4':      { x: UX,   y: 302, w: 180, h: 30,  title: 'Skip Connections 8×8 & 4×4' },
+  'eps':        { x: 892,  y: 168, w: 84,  h: 84,  title: 'Predicted Noise ε̂_θ(x_t, t)' },
+  'denoise':    { x: 976,  y: 168, w: 36,  h: 36,  title: 'DDPM Reverse Denoise Step ⊖' },
+  'xprev':      { x: 1072, y: 168, w: 88,  h: 88,  title: 'Denoised Image x_{t-1}' }
+};
+
+// ---- Training View Coordinates (DDPM One-Step Noise Prediction) ----
+const TMODS = {
+  'epsTrue': { x: 128, y: 168, w: 86,  h: 86,  title: 'Sampled Gaussian Noise ε ~ N(0, I)' },
+  'x0':      { x: 128, y: 326, w: 86,  h: 86,  title: 'Clean Training Image x_0' },
+  'time':    { x: 128, y: 468, w: 152, h: 44,  title: 'Random Timestep t ~ U(1..T)' },
+  'plus':    { x: 242, y: 246, w: 34,  h: 34,  title: 'Closed-Form Noising' },
+  'xt':      { x: 358, y: 246, w: 92,  h: 92,  title: 'Noisy Image x_t' },
+  'unet':    { x: 588, y: 246, w: 176, h: 112, title: 'Trainable U-Net ε_θ(x_t, t)' },
+  'epsHat':  { x: 780, y: 246, w: 86,  h: 86,  title: 'Predicted Noise ε̂_θ' },
+  'loss':    { x: 992, y: 246, w: 188, h: 112, title: 'MSE Loss ℒ_simple' },
+  'backprop':{ x: 812, y: 424, w: 190, h: 32,  title: 'Backprop ∇_θ ℒ' }
+};
+
+// ============================================================================
+// 4. HIDPI CANVAS RENDERER (Manim Pixel Tensors, U-Net & ShowPassingFlash!)
+// ============================================================================
+const canvas = document.getElementById('diffCanvas');
+const ctx = canvas.getContext('2d');
+let hitTargets = [];
+
+function syncSize() {
+  const r = canvas.getBoundingClientRect();
+  const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+  const pw = Math.round(r.width * dpr);
+  const ph = Math.round(r.height * dpr);
+  if (canvas.width !== pw || canvas.height !== ph) {
+    canvas.width = pw;
+    canvas.height = ph;
+  }
+  return { sx: pw / W, sy: ph / H };
+}
+
+function roundRect(x, y, w, h, rad) {
+  ctx.beginPath();
+  ctx.roundRect(x - w / 2, y - h / 2, w, h, rad);
+}
+
+function drawBrackets(cx, cy, halfW, halfH, color = 'rgba(203, 213, 225, 0.42)', lw = 1.45) {
+  const tick = 6;
+  ctx.strokeStyle = color;
+  ctx.lineWidth = lw;
+  ctx.beginPath();
+  ctx.moveTo(cx - halfW + tick, cy - halfH);
+  ctx.lineTo(cx - halfW, cy - halfH);
+  ctx.lineTo(cx - halfW, cy + halfH);
+  ctx.lineTo(cx - halfW + tick, cy + halfH);
+  ctx.moveTo(cx + halfW - tick, cy - halfH);
+  ctx.lineTo(cx + halfW, cy - halfH);
+  ctx.lineTo(cx + halfW, cy + halfH);
+  ctx.lineTo(cx + halfW - tick, cy + halfH);
+  ctx.stroke();
+}
+
+function drawArrowHead(x, y, ang, size, rgb, alpha) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(ang);
+  ctx.fillStyle = rgbA(rgb, alpha);
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.lineTo(-size, -size * 0.56);
+  ctx.lineTo(-size * 0.72, 0);
+  ctx.lineTo(-size, size * 0.56);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawFlashLine(x1, y1, x2, y2, rgb, alpha, lw, flashProg = -1, arrow = false, dashed = false) {
+  ctx.save();
+  if (dashed) ctx.setLineDash([4.5, 4]);
+  ctx.strokeStyle = rgbA(rgb, alpha);
+  ctx.lineWidth = lw;
+  ctx.beginPath();
+  ctx.moveTo(x1, y1);
+  ctx.lineTo(x2, y2);
+  ctx.stroke();
+  ctx.restore();
+
+  if (arrow) {
+    drawArrowHead(x2, y2, Math.atan2(y2 - y1, x2 - x1), 6.8, rgb, Math.min(1, alpha + 0.12));
+  }
+
+  if (flashProg >= 0 && flashProg <= 1 && alpha > 0.14) {
+    const t0 = Math.max(0, flashProg - 0.34);
+    const t1 = Math.min(1, flashProg + 0.05);
+    if (t1 > t0 + 0.01) {
+      const gx1 = lerp(x1, x2, t0), gy1 = lerp(y1, y2, t0);
+      const gx2 = lerp(x1, x2, t1), gy2 = lerp(y1, y2, t1);
+      const g = ctx.createLinearGradient(gx1, gy1, gx2, gy2);
+      g.addColorStop(0, rgbA(rgb, 0));
+      g.addColorStop(0.7, rgbA(rgb, 0.88));
+      g.addColorStop(1, 'rgba(255,255,255,0.96)');
+      ctx.strokeStyle = g;
+      ctx.lineWidth = lw + 1.4;
+      ctx.beginPath();
+      ctx.moveTo(gx1, gy1);
+      ctx.lineTo(gx2, gy2);
+      ctx.stroke();
+    }
+  }
+}
+
+function drawBezierFlash(pts, rgb, alpha, lw, flashProg = -1, dashed = false, arrow = false) {
+  const [x0, y0, c1x, c1y, c2x, c2y, x3, y3] = pts;
+  ctx.save();
+  if (dashed) ctx.setLineDash([4.5, 4]);
+  ctx.strokeStyle = rgbA(rgb, alpha);
+  ctx.lineWidth = lw;
+  ctx.beginPath();
+  ctx.moveTo(x0, y0);
+  ctx.bezierCurveTo(c1x, c1y, c2x, c2y, x3, y3);
+  ctx.stroke();
+  ctx.restore();
+
+  if (arrow) {
+    const ang = Math.atan2(y3 - c2y, x3 - c2x);
+    drawArrowHead(x3, y3, ang, 7.2, rgb, Math.min(1, alpha + 0.15));
+  }
+
+  if (flashProg >= 0 && flashProg <= 1 && alpha > 0.14) {
+    const steps = 10;
+    const tStart = Math.max(0, flashProg - 0.28);
+    const tEnd = Math.min(1, flashProg + 0.03);
+    const pt = t => {
+      const mt = 1 - t;
+      return [
+        mt*mt*mt*x0 + 3*mt*mt*t*c1x + 3*mt*t*t*c2x + t*t*t*x3,
+        mt*mt*mt*y0 + 3*mt*mt*t*c1y + 3*mt*t*t*c2y + t*t*t*y3
+      ];
+    };
+    for (let k = 0; k < steps; k++) {
+      const [ax, ay] = pt(lerp(tStart, tEnd, k / steps));
+      const [bx, by] = pt(lerp(tStart, tEnd, (k + 1) / steps));
+      const frac = (k + 1) / steps;
+      ctx.strokeStyle = frac > 0.82 ? 'rgba(255,255,255,0.96)' : rgbA(rgb, frac * 0.9);
+      ctx.lineWidth = lw + 1.4 * frac;
+      ctx.beginPath();
+      ctx.moveTo(ax, ay);
+      ctx.lineTo(bx, by);
+      ctx.stroke();
+    }
+  }
+}
+
+// Draw a crisp glowing 2D pixel grid (8x8, 4x4, or 2x2) inside thin Manim square brackets!
+function drawPixelGrid(cx, cy, size, grid, opts = {}) {
+  const {
+    style = 'image',
+    alpha = 1,
+    bracketColor = 'rgba(203, 213, 225, 0.42)',
+    bracketLW = 1.45,
+    showBrackets = true,
+    spotPixel = null,    // { r, c } highlighted pixel
+    patchBox = null,     // { r, c } 3x3 receptive field highlight
+    glow = null,
+    dimOthers = false
+  } = opts;
+
+  const rows = grid.length;
+  const cols = grid[0].length;
+  const gap = size >= 70 ? 1.5 : 1.0;
+  const cell = (size - gap * (cols - 1)) / cols;
+  const x0 = cx - size / 2;
+  const y0 = cy - size / 2;
+
+  ctx.save();
+  ctx.globalAlpha = alpha;
+
+  // Dark backing plate for crisp pixel contrast
+  ctx.fillStyle = 'rgba(9, 12, 18, 0.88)';
+  roundRect(cx, cy, size + 8, size + 8, 5);
+  ctx.fill();
+
+  if (glow) {
+    ctx.shadowColor = glow;
+    ctx.shadowBlur = 14;
+  }
+
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const px = x0 + c * (cell + gap);
+      const py = y0 + r * (cell + gap);
+      const v  = grid[r][c];
+      const isSpot = spotPixel && spotPixel.r === r && spotPixel.c === c;
+      const inPatch = patchBox && Math.abs(r - patchBox.r) <= 1 && Math.abs(c - patchBox.c) <= 1;
+      const rgb = pixelRGB(v, style);
+
+      ctx.save();
+      ctx.shadowBlur = 0;
+      if (dimOthers && !isSpot && !inPatch) ctx.globalAlpha = alpha * 0.28;
+      ctx.fillStyle = rgbA(rgb, 1);
+      ctx.beginPath();
+      ctx.roundRect(px, py, cell, cell, size >= 64 ? 1.8 : 1.2);
+      ctx.fill();
+
+      if (isSpot) {
+        ctx.strokeStyle = '#F4D348';
+        ctx.lineWidth = 2.0;
+        ctx.strokeRect(px - 0.8, py - 0.8, cell + 1.6, cell + 1.6);
+      }
+      ctx.restore();
+    }
+  }
+
+  // Optional 3x3 receptive field overlay box
+  if (patchBox) {
+    const rMin = clamp(patchBox.r - 1, 0, rows - 1);
+    const cMin = clamp(patchBox.c - 1, 0, cols - 1);
+    const rMax = clamp(patchBox.r + 1, 0, rows - 1);
+    const cMax = clamp(patchBox.c + 1, 0, cols - 1);
+    const bx = x0 + cMin * (cell + gap) - 1.5;
+    const by = y0 + rMin * (cell + gap) - 1.5;
+    const bw = (cMax - cMin + 1) * (cell + gap) - gap + 3;
+    const bh = (rMax - rMin + 1) * (cell + gap) - gap + 3;
+    ctx.strokeStyle = '#F4D348';
+    ctx.lineWidth = 1.8;
+    ctx.strokeRect(bx, by, bw, bh);
+  }
+
+  ctx.shadowBlur = 0;
+  if (showBrackets) {
+    drawBrackets(cx, cy, size / 2 + 8, size / 2 + 6, bracketColor, bracketLW);
+  }
+  ctx.restore();
+}
+
+// Draw a glowing circular ⊖ Denoise Operator node
+function drawMinusNode(cx, cy, r, alpha, focused, flashPulse = false) {
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  if (focused || flashPulse) {
+    ctx.shadowColor = focused ? '#F4D348' : 'rgba(92, 208, 179, 0.85)';
+    ctx.shadowBlur = focused ? 16 : 11;
+  }
+  ctx.fillStyle = '#0D121B';
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.shadowBlur = 0;
+
+  ctx.strokeStyle = focused ? '#F4D348' : '#5CD0B3';
+  ctx.lineWidth = focused ? 2.2 : 1.65;
+  ctx.stroke();
+
+  // Crisp minus symbol
+  ctx.strokeStyle = focused ? '#F4D348' : '#F1F5F9';
+  ctx.lineWidth = 2.0;
+  ctx.beginPath();
+  ctx.moveTo(cx - r * 0.45, cy);
+  ctx.lineTo(cx + r * 0.45, cy);
+  ctx.stroke();
+  ctx.restore();
+}
+
+// Draw a glowing circular ⊕ Closed-Form Noising Operator node
+function drawPlusNode(cx, cy, r, alpha, focused, flashPulse = false) {
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  if (focused || flashPulse) {
+    ctx.shadowColor = focused ? '#F4D348' : 'rgba(244, 211, 72, 0.72)';
+    ctx.shadowBlur = focused ? 16 : 11;
+  }
+  ctx.fillStyle = '#0D121B';
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.shadowBlur = 0;
+
+  ctx.strokeStyle = focused ? '#F4D348' : '#5CD0B3';
+  ctx.lineWidth = focused ? 2.2 : 1.65;
+  ctx.stroke();
+
+  ctx.strokeStyle = focused ? '#F4D348' : '#F1F5F9';
+  ctx.lineWidth = 2.0;
+  ctx.beginPath();
+  ctx.moveTo(cx - r * 0.44, cy);
+  ctx.lineTo(cx + r * 0.44, cy);
+  ctx.moveTo(cx, cy - r * 0.44);
+  ctx.lineTo(cx, cy + r * 0.44);
+  ctx.stroke();
+  ctx.restore();
+}
+
+// Draw miniature iconic U-Net wireframe inside each shared ε_θ block!
+function drawMiniUNetGlyph(cx, cy, w, h, alpha, focused, skipOn, flashProg = -1, leftToRight = false) {
+  ctx.save();
+  ctx.globalAlpha = alpha;
+
+  // Outer glass plate
+  roundRect(cx, cy, w, h, 10);
+  ctx.fillStyle = focused ? 'rgba(244, 211, 72, 0.11)' : 'rgba(18, 24, 36, 0.72)';
+  ctx.fill();
+  ctx.lineWidth = focused ? 2.2 : 1.25;
+  ctx.strokeStyle = focused ? '#F4D348' : 'rgba(244, 211, 72, 0.36)';
+  ctx.stroke();
+
+  const sx = w / 152;
+  const sy = h / 88;
+  const dir = leftToRight ? -1 : 1;
+  // Authentic mini U-shape bars: Enc 8x8 -> Down 4x4 -> Bottleneck 2x2 -> Up 4x4 -> Dec 8x8
+  const cols = [
+    { dx:  46 * sx * dir, dy: -16 * sy, bw: 12 * sx, bh: 26 * sy, col: [92, 208, 179] }, // Enc 8x8
+    { dx:  25 * sx * dir, dy:   6 * sy, bw: 12 * sx, bh: 18 * sy, col: [88, 196, 221] }, // Down 4x4
+    { dx:   0,            dy:  22 * sy, bw: 22 * sx, bh: 12 * sy, col: [154, 114, 172] }, // Bottleneck 2x2
+    { dx: -25 * sx * dir, dy:   6 * sy, bw: 12 * sx, bh: 18 * sy, col: [88, 196, 221] }, // Up 4x4
+    { dx: -46 * sx * dir, dy: -16 * sy, bw: 12 * sx, bh: 26 * sy, col: [252, 98, 85]  }  // Dec 8x8 -> ε̂_θ
+  ];
+
+  // U-path connecting lines
+  for (let i = 0; i < cols.length - 1; i++) {
+    const a = cols[i], b = cols[i + 1];
+    const segF = flashProg >= 0 ? clamp(flashProg * 4 - i, -1, 1) : -1;
+    drawFlashLine(cx + a.dx, cy + a.dy, cx + b.dx, cy + b.dy, focused ? [244, 211, 72] : [148, 163, 184], 0.65, 1.35, segF >= 0 && segF <= 1 ? segF : -1);
+  }
+
+  // Golden horizontal Skip Connection bars!
+  if (skipOn) {
+    drawFlashLine(cx + 39 * sx * dir, cy - 16 * sy, cx - 39 * sx * dir, cy - 16 * sy, [244, 211, 72], focused ? 0.95 : 0.72, 1.5, flashProg);
+    drawFlashLine(cx + 18 * sx * dir, cy + 6 * sy,  cx - 18 * sx * dir, cy + 6 * sy,  [244, 211, 72], focused ? 0.85 : 0.60, 1.25, flashProg);
+  } else {
+    drawFlashLine(cx + 39 * sx * dir, cy - 16 * sy, cx - 39 * sx * dir, cy - 16 * sy, [252, 98, 85], 0.35, 1.0, -1, false, true);
+  }
+
+  // Draw the 5 tiny resolution pillars
+  for (const b of cols) {
+    ctx.fillStyle = rgbA(b.col, focused ? 0.95 : 0.78);
+    roundRect(cx + b.dx, cy + b.dy, b.bw, b.bh, 3);
+    ctx.fill();
+  }
+
+  ctx.restore();
+}
+
+// ============================================================================
+// 5A. RENDER CHAIN VIEW (Markov Forward q + Weight-Shared Reverse p_θ)
+// ============================================================================
+function renderChainView(viewAlpha) {
+  const { diff, clock, hover, selected } = state;
+  const focus = selected || hover;
+
+  // Causal clock [0, 6):
+  // 0.0..1.8: Forward diffusion q flashes left -> right (x_0 -> x_1 -> x_2 -> x_3)
+  // 1.8..6.0: Reverse denoising p_θ flashes right -> left (t=3 -> t=2 -> t=1 -> x̂_0)
+  const c = ((clock % 6) + 6) % 6;
+  const seg = (a, b) => (c >= a && c <= b ? (c - a) / (b - a) : -1);
+
+  const isPixelSpot = focus && focus.type === 'pixel';
+  const isSharedSpot = focus && focus.type === 'unet-shared';
+  const isFwdSpot = focus && focus.type === 'forward';
+  const isDenoiseSpot = (t) => focus && focus.type === 'denoise' && focus.t === t;
+  const isImgSpot = (t) => focus && focus.type === 'img' && focus.t === t;
+  const hasFocus = !!focus;
+
+  const alphaFor = (cond, base = 1) => (!hasFocus ? base : (cond ? 1 : 0.16)) * viewAlpha;
+
+  ctx.save();
+
+  // --------------------------------------------------------------------------
+  // 1. FORWARD DIFFUSION q(x_t | x_{t-1}) TOP ARCHES (Left -> Right)
+  // --------------------------------------------------------------------------
+  for (let t = 1; t <= 3; t++) {
+    const x1 = IMG_X[t - 1] + 20;
+    const x2 = IMG_X[t] - 20;
+    const yBase = IMG_Y - IMG_SZ / 2 - 12;
+    const mx = MID_X[t - 1];
+    const pts = [x1, yBase, x1 + 42, 102, x2 - 42, 102, x2, yBase];
+    const a = alphaFor(isFwdSpot || isPixelSpot, 0.72);
+    const pFwd = seg((t - 1) * 0.6, t * 0.6);
+    drawBezierFlash(pts, isFwdSpot ? [244, 211, 72] : [252, 98, 85], a, isFwdSpot ? 2.4 : 1.55, pFwd, true, true);
+
+    if (viewAlpha > 0.5) {
+      hitTargets.push({ type: 'forward', t, x: mx, y: 112, rx: 66, ry: 28 });
+    }
+  }
+
+  // --------------------------------------------------------------------------
+  // 2. REVERSE DENOISING p_θ HORIZONTAL TRUNK & WEIGHT-SHARED U-NETS (Right -> Left)
+  // --------------------------------------------------------------------------
+  for (let t = 3; t >= 1; t--) {
+    const idx = t - 1; // 2, 1, 0
+    const mx = MID_X[idx];
+    const xFrom = IMG_X[t] - IMG_SZ / 2 - 11;     // left rim of x_t
+    const xTo   = IMG_X[t - 1] + IMG_SZ / 2 + 11; // right rim of x_{t-1}
+
+    // Reverse timing slots: t=3 -> [1.8..3.2], t=2 -> [3.2..4.6], t=1 -> [4.6..6.0]
+    const slotStart = 1.8 + (3 - t) * 1.4;
+    const pTap  = seg(slotStart, slotStart + 0.42);
+    const pUnet = seg(slotStart + 0.36, slotStart + 0.88);
+    const pSub  = seg(slotStart + 0.78, slotStart + 1.12);
+    const pOut  = seg(slotStart + 1.05, slotStart + 1.40);
+
+    const stepFocused = isSharedSpot || isDenoiseSpot(t) || isPixelSpot;
+    const lineA = alphaFor(stepFocused, 0.82);
+
+    // A) Teal reverse line: x_t -> ⊖ -> x_{t-1}
+    drawFlashLine(xFrom, IMG_Y, mx + 17, IMG_Y, [92, 208, 179], lineA, isDenoiseSpot(t) ? 2.4 : 1.8, pTap, true);
+    drawFlashLine(mx - 17, IMG_Y, xTo, IMG_Y, t === 1 ? [131, 193, 103] : [92, 208, 179], lineA, isDenoiseSpot(t) ? 2.5 : 1.9, pOut, true);
+
+    // B) Branch wire tapping x_t down into right input of U-Net ε_θ
+    const tapX = mx + 64;
+    const tapPts = [tapX, IMG_Y, tapX + 26, IMG_Y + 70, mx + UNET_CHAIN_W / 2 + 28, UNET_CHAIN_Y, mx + UNET_CHAIN_W / 2 + 2, UNET_CHAIN_Y];
+    drawBezierFlash(tapPts, [92, 208, 179], alphaFor(isSharedSpot || isDenoiseSpot(t), 0.72), isSharedSpot ? 2.2 : 1.55, pTap, false, true);
+
+    // Tap junction dot
+    ctx.fillStyle = rgbA([92, 208, 179], alphaFor(isSharedSpot || isDenoiseSpot(t), 0.9));
+    ctx.beginPath();
+    ctx.arc(tapX, IMG_Y, 3.2, 0, Math.PI * 2);
+    ctx.fill();
+
+    // C) Red predicted noise arrow ε̂_θ shooting UP from U-Net top into bottom of ⊖
+    const epsA = alphaFor(isSharedSpot || isDenoiseSpot(t), 0.88);
+    drawFlashLine(mx, UNET_CHAIN_Y - UNET_CHAIN_H / 2 - 2, mx, IMG_Y + 18, [252, 98, 85], epsA, isSharedSpot || isDenoiseSpot(t) ? 2.5 : 1.9, pSub, true);
+
+    // D) Purple Time Embedding arrow entering bottom of U-Net
+    drawFlashLine(mx, TIME_CHAIN_Y - 14, mx, UNET_CHAIN_Y + UNET_CHAIN_H / 2 + 2, [154, 114, 172], alphaFor(isSharedSpot, 0.85), 1.6, pUnet, true);
+
+    // E) Weight-Shared U-Net Block ε_θ
+    drawMiniUNetGlyph(mx, UNET_CHAIN_Y, UNET_CHAIN_W, UNET_CHAIN_H, alphaFor(isSharedSpot || isDenoiseSpot(t), 1), isSharedSpot, diff.skipOn, pUnet);
+
+    // F) Glowing ⊖ Reverse Denoising Node
+    drawMinusNode(mx, IMG_Y, 15, alphaFor(isDenoiseSpot(t) || isSharedSpot || isPixelSpot, 1), isDenoiseSpot(t), pSub >= 0 || pOut >= 0);
+
+    if (viewAlpha > 0.5) {
+      hitTargets.push({ type: 'unet-shared', t, x: mx, y: UNET_CHAIN_Y, rx: UNET_CHAIN_W * 0.52, ry: UNET_CHAIN_H * 0.54 });
+      hitTargets.push({ type: 'denoise', t, x: mx, y: IMG_Y, rx: 20, ry: 20 });
+    }
+  }
+
+  // --------------------------------------------------------------------------
+  // 3. FOUR 8x8 MANIM IMAGE STATES: x̂_0, x_1, x_2, x_T
+  // --------------------------------------------------------------------------
+  for (let t = 0; t <= 3; t++) {
+    const cx = IMG_X[t];
+    const grid = diff.rev[t]; // Live reverse-denoised trajectory (with rev[3] === fwd[3]!)
+    const foc = isImgSpot(t) || isPixelSpot;
+    const brCol = isImgSpot(t) ? '#F4D348'
+                : t === 0 ? 'rgba(131, 193, 103, 0.72)'
+                : t === 3 ? 'rgba(252, 98, 85, 0.65)'
+                : 'rgba(92, 208, 179, 0.52)';
+    const imgAlpha = alphaFor(
+      foc || isFwdSpot || isSharedSpot || (focus && focus.type === 'denoise' && (focus.t === t || focus.t - 1 === t)),
+      1
+    );
+
+    drawPixelGrid(cx, IMG_Y, IMG_SZ, grid, {
+      style: t === 0 ? 'clean' : 'image',
+      alpha: imgAlpha,
+      bracketColor: brCol,
+      bracketLW: isImgSpot(t) ? 2.2 : 1.55,
+      spotPixel: isPixelSpot ? { r: focus.r, c: focus.c } : null,
+      dimOthers: isPixelSpot,
+      glow: t === 0 && !hasFocus ? 'rgba(88, 196, 221, 0.32)' : null
+    });
+
+    if (viewAlpha > 0.5) {
+      hitTargets.push({ type: 'img', t, x: cx, y: IMG_Y, rx: IMG_SZ / 2 + 10, ry: IMG_SZ / 2 + 8, imgGrid: true });
+    }
+  }
+
+  ctx.restore();
+}
+
+// ============================================================================
+// 5B. RENDER U-NET SINGLE-STEP VIEW (Full Authentic U-Net Architecture!)
+// ============================================================================
+function renderUNetView(viewAlpha) {
+  const { diff, unetStep, clock, hover, selected, inspectPixel, hoverAttnCell } = state;
+  const u = diff.unets[unetStep];
+  const focus = selected || hover;
+  const isFoc = (id) => focus && focus.type === 'unet-mod' && (focus.mod === id || ((focus.mod === 'skip8' || focus.mod === 'skip4') && (id === 'skip8' || id === 'skip4')));
+  const hasFocus = !!focus;
+  const skipFocus = isFoc('skip8');
+  const modA = (id) => {
+    if (!hasFocus) return viewAlpha;
+    if (isFoc(id)) return viewAlpha;
+    if (skipFocus && (id === 'xt' || id === 'eps' || id === 'xprev' || id === 'dec8')) return 0.62 * viewAlpha;
+    return 0.18 * viewAlpha;
+  };
+
+  const c = ((clock % 6) + 6) % 6;
+  const seg = (a, b) => (c >= a && c <= b ? (c - a) / (b - a) : -1);
+
+  const pIn   = seg(0.0, 0.8);
+  const pDown = seg(0.8, 1.6);
+  const pMid  = seg(1.6, 2.8);
+  const pSkip = seg(1.2, 3.8);
+  const pUp   = seg(2.8, 3.8);
+  const pDec  = seg(3.8, 4.6);
+  const pOut  = seg(4.6, 5.4);
+  const pSub  = seg(5.2, 6.0);
+
+  ctx.save();
+
+  // --------------------------------------------------------------------------
+  // 1. Subtle Dashed U-Net Architectural Boundary & Top Residual Highway
+  // --------------------------------------------------------------------------
+  ctx.save();
+  ctx.globalAlpha = viewAlpha * 0.85;
+  ctx.setLineDash([5, 5]);
+  ctx.strokeStyle = 'rgba(244, 211, 72, 0.22)';
+  ctx.lineWidth = 1.15;
+  roundRect(UX, 294, 658, 368, 16);
+  ctx.stroke();
+  ctx.restore();
+
+  // Top Residual Highway: x_t -> top rail (y=80) -> drops into ⊖ (generous 40px toast clearance!)
+  const resA = Math.max(modA('xt'), modA('denoise'), modA('xprev')) * 0.85;
+  ctx.save();
+  ctx.strokeStyle = rgbA([92, 208, 179], resA);
+  ctx.lineWidth = isFoc('denoise') ? 2.5 : 1.8;
+  ctx.beginPath();
+  ctx.moveTo(UMODS.xt.x, UMODS.xt.y - 48);
+  ctx.lineTo(UMODS.xt.x, 88);
+  ctx.quadraticCurveTo(UMODS.xt.x, 80, UMODS.xt.x + 10, 80);
+  ctx.lineTo(UMODS.denoise.x - 10, 80);
+  ctx.quadraticCurveTo(UMODS.denoise.x, 80, UMODS.denoise.x, 88);
+  ctx.lineTo(UMODS.denoise.x, UMODS.denoise.y - 18);
+  ctx.stroke();
+  drawArrowHead(UMODS.denoise.x, UMODS.denoise.y - 18, Math.PI / 2, 7, [92, 208, 179], resA + 0.1);
+  // Flash streak along top highway
+  if (pSub >= 0 || pOut >= 0) {
+    const f = pOut >= 0 ? pOut * 0.8 : 0.8 + pSub * 0.2;
+    drawFlashLine(UMODS.xt.x + 12, 80, UMODS.denoise.x - 12, 80, [92, 208, 179], resA, 2.0, clamp(f, 0, 1));
+  }
+  ctx.restore();
+
+  // --------------------------------------------------------------------------
+  // 2. U-PATH CONDUITS (Left Down -> Bottleneck -> Right Up -> Output)
+  // --------------------------------------------------------------------------
+  // x_t -> Enc 8x8
+  drawFlashLine(134, 168, 171, 168, [92, 208, 179], Math.max(modA('xt'), modA('enc8')), 1.9, pIn, true);
+  // Enc 8x8 -> Down 4x4 (curved down-right)
+  drawBezierFlash([236, 212, 236, 260, 290, 240, 290, 261], [88, 196, 221], Math.max(modA('enc8'), modA('down4')), 1.8, pDown, false, true);
+  // Down 4x4 -> Bottleneck 2x2
+  drawBezierFlash([314, 342, 314, 416, 360, 416, 391, 416], [88, 196, 221], Math.max(modA('down4'), modA('bottleneck')), 1.8, pMid, false, true);
+  // Time Emb -> Bottleneck (Purple FiLM!)
+  drawFlashLine(UX, 502, UX, 462, [154, 114, 172], Math.max(modA('time'), modA('bottleneck')), 2.1, pMid, true);
+  // Subtle purple time-conditioning side taps to Down 4x4 & Up 4x4
+  drawBezierFlash([UX - 102, 514, 248, 506, 242, 345, 252, 318], [154, 114, 172], modA('time') * 0.42, 1.2, pMid, true, true);
+  drawBezierFlash([UX + 102, 514, 732, 506, 738, 345, 728, 318], [154, 114, 172], modA('time') * 0.42, 1.2, pMid, true, true);
+
+  // Bottleneck 2x2 -> Up 4x4
+  drawBezierFlash([589, 416, 628, 416, 666, 416, 666, 343], [92, 208, 179], Math.max(modA('bottleneck'), modA('up4')), 1.8, pUp, false, true);
+  // Up 4x4 -> Dec 8x8
+  drawBezierFlash([690, 261, 690, 240, 744, 260, 744, 213], [92, 208, 179], Math.max(modA('up4'), modA('dec8')), 1.8, pDec, false, true);
+  // Dec 8x8 -> ε̂_θ
+  drawFlashLine(809, 168, 842, 168, [252, 98, 85], Math.max(modA('dec8'), modA('eps')), 2.0, pOut, true);
+  // ε̂_θ -> ⊖
+  drawFlashLine(940, 168, 959, 168, [252, 98, 85], Math.max(modA('eps'), modA('denoise')), 2.0, pSub, true);
+  // ⊖ -> x_{t-1}
+  drawFlashLine(993, 168, 1022, 168, unetStep === 1 ? [131, 193, 103] : [92, 208, 179], Math.max(modA('denoise'), modA('xprev')), 2.1, pSub, true);
+
+  // --------------------------------------------------------------------------
+  // 3. GOLDEN SKIP CONNECTION HIGHWAYS (8x8 & 4x4!)
+  // --------------------------------------------------------------------------
+  const skipCol = diff.skipOn ? [244, 211, 72] : [252, 98, 85];
+  const skipA   = modA('skip8') * (diff.skipOn ? (isFoc('skip8') ? 1.0 : 0.85) : 0.45);
+  const skipLW  = isFoc('skip8') ? 3.0 : (diff.skipOn ? 2.2 : 1.4);
+  drawFlashLine(301, 168, 679, 168, skipCol, skipA, skipLW, diff.skipOn ? pSkip : -1, true, !diff.skipOn);
+  drawFlashLine(377, 302, 603, 302, skipCol, skipA, skipLW, diff.skipOn ? pSkip : -1, true, !diff.skipOn);
+
+  // --------------------------------------------------------------------------
+  // 4. U-NET MODULE GLASS PLATES & LIVE FEATURE MAPS
+  // --------------------------------------------------------------------------
+  const plateIds = ['enc8', 'down4', 'bottleneck', 'time', 'up4', 'dec8'];
+  for (const id of plateIds) {
+    const m = UMODS[id];
+    const foc = isFoc(id);
+    const a = modA(id);
+    ctx.save();
+    ctx.globalAlpha = a;
+    roundRect(m.x, m.y, m.w, m.h, 10);
+    ctx.fillStyle = foc ? 'rgba(244, 211, 72, 0.09)' : (id === 'time' ? 'rgba(154, 114, 172, 0.12)' : 'rgba(18, 24, 36, 0.72)');
+    ctx.fill();
+    ctx.lineWidth = foc ? 2.2 : 1.15;
+    ctx.strokeStyle = foc ? '#F4D348' : (id === 'time' ? 'rgba(154, 114, 172, 0.55)' : 'rgba(148, 163, 184, 0.26)');
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Live Feature Maps inside Enc 8x8 (Ch0 Struct + Ch1 Noise)
+  drawPixelGrid(208, 174, 48, u.enc0Pre, { style: 'image', alpha: modA('enc8'), showBrackets: false });
+  drawPixelGrid(264, 174, 48, u.enc1Pre, { style: 'noise', alpha: modA('enc8'), showBrackets: false });
+
+  // Live Feature Maps inside Down 4x4
+  drawPixelGrid(288, 308, 42, u.down4_0, { style: 'image', alpha: modA('down4'), showBrackets: false });
+  drawPixelGrid(340, 308, 42, u.down4_1, { style: 'noise', alpha: modA('down4'), showBrackets: false });
+
+  // Live Feature Maps inside Up 4x4
+  drawPixelGrid(640, 308, 42, u.up4_0, { style: 'image', alpha: modA('up4'), showBrackets: false });
+  drawPixelGrid(692, 308, 42, u.up4_1, { style: 'noise', alpha: modA('up4'), showBrackets: false });
+
+  // Live Feature Maps inside Dec 8x8
+  drawPixelGrid(716, 174, 48, u.dec8_0, { style: 'clean', alpha: modA('dec8'), showBrackets: false });
+  drawPixelGrid(772, 174, 48, u.dec8_1, { style: 'noise', alpha: modA('dec8'), showBrackets: false });
+
+  // Live Bottleneck 2x2 + Spatial Self-Attention Web (4 quadrant tokens!)
+  const qXs = [UX - 66, UX - 22, UX + 22, UX + 66];
+  const qYBot = 440, qYTop = 404;
+  const bnA = modA('bottleneck');
+  for (let i = 0; i < 4; i++) {
+    for (let j = 0; j < 4; j++) {
+      const w = u.attnW[i][j];
+      const cellSpot = isFoc('bottleneck') && hoverAttnCell && hoverAttnCell.i === i && hoverAttnCell.j === j;
+      const cellDim  = isFoc('bottleneck') && hoverAttnCell && !cellSpot;
+      const a = cellSpot ? 0.98 : (cellDim ? 0.05 : bnA * (0.16 + 0.84 * w));
+      const lw = cellSpot ? 2.8 : (0.7 + 2.2 * w);
+      const col = cellSpot ? [244, 211, 72] : [92, 208, 179];
+      const bend = (i - j) * 9;
+      drawBezierFlash([qXs[j], qYBot, qXs[j] + bend, 426, qXs[i] - bend, 418, qXs[i], qYTop], col, a, lw, cellDim ? -1 : pMid);
+    }
+  }
+  // 4 glowing quadrant neurons at top & bottom of attention web
+  const flatMid = [u.mid2[0][0], u.mid2[0][1], u.mid2[1][0], u.mid2[1][1]];
+  for (let q = 0; q < 4; q++) {
+    const rgb = manimRGB(flatMid[q], 1.0, [92, 208, 179], [252, 98, 85]);
+    for (const qy of [qYTop, qYBot]) {
+      ctx.save();
+      ctx.globalAlpha = bnA;
+      ctx.fillStyle = rgbA(rgb, 1);
+      ctx.beginPath();
+      ctx.arc(qXs[q], qy, 5.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(226, 232, 240, 0.8)';
+      ctx.lineWidth = 1.1;
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  // --------------------------------------------------------------------------
+  // 5. INPUT x_t, PREDICTED NOISE ε̂_θ, ⊖ NODE, AND OUTPUT x_{t-1}
+  // --------------------------------------------------------------------------
+  const showPatch = isFoc('enc8') || isFoc('dec8');
+  drawPixelGrid(UMODS.xt.x, UMODS.xt.y, 76, diff.rev[unetStep], {
+    style: 'image',
+    alpha: Math.max(modA('xt'), showPatch ? 0.92 * viewAlpha : 0),
+    bracketColor: isFoc('xt') ? '#F4D348' : 'rgba(92, 208, 179, 0.65)',
+    bracketLW: isFoc('xt') ? 2.2 : 1.5,
+    patchBox: showPatch ? inspectPixel : null
+  });
+
+  drawPixelGrid(UMODS.eps.x, UMODS.eps.y, 72, u.epsHat, {
+    style: 'noise',
+    alpha: modA('eps'),
+    bracketColor: isFoc('eps') ? '#F4D348' : 'rgba(252, 98, 85, 0.72)',
+    bracketLW: isFoc('eps') ? 2.2 : 1.5
+  });
+
+  drawMinusNode(UMODS.denoise.x, UMODS.denoise.y, 15, modA('denoise'), isFoc('denoise'), pSub >= 0);
+
+  drawPixelGrid(UMODS.xprev.x, UMODS.xprev.y, 76, diff.rev[unetStep - 1], {
+    style: unetStep === 1 ? 'clean' : 'image',
+    alpha: modA('xprev'),
+    bracketColor: isFoc('xprev') ? '#F4D348' : (unetStep === 1 ? 'rgba(131, 193, 103, 0.8)' : 'rgba(92, 208, 179, 0.65)'),
+    bracketLW: isFoc('xprev') ? 2.2 : 1.5,
+    glow: unetStep === 1 && !hasFocus ? 'rgba(131, 193, 103, 0.34)' : null
+  });
+
+  // Register hit targets for U-Net mode
+  if (viewAlpha > 0.5) {
+    for (const [id, m] of Object.entries(UMODS)) {
+      hitTargets.push({ type: 'unet-mod', mod: id, x: m.x, y: m.y, rx: m.w * 0.52, ry: m.h * 0.54 });
+    }
+  }
+
+  ctx.restore();
+}
+
+// ============================================================================
+// 5C. RENDER TRAINING VIEW (DDPM One-Step Noise Prediction + Backprop ∇_θ ℒ)
+// ============================================================================
+function renderTrainView(viewAlpha) {
+  const { diff, unetStep, clock, hover, selected } = state;
+  const t = unetStep;
+  const uFwd = diff.unetsOnFwd[t];
+  const focus = selected || hover;
+
+  const isFoc = (id) => focus && focus.type === 'train-mod' && focus.mod === id;
+  const hasFocus = !!focus;
+  const modA = (ids) => {
+    if (!hasFocus) return viewAlpha;
+    const list = Array.isArray(ids) ? ids : [ids];
+    return list.some(isFoc) ? viewAlpha : 0.2 * viewAlpha;
+  };
+
+  // Causal training clock [0, 6):
+  // 0.0..1.4: x_0 & ε -> ⊕ -> x_t (closed-form one-step noising)
+  // 1.4..3.0: x_t & t -> U-Net ε_θ -> ε̂_θ
+  // 3.0..4.3: ε̂_θ & true ε (top highway) -> MSE Loss ℒ_simple
+  // 4.3..6.0: Backprop ∇_θ ℒ red dashed arc loops back to ε_θ!
+  const c = ((clock % 6) + 6) % 6;
+  const seg = (a, b) => (c >= a && c <= b ? (c - a) / (b - a) : -1);
+  const pMix  = seg(0.0, 1.3);
+  const pXt   = seg(0.9, 1.8);
+  const pUnet = seg(1.6, 2.9);
+  const pPred = seg(2.8, 3.9);
+  const pTop  = seg(1.8, 3.9);
+  const pBack = seg(4.1, 5.9);
+
+  ctx.save();
+
+  // 1. TOP GROUND-TRUTH NOISE HIGHWAY: ε (top-left) -> y=88 -> MSE Loss (top-right)
+  const topA = modA(['epsTrue', 'loss', 'backprop']) * 0.85;
+  ctx.save();
+  ctx.setLineDash([5, 4]);
+  ctx.strokeStyle = rgbA([252, 98, 85], topA);
+  ctx.lineWidth = isFoc('loss') || isFoc('epsTrue') ? 2.4 : 1.75;
+  ctx.beginPath();
+  ctx.moveTo(TMODS.epsTrue.x, TMODS.epsTrue.y - 46);
+  ctx.lineTo(TMODS.epsTrue.x, 96);
+  ctx.quadraticCurveTo(TMODS.epsTrue.x, 88, TMODS.epsTrue.x + 10, 88);
+  ctx.lineTo(TMODS.loss.x - 10, 88);
+  ctx.quadraticCurveTo(TMODS.loss.x, 88, TMODS.loss.x, 96);
+  ctx.lineTo(TMODS.loss.x, TMODS.loss.y - TMODS.loss.h / 2 - 4);
+  ctx.stroke();
+  ctx.restore();
+  drawArrowHead(TMODS.loss.x, TMODS.loss.y - TMODS.loss.h / 2 - 4, Math.PI / 2, 7.2, [252, 98, 85], Math.min(1, topA + 0.14));
+  if (pTop >= 0) {
+    drawFlashLine(TMODS.epsTrue.x + 12, 88, TMODS.loss.x - 12, 88, [252, 98, 85], topA, 2.2, pTop);
+  }
+
+  // 2. CLOSED-FORM NOISING WIRES: ε & x_0 -> ⊕ -> x_t
+  drawBezierFlash(
+    [TMODS.epsTrue.x + 46, TMODS.epsTrue.y, 212, TMODS.epsTrue.y, 242, 198, TMODS.plus.x, TMODS.plus.y - 16],
+    [252, 98, 85], modA(['epsTrue', 'plus', 'xt']), isFoc('xt') || isFoc('plus') ? 2.4 : 1.8, pMix, false, true
+  );
+  drawBezierFlash(
+    [TMODS.x0.x + 46, TMODS.x0.y, 212, TMODS.x0.y, 242, 294, TMODS.plus.x, TMODS.plus.y + 16],
+    [88, 196, 221], modA(['x0', 'plus', 'xt']), isFoc('xt') || isFoc('plus') ? 2.4 : 1.8, pMix, false, true
+  );
+  drawFlashLine(TMODS.plus.x + 16, TMODS.plus.y, TMODS.xt.x - 50, TMODS.xt.y, [92, 208, 179], modA(['plus', 'xt']), 2.0, pXt, true);
+
+  // 3. MAIN FORWARD PIPELINE: x_t -> U-Net ε_θ -> ε̂_θ -> MSE Loss
+  drawFlashLine(TMODS.xt.x + 50, TMODS.xt.y, TMODS.unet.x - TMODS.unet.w / 2 - 4, TMODS.unet.y, [92, 208, 179], modA(['xt', 'unet']), 2.1, pUnet, true);
+  drawFlashLine(TMODS.unet.x + TMODS.unet.w / 2 + 4, TMODS.unet.y, TMODS.epsHat.x - 46, TMODS.epsHat.y, [252, 98, 85], modA(['unet', 'epsHat']), 2.1, pPred, true);
+  drawFlashLine(TMODS.epsHat.x + 46, TMODS.epsHat.y, TMODS.loss.x - TMODS.loss.w / 2 - 4, TMODS.loss.y, [252, 98, 85], modA(['epsHat', 'loss']), 2.1, pPred, true);
+
+  // 4. TIME EMBEDDING WIRE: t ~ U(1..T) -> bottom-left of U-Net ε_θ
+  const tWireA = modA(['time', 'unet']) * 0.9;
+  drawBezierFlash(
+    [TMODS.time.x + TMODS.time.w / 2 + 2, TMODS.time.y, 510, TMODS.time.y, 544, 446, 544, TMODS.unet.y + TMODS.unet.h / 2 + 4],
+    [154, 114, 172], tWireA, isFoc('time') || isFoc('unet') ? 2.4 : 1.85, pUnet, false, true
+  );
+
+  // 5. RED DASHED BACKPROP ARC ∇_θ ℒ: Loss bottom -> loops under -> U-Net bottom-right!
+  const bpA = modA(['loss', 'backprop', 'unet']) * 0.94;
+  drawBezierFlash(
+    [TMODS.loss.x, TMODS.loss.y + TMODS.loss.h / 2 + 4, TMODS.loss.x, 446, 626, 446, 626, TMODS.unet.y + TMODS.unet.h / 2 + 4],
+    [252, 98, 85], bpA, isFoc('backprop') || isFoc('loss') || isFoc('unet') ? 2.7 : 2.1, pBack, true, true
+  );
+
+  // 6. LEFT INPUTS: ε ~ N(0, I), x_0, and t ~ U(1..T)
+  drawPixelGrid(TMODS.epsTrue.x, TMODS.epsTrue.y, 76, diff.epsTrue[t], {
+    style: 'noise',
+    alpha: modA(['epsTrue', 'plus', 'xt', 'loss']),
+    bracketColor: isFoc('epsTrue') ? '#F4D348' : 'rgba(252, 98, 85, 0.72)',
+    bracketLW: isFoc('epsTrue') ? 2.2 : 1.55
+  });
+
+  drawPixelGrid(TMODS.x0.x, TMODS.x0.y, 76, diff.x0, {
+    style: 'clean',
+    alpha: modA(['x0', 'plus', 'xt']),
+    bracketColor: isFoc('x0') ? '#F4D348' : 'rgba(88, 196, 221, 0.78)',
+    bracketLW: isFoc('x0') ? 2.2 : 1.55,
+    glow: !hasFocus ? 'rgba(88, 196, 221, 0.28)' : null
+  });
+
+  // Random Timestep t Glass Plate
+  ctx.save();
+  ctx.globalAlpha = modA(['time', 'unet']);
+  roundRect(TMODS.time.x, TMODS.time.y, TMODS.time.w, TMODS.time.h, 10);
+  ctx.fillStyle = isFoc('time') ? 'rgba(154, 114, 172, 0.26)' : 'rgba(154, 114, 172, 0.14)';
+  ctx.fill();
+  ctx.lineWidth = isFoc('time') ? 2.2 : 1.35;
+  ctx.strokeStyle = isFoc('time') ? '#F4D348' : 'rgba(154, 114, 172, 0.58)';
+  ctx.stroke();
+  ctx.restore();
+
+  // 7. ⊕ CLOSED-FORM NODE & LIVE 8x8 NOISY IMAGE x_t
+  drawPlusNode(TMODS.plus.x, TMODS.plus.y, 14, modA(['plus', 'xt']), isFoc('plus') || isFoc('xt'), pMix >= 0 || pXt >= 0);
+
+  drawPixelGrid(TMODS.xt.x, TMODS.xt.y, 82, diff.fwd[t], {
+    style: 'image',
+    alpha: modA(['xt', 'plus', 'unet']),
+    bracketColor: isFoc('xt') ? '#F4D348' : 'rgba(92, 208, 179, 0.78)',
+    bracketLW: isFoc('xt') ? 2.3 : 1.65,
+    glow: isFoc('xt') ? 'rgba(244, 211, 72, 0.35)' : null
+  });
+
+  // 8. TRAINABLE U-NET BLOCK ε_θ(x_t, t) (Left -> Right Flow!)
+  drawMiniUNetGlyph(
+    TMODS.unet.x, TMODS.unet.y, TMODS.unet.w, TMODS.unet.h,
+    modA(['unet', 'xt', 'epsHat', 'backprop']),
+    isFoc('unet') || isFoc('backprop'),
+    diff.skipOn,
+    pUnet,
+    true
+  );
+
+  // 9. PREDICTED NOISE ε̂_θ 8x8 GRID
+  drawPixelGrid(TMODS.epsHat.x, TMODS.epsHat.y, 76, uFwd.epsHat, {
+    style: 'noise',
+    alpha: modA(['epsHat', 'unet', 'loss']),
+    bracketColor: isFoc('epsHat') ? '#F4D348' : 'rgba(252, 98, 85, 0.72)',
+    bracketLW: isFoc('epsHat') ? 2.2 : 1.55
+  });
+
+  // 10. MSE LOSS BOX ℒ_simple = ||ε - ε_θ(x_t, t)||²
+  ctx.save();
+  ctx.globalAlpha = modA(['loss', 'backprop', 'epsHat']);
+  if (isFoc('loss') || pPred >= 0.75 || pBack >= 0) {
+    ctx.shadowColor = isFoc('loss') ? 'rgba(244, 211, 72, 0.45)' : 'rgba(252, 98, 85, 0.32)';
+    ctx.shadowBlur = isFoc('loss') ? 18 : 12;
+  }
+  roundRect(TMODS.loss.x, TMODS.loss.y, TMODS.loss.w, TMODS.loss.h, 12);
+  ctx.fillStyle = isFoc('loss') ? 'rgba(252, 98, 85, 0.16)' : 'rgba(24, 18, 26, 0.84)';
+  ctx.fill();
+  ctx.shadowBlur = 0;
+  ctx.lineWidth = isFoc('loss') ? 2.3 : 1.5;
+  ctx.strokeStyle = isFoc('loss') ? '#F4D348' : 'rgba(252, 98, 85, 0.62)';
+  ctx.stroke();
+  ctx.restore();
+
+  // Register hit targets for Training mode
+  if (viewAlpha > 0.5) {
+    for (const [id, m] of Object.entries(TMODS)) {
+      hitTargets.push({ type: 'train-mod', mod: id, x: m.x, y: m.y, rx: m.w * 0.54, ry: m.h * 0.54 });
+    }
+  }
+
+  ctx.restore();
+}
+
+function renderCanvas() {
+  const { sx, sy } = syncSize();
+  ctx.save();
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.scale(sx, sy);
+
+  hitTargets = [];
+  const a = clamp(state.fadeAlpha, 0, 1);
+  if (state.mode === 'arch') {
+    renderUNetView(a);
+  } else if (state.mode === 'train') {
+    renderTrainView(a);
+  } else {
+    renderChainView(a);
+  }
+
+  ctx.restore();
+  updateToast();
+}
+
+// ============================================================================
+// 6. CRISP LATEX OVERLAY LABELS (Zero ASCII Underscores!)
+// ============================================================================
+const overlayEl = document.getElementById('overlayLabels');
+const topToast  = document.getElementById('topToast');
+
+function rebuildLabels() {
+  overlayEl.innerHTML = '';
+  const { mode, unetStep, diff } = state;
+
+  const put = (x, y, html, clickObj = null, hoverObj = null) => {
+    const d = document.createElement('div');
+    d.className = `m-lbl ${clickObj ? 'interactive' : ''}`;
+    d.style.left = `${(x / W) * 100}%`;
+    d.style.top  = `${(y / H) * 100}%`;
+    d.innerHTML = html;
+    if (clickObj) {
+      d.addEventListener('click', (e) => { e.stopPropagation(); toggleSelect(clickObj); });
+    }
+    if (hoverObj) {
+      d.addEventListener('mouseenter', () => { state.hover = hoverObj; renderCanvas(); });
+      d.addEventListener('mouseleave', () => { state.hover = null; renderCanvas(); });
+    }
+    overlayEl.appendChild(d);
+  };
+
+  if (mode === 'infer') {
+    // Subtle phase header above forward arcs (safely below top-toast y=14..40!)
+    put(580, 66, `<span style="font-size:11.5px;color:rgba(252,98,85,0.82);letter-spacing:0.04em">Reference: Forward Diffusion <span class="math"><i>q</i></span> (Training Noise Path) &longrightarrow;</span>`, { type: 'forward', t: 2 }, { type: 'forward', t: 2 });
+
+    // Forward q(x_t | x_{t-1}) arc labels
+    for (let t = 1; t <= 3; t++) {
+      const mx = MID_X[t - 1];
+      put(mx, 102,
+        `<span style="background:rgba(11,13,17,0.82);padding:2px 8px;border-radius:6px;border:1px solid rgba(252,98,85,0.28)"><span class="math" style="color:var(--red);font-size:13px"><i>q</i>(<i>x</i><sub>${t}</sub>&#8202;|&#8202;<i>x</i><sub>${t - 1}</sub>)</span> <span class="mono" style="color:var(--muted);font-size:10.5px">&beta;=${BETA[t].toFixed(2)}</span></span>`,
+        { type: 'forward', t }, { type: 'forward', t }
+      );
+    }
+
+    // Four Image State Labels cleanly below each 8x8 grid
+    const tags = [
+      `<span class="math" style="color:var(--green);font-size:16.5px"><span class="mhat"><i>x</i></span><sub>0</sub></span> <span style="font-size:11px;color:var(--ink-dim)">Generated</span>`,
+      `<span class="math" style="color:var(--teal);font-size:16.5px"><i>x</i><sub>1</sub></span> <span style="font-size:11px;color:var(--muted)">Light Noise</span>`,
+      `<span class="math" style="color:var(--teal);font-size:16.5px"><i>x</i><sub>2</sub></span> <span style="font-size:11px;color:var(--muted)">Heavy Noise</span>`,
+      `<span class="math" style="color:var(--red);font-size:16.5px"><i>x</i><sub><i>T</i></sub></span> <span style="font-size:11px;color:var(--muted)">Pure Noise</span>`
+    ];
+    for (let t = 0; t <= 3; t++) {
+      put(IMG_X[t], 300, tags[t], { type: 'img', t }, { type: 'img', t });
+      put(IMG_X[t], 322,
+        `<span class="math" style="font-size:12px;color:var(--muted)"><span class="mbar"><i>&alpha;</i></span><sub>${t}</sub> = <span class="mono" style="color:${t === 0 ? 'var(--green)' : t === 3 ? 'var(--red)' : 'var(--ink-dim)'}">${ALPHA_BAR[t].toFixed(2)}</span></span>`,
+        { type: 'img', t }, { type: 'img', t }
+      );
+    }
+
+    // Predicted noise ε̂_θ labels & Shared U-Net ε_θ labels & Purple Time Step badges
+    for (let t = 1; t <= 3; t++) {
+      const mx = MID_X[t - 1];
+      put(mx - 27, 314,
+        `<span class="math" style="color:var(--red);font-size:14.5px"><span class="mhat"><i>&epsilon;</i></span><sub><i>&theta;</i></sub></span>`,
+        { type: 'denoise', t }, { type: 'denoise', t }
+      );
+      put(mx, UNET_CHAIN_Y - 30,
+        `<span style="font-size:11px;color:var(--yellow);font-weight:600;background:rgba(11,13,17,0.72);padding:1px 7px;border-radius:4px">U-Net <span class="math"><i>&epsilon;</i><sub><i>&theta;</i></sub></span></span>`,
+        { type: 'unet-shared', t }, { type: 'unet-shared', t }
+      );
+      put(mx, TIME_CHAIN_Y,
+        `<span class="math" style="font-size:12.5px;color:#D2A8FF;background:rgba(154,114,172,0.16);border:1px solid rgba(154,114,172,0.44);padding:2px 10px;border-radius:999px"><i>t</i> = ${t}</span>`,
+        { type: 'unet-shared', t }, { type: 'unet-shared', t }
+      );
+    }
+
+    // Serene footer direction cue emphasizing Inference starts from pure Gaussian noise without knowing x_0
+    put(580, 548, `<span style="font-size:11.5px;color:var(--muted);letter-spacing:0.03em">&longleftarrow; Inference Sampling <span class="math" style="color:var(--teal)"><i>p</i><sub><i>&theta;</i></sub></span>: Starting from pure noise <span class="math" style="color:var(--red)"><i>x</i><sub><i>T</i></sub> &sim; &#8469;(0, <i>I</i>)</span> without knowing <span class="math" style="color:var(--blue)"><i>x</i><sub>0</sub></span>, iteratively denoise with shared <span class="math" style="color:var(--yellow)">U-Net <i>&epsilon;</i><sub><i>&theta;</i></sub></span> to generate <span class="math" style="color:var(--green)"><span class="mhat"><i>x</i></span><sub>0</sub></span></span>`);
+  } else if (mode === 'train') {
+    // ---- TRAINING VIEW LABELS (DDPM One-Step Noise Prediction) ----
+    const t = unetStep;
+    const ab = ALPHA_BAR[t];
+    const sa = Math.sqrt(ab);
+    const sn = Math.sqrt(1 - ab);
+    const curMSE = mseGrid(diff.epsTrue[t], diff.unetsOnFwd[t].epsHat);
+
+    // Top true noise reference highway label
+    put(588, 88,
+      `<span style="font-size:11px;color:var(--red);background:#0D1119;padding:2px 11px;border-radius:999px;border:1px solid rgba(252,98,85,0.34)">True Noise Target <span class="math"><i>&epsilon;</i></span> (Ground Truth) &longrightarrow;</span>`,
+      { type: 'train-mod', mod: 'loss' }, { type: 'train-mod', mod: 'loss' }
+    );
+
+    // Left inputs labels
+    put(TMODS.epsTrue.x, 224,
+      `<span class="math" style="color:var(--red);font-size:15px"><i>&epsilon;</i> &sim; &#8469;(0, <i>I</i>)</span>`,
+      { type: 'train-mod', mod: 'epsTrue' }, { type: 'train-mod', mod: 'epsTrue' }
+    );
+    put(TMODS.x0.x, 382,
+      `<span class="math" style="color:var(--blue);font-size:15px"><i>x</i><sub>0</sub></span> <span style="font-size:11px;color:var(--ink-dim)">Clean Image</span>`,
+      { type: 'train-mod', mod: 'x0' }, { type: 'train-mod', mod: 'x0' }
+    );
+    put(TMODS.time.x, TMODS.time.y,
+      `<span class="math" style="color:#D2A8FF;font-size:13.5px;font-weight:600"><i>t</i> = ${t}</span> <span style="font-size:11px;color:var(--ink-dim)">&sim; Uniform(1..3)</span>`,
+      { type: 'train-mod', mod: 'time' }, { type: 'train-mod', mod: 'time' }
+    );
+
+    // Closed-form noising coefficient pills
+    put(218, 178,
+      `<span class="mono" style="font-size:11px;color:var(--red);background:rgba(11,13,17,0.88);padding:1px 6px;border-radius:5px;border:1px solid rgba(252,98,85,0.32)">&radic;(1&minus;&alpha;&#772;)=${sn.toFixed(2)}</span>`,
+      { type: 'train-mod', mod: 'xt' }, { type: 'train-mod', mod: 'xt' }
+    );
+    put(218, 314,
+      `<span class="mono" style="font-size:11px;color:var(--blue);background:rgba(11,13,17,0.88);padding:1px 6px;border-radius:5px;border:1px solid rgba(88,196,221,0.34)">&radic;&alpha;&#772;=${sa.toFixed(2)}</span>`,
+      { type: 'train-mod', mod: 'xt' }, { type: 'train-mod', mod: 'xt' }
+    );
+
+    // x_t noisy image labels
+    put(TMODS.xt.x, 308,
+      `<span class="math" style="color:var(--teal);font-size:16px"><i>x</i><sub>${t}</sub></span> <span style="font-size:11px;color:var(--ink-dim)">Noisy Image</span>`,
+      { type: 'train-mod', mod: 'xt' }, { type: 'train-mod', mod: 'xt' }
+    );
+    put(TMODS.xt.x, 333,
+      `<span class="math" style="font-size:12px;color:var(--muted)"><span style="color:var(--blue)">&radic;<span class="mbar"><i>&alpha;</i></span><sub>${t}</sub>&#8202;<i>x</i><sub>0</sub></span> + <span style="color:var(--red)">&radic;(1&minus;<span class="mbar"><i>&alpha;</i></span><sub>${t}</sub>)&#8202;<i>&epsilon;</i></span></span>`,
+      { type: 'train-mod', mod: 'xt' }, { type: 'train-mod', mod: 'xt' }
+    );
+
+    // Trainable U-Net label
+    put(TMODS.unet.x, 172,
+      `<span style="font-size:12px;font-weight:600;color:var(--yellow);background:#0D1119;padding:2px 10px;border-radius:999px;border:1px solid rgba(244,211,72,0.35)">Trainable U-Net <span class="math"><i>&epsilon;</i><sub><i>&theta;</i></sub>(<i>x</i><sub>${t}</sub>, <i>t</i>)</span></span>`,
+      { type: 'train-mod', mod: 'unet' }, { type: 'train-mod', mod: 'unet' }
+    );
+
+    // Predicted noise ε̂_θ label
+    put(TMODS.epsHat.x, 304,
+      `<span class="math" style="color:var(--red);font-size:16px"><span class="mhat"><i>&epsilon;</i></span><sub><i>&theta;</i></sub></span> <span style="font-size:11px;color:var(--ink-dim)">Pred. Noise</span>`,
+      { type: 'train-mod', mod: 'epsHat' }, { type: 'train-mod', mod: 'epsHat' }
+    );
+
+    // MSE Loss Box internal labels
+    put(TMODS.loss.x, 214,
+      `<span style="font-size:11.5px;font-weight:600;color:var(--yellow);letter-spacing:0.03em">MSE Loss <span class="math">&Lscr;<sub>simple</sub></span></span>`,
+      { type: 'train-mod', mod: 'loss' }, { type: 'train-mod', mod: 'loss' }
+    );
+    put(TMODS.loss.x, 246,
+      `<span class="math" style="font-size:15px;color:var(--ink)">&Vert;<span style="color:var(--red)"><i>&epsilon;</i></span> &minus; <span style="color:var(--yellow)"><i>&epsilon;</i><sub><i>&theta;</i></sub></span>(<i>x</i><sub>${t}</sub>, <i>t</i>)&Vert;<sup>2</sup></span>`,
+      { type: 'train-mod', mod: 'loss' }, { type: 'train-mod', mod: 'loss' }
+    );
+    put(TMODS.loss.x, 278,
+      `<span class="mono" style="font-size:12.5px;font-weight:650;color:${curMSE < 0.1 ? 'var(--green)' : 'var(--red)'};background:rgba(11,13,17,0.75);padding:2px 10px;border-radius:6px;border:1px solid ${curMSE < 0.1 ? 'rgba(131,193,103,0.4)' : 'rgba(252,98,85,0.45)'}">MSE = ${curMSE.toFixed(4)}</span>`,
+      { type: 'train-mod', mod: 'loss' }, { type: 'train-mod', mod: 'loss' }
+    );
+
+    // Time wire label & Backprop arc label
+    put(382, 468,
+      `<span style="font-size:11px;color:#D2A8FF;background:#0D1119;padding:2px 10px;border-radius:999px;border:1px solid rgba(154,114,172,0.36)">Timestep Emb <span class="math"><i>t</i> &rarr; FiLM(&gamma;, &beta;)</span></span>`,
+      { type: 'train-mod', mod: 'time' }, { type: 'train-mod', mod: 'time' }
+    );
+    put(812, 424,
+      `<span style="font-size:11.5px;font-weight:600;color:var(--red);background:#0D1119;padding:2px 12px;border-radius:999px;border:1px solid rgba(252,98,85,0.45)">&longleftarrow; Backprop <span class="math">&nabla;<sub><i>&theta;</i></sub>&Lscr;</span> &middot; Update <span class="math"><i>&theta;</i></span></span>`,
+      { type: 'train-mod', mod: 'backprop' }, { type: 'train-mod', mod: 'backprop' }
+    );
+
+    // Footer cue
+    put(580, 546, `<span style="font-size:11.5px;color:var(--muted);letter-spacing:0.03em">DDPM One-Step Training: Sample random <span class="math" style="color:#D2A8FF"><i>t</i></span>, jump directly to <span class="math" style="color:var(--teal)"><i>x</i><sub><i>t</i></sub></span> in closed form, and regress true noise <span class="math" style="color:var(--red)"><i>&epsilon;</i></span></span>`);
+  } else {
+    // ---- U-NET SINGLE-STEP VIEW LABELS ----
+    put(UX, 80, `<span style="font-size:11.5px;color:var(--teal);background:#0D1119;padding:2px 11px;border-radius:999px;border:1px solid rgba(92,208,179,0.28)">Residual Highway <span class="math"><i>x</i><sub>${unetStep}</sub></span> &longrightarrow; Subtract Scaled Noise <span class="math" style="color:var(--red)"><span class="mhat"><i>&epsilon;</i></span><sub><i>&theta;</i></sub></span></span>`, { type: 'unet-mod', mod: 'denoise' }, { type: 'unet-mod', mod: 'denoise' });
+
+    put(UMODS.xt.x, 228, `<span class="math" style="color:var(--teal);font-size:15.5px"><i>x</i><sub>${unetStep}</sub></span> <span class="mono" style="font-size:10.5px;color:var(--muted)">8&times;8</span>`, { type: 'unet-mod', mod: 'xt' }, { type: 'unet-mod', mod: 'xt' });
+    put(UMODS.eps.x, 228, `<span class="math" style="color:var(--red);font-size:15.5px"><span class="mhat"><i>&epsilon;</i></span><sub><i>&theta;</i></sub></span> <span class="mono" style="font-size:10.5px;color:var(--muted)">8&times;8</span>`, { type: 'unet-mod', mod: 'eps' }, { type: 'unet-mod', mod: 'eps' });
+    const prevLbl = unetStep === 1 ? `<span class="mhat"><i>x</i></span><sub>0</sub>` : `<i>x</i><sub>${unetStep - 1}</sub>`;
+    put(UMODS.xprev.x, 228, `<span class="math" style="color:${unetStep === 1 ? 'var(--green)' : 'var(--teal)'};font-size:15.5px">${prevLbl}</span> <span class="mono" style="font-size:10.5px;color:var(--muted)">8&times;8</span>`, { type: 'unet-mod', mod: 'xprev' }, { type: 'unet-mod', mod: 'xprev' });
+
+    // Encoder / Decoder / Bottleneck Titles
+    put(UMODS.enc8.x, 136, `<span style="font-size:11px;font-weight:600;color:var(--blue)">Enc 8&times;8 <span style="color:var(--muted);font-weight:400">(3&times;3)</span></span>`, { type: 'unet-mod', mod: 'enc8' }, { type: 'unet-mod', mod: 'enc8' });
+    put(UMODS.down4.x, 274, `<span style="font-size:11px;font-weight:600;color:var(--blue)">Down 4&times;4 <span style="color:var(--muted);font-weight:400">(&darr;2&times;)</span></span>`, { type: 'unet-mod', mod: 'down4' }, { type: 'unet-mod', mod: 'down4' });
+    put(UMODS.up4.x, 274, `<span style="font-size:11px;font-weight:600;color:var(--teal)">Up 4&times;4 <span style="color:var(--muted);font-weight:400">(&uarr;2&times;)</span></span>`, { type: 'unet-mod', mod: 'up4' }, { type: 'unet-mod', mod: 'up4' });
+    put(UMODS.dec8.x, 136, `<span style="font-size:11px;font-weight:600;color:var(--teal)">Dec 8&times;8 <span style="color:var(--muted);font-weight:400">(3&times;3)</span></span>`, { type: 'unet-mod', mod: 'dec8' }, { type: 'unet-mod', mod: 'dec8' });
+
+    put(UX, 384, `<span style="font-size:11.5px;font-weight:600;color:var(--ink)">Bottleneck 2&times;2 + <span style="color:var(--teal)">Self-Attention</span></span>`, { type: 'unet-mod', mod: 'bottleneck' }, { type: 'unet-mod', mod: 'bottleneck' });
+    put(UX, 524, `<span style="font-size:12px;color:#D2A8FF;font-weight:600">Time Emb <span class="math"><i>t</i> = ${unetStep}</span> &nbsp;&middot;&nbsp; Prompt <span class="mono">"${diff.preset.name}"</span></span>`, { type: 'unet-mod', mod: 'time' }, { type: 'unet-mod', mod: 'time' });
+
+    // Skip Connection Pills
+    const skState = diff.skipOn ? '' : ' (OFF)';
+    const skCol   = diff.skipOn ? 'var(--yellow)' : 'var(--red)';
+    const skBd    = diff.skipOn ? 'rgba(244,211,72,0.38)' : 'rgba(252,98,85,0.45)';
+    put(UX, 168, `<span style="font-size:11px;font-weight:600;color:${skCol};background:rgba(11,13,17,0.86);padding:2px 10px;border-radius:999px;border:1px solid ${skBd}">Skip 8&times;8 Fine Detail${skState}</span>`, { type: 'unet-mod', mod: 'skip8' }, { type: 'unet-mod', mod: 'skip8' });
+    put(UX, 302, `<span style="font-size:11px;font-weight:600;color:${skCol};background:rgba(11,13,17,0.86);padding:2px 9px;border-radius:999px;border:1px solid ${skBd}">Skip 4&times;4 Structure${skState}</span>`, { type: 'unet-mod', mod: 'skip4' }, { type: 'unet-mod', mod: 'skip4' });
+
+    put(UX, 110, `<span style="font-size:10.5px;color:rgba(244,211,72,0.82);background:#0D1119;padding:1px 10px;border-radius:999px;letter-spacing:0.06em">SHARED U-NET DENOISER <span class="math"><i>&epsilon;</i><sub><i>&theta;</i></sub>(<i>x</i><sub>${unetStep}</sub>, <i>t</i>)</span></span>`);
+  }
+}
+
+function updateToast() {
+  const f = state.hover || state.selected;
+  if (!f) {
+    topToast.classList.remove('show');
+    return;
+  }
+  let msg = '';
+  if (f.type === 'unet-shared') {
+    msg = 'Weight Sharing: <span class="math"><i>t</i> = 3, 2, 1</span> reuse the exact same U-Net weights <span class="math"><i>&theta;</i></span> — conditioned on timestep embedding <span class="math"><i>t</i></span>';
+  } else if (f.type === 'pixel') {
+    msg = `Pixel Trajectory (${f.r}, ${f.c}): Highlighted across <span class="math"><i>x</i><sub>0</sub> &rarr; <i>x</i><sub>1</sub> &rarr; <i>x</i><sub>2</sub> &rarr; <i>x</i><sub><i>T</i></sub></span> for forward noising & reverse denoising`;
+  } else if (f.type === 'img') {
+    msg = `Image State <span class="math"><i>x</i><sub>${f.t === 3 ? '<i>T</i>' : f.t}</sub></span> (<span class="math"><span class="mbar"><i>&alpha;</i></span> = ${ALPHA_BAR[f.t].toFixed(2)}</span>) — Click any pixel to trace its trajectory`;
+  } else if (f.type === 'forward') {
+    msg = 'Forward Diffusion <span class="math"><i>q</i>(<i>x</i><sub><i>t</i></sub>&#8202;|&#8202;<i>x</i><sub><i>t</i>&minus;1</sub>)</span> — Fixed Gaussian schedule (no learned weights); jumps directly to any <span class="math"><i>t</i></span>';
+  } else if (f.type === 'denoise') {
+    msg = `Reverse Step <span class="math"><i>x</i><sub>${f.t}</sub> &rarr; <i>x</i><sub>${f.t - 1}</sub></span> — Subtract U-Net predicted noise <span class="math"><span class="mhat"><i>&epsilon;</i></span><sub><i>&theta;</i></sub></span> from <span class="math"><i>x</i><sub>${f.t}</sub></span> to recover structure`;
+  } else if (f.type === 'unet-mod') {
+    const hints = {
+      'xt':         `Noisy Input <span class="math"><i>x</i><sub>${state.unetStep}</sub></span> (8&times;8) — Feeds both the U-Net encoder and the top residual highway`,
+      'enc8':       'Encoder 8&times;8 — 3&times;3 low-pass & high-pass kernels separate coarse structure from pixel-level noise',
+      'down4':      'Downsample 4&times;4 — 2&times;2 pooling halves independent noise std (+6 dB SNR)',
+      'bottleneck': 'Bottleneck 2&times;2 + Self-Attention — All 4 quadrants attend globally for symmetry & coherence',
+      'time':       'Sinusoidal Time Emb <span class="math"><i>t</i></span> + Prompt <span class="math"><i>c</i></span> — Modulates the shared U-Net via FiLM (<span class="math">&gamma;, &beta;</span>)',
+      'skip8':      'Skip Connections — Route 8&times;8 & 4&times;4 encoder details directly to the decoder (click to ablate)',
+      'skip4':      'Skip Connections — Route 8&times;8 & 4&times;4 encoder details directly to the decoder (click to ablate)',
+      'up4':        'Upsample 4&times;4 — Upsamples global semantics and fuses with encoder Skip 4&times;4 features',
+      'dec8':       'Decoder 8&times;8 — Combines Skip 8&times;8 fine details to predict pixel-aligned noise <span class="math"><span class="mhat"><i>&epsilon;</i></span><sub><i>&theta;</i></sub></span>',
+      'eps':        'Predicted Noise <span class="math"><span class="mhat"><i>&epsilon;</i></span><sub><i>&theta;</i></sub>(<i>x</i><sub><i>t</i></sub>, <i>t</i>)</span> — Blue = positive, red = negative; trained to match true noise <span class="math"><i>&epsilon;</i></span>',
+      'denoise':    'DDPM Reverse Update &ominus; — Subtracts scaled predicted noise; click to compare DDIM vs DDPM',
+      'xprev':      `Denoised Output <span class="math">${state.unetStep === 1 ? '<span class="mhat"><i>x</i></span><sub>0</sub>' : `<i>x</i><sub>${state.unetStep - 1}</sub>`}</span> — Cleaner state passed to the next reverse denoising step`
+    };
+    msg = hints[f.mod] || '';
+  } else if (f.type === 'train-mod') {
+    const t = state.unetStep;
+    const ab = ALPHA_BAR[t];
+    const tHints = {
+      'epsTrue': `Sampled Noise <span class="math"><i>&epsilon;</i> &sim; &#8469;(0, <i>I</i>)</span> — Used to build <span class="math"><i>x</i><sub>${t}</sub></span> and as the ground-truth MSE target`,
+      'x0':      'Clean Training Image <span class="math"><i>x</i><sub>0</sub></span> (8&times;8) — Visible only during training; unknown at inference time',
+      'time':    `Random Timestep <span class="math"><i>t</i> = ${t} &sim; Uniform(1..3)</span> — Sets noising weights and U-Net FiLM modulation`,
+      'plus':    `Closed-Form Noising: <span class="math"><i>x</i><sub>${t}</sub> = ${Math.sqrt(ab).toFixed(2)}&#8202;<i>x</i><sub>0</sub> + ${Math.sqrt(1 - ab).toFixed(2)}&#8202;<i>&epsilon;</i></span> in one step`,
+      'xt':      `Noisy Image <span class="math"><i>x</i><sub>${t}</sub></span> (<span class="math">&radic;<span class="mbar"><i>&alpha;</i></span>=${Math.sqrt(ab).toFixed(2)}</span>, <span class="math">&radic;(1&minus;<span class="mbar"><i>&alpha;</i></span>)=${Math.sqrt(1 - ab).toFixed(2)}</span>) — Click to inspect schedule & noise`,
+      'unet':    `Trainable U-Net <span class="math"><i>&epsilon;</i><sub><i>&theta;</i></sub>(<i>x</i><sub>${t}</sub>, <i>t</i>)</span> — Takes noisy image & timestep, predicts noise <span class="math"><span class="mhat"><i>&epsilon;</i></span><sub><i>&theta;</i></sub></span>`,
+      'epsHat':  `Predicted Noise <span class="math"><span class="mhat"><i>&epsilon;</i></span><sub><i>&theta;</i></sub></span> (8&times;8) — Compared pixel-wise against ground-truth noise <span class="math"><i>&epsilon;</i></span>`,
+      'loss':    'DDPM Simplified Loss <span class="math">&Lscr;<sub>simple</sub> = &Vert;<i>&epsilon;</i> &minus; <i>&epsilon;</i><sub><i>&theta;</i></sub>(<i>x</i><sub><i>t</i></sub>, <i>t</i>)&Vert;<sup>2</sup></span> — Click for live MSE across timesteps',
+      'backprop':'Backprop <span class="math">&nabla;<sub><i>&theta;</i></sub>&Lscr;</span> — Gradients flow back along the red dashed arc to update U-Net weights <span class="math"><i>&theta;</i></span>'
+    };
+    msg = tHints[f.mod] || '';
+  }
+  if (msg) {
+    topToast.innerHTML = msg;
+    topToast.classList.add('show');
+  } else {
+    topToast.classList.remove('show');
+  }
+}
+
+// ============================================================================
+// 7. CANVAS HIT-TESTING (Supports Single-Pixel Clicking + Module Clicking!)
+// ============================================================================
+function hitTest(clientX, clientY) {
+  const r = canvas.getBoundingClientRect();
+  const lx = ((clientX - r.left) / r.width) * W;
+  const ly = ((clientY - r.top) / r.height) * H;
+
+  for (let i = hitTargets.length - 1; i >= 0; i--) {
+    const h = hitTargets[i];
+    if (Math.abs(lx - h.x) <= h.rx && Math.abs(ly - h.y) <= h.ry) {
+      // If inside an 8x8 image grid in chain mode, resolve exact pixel (row, col)!
+      if (h.imgGrid) {
+        const x0 = h.x - IMG_SZ / 2;
+        const y0 = h.y - IMG_SZ / 2;
+        if (lx >= x0 && lx <= x0 + IMG_SZ && ly >= y0 && ly <= y0 + IMG_SZ) {
+          const col = clamp(Math.floor(((lx - x0) / IMG_SZ) * N), 0, N - 1);
+          const row = clamp(Math.floor(((ly - y0) / IMG_SZ) * N), 0, N - 1);
+          return { type: 'pixel', t: h.t, r: row, c: col };
+        }
+      }
+      return h;
+    }
+  }
+  return null;
+}
+
+function sameSel(a, b) {
+  if (!a || !b || a.type !== b.type) return false;
+  if (a.type === 'pixel') return a.r === b.r && a.c === b.c && a.t === b.t;
+  if (a.type === 'unet-mod' || a.type === 'train-mod') return a.mod === b.mod;
+  return a.t === b.t;
+}
+
+function toggleSelect(target) {
+  if (sameSel(state.selected, target)) {
+    state.selected = null;
+    state.hoverAttnCell = null;
+    state.hoverKernelCell = null;
+  } else {
+    state.selected = { ...target };
+    state.hoverAttnCell = null;
+    state.hoverKernelCell = null;
+    if (target.type === 'pixel') {
+      state.inspectPixel = { r: target.r, c: target.c };
+    }
+    if ((target.type === 'unet-shared' || target.type === 'denoise') && target.t) {
+      state.unetStep = target.t;
+    }
+  }
+  syncHeaderUI();
+  renderCanvas();
+  renderPanel();
+}
+
+canvas.addEventListener('mousemove', (e) => {
+  const h = hitTest(e.clientX, e.clientY);
+  canvas.style.cursor = h ? 'pointer' : 'default';
+  if (!sameSel(state.hover, h)) {
+    state.hover = h;
+    renderCanvas();
+  }
+});
+canvas.addEventListener('mouseleave', () => {
+  if (state.hover) {
+    state.hover = null;
+    renderCanvas();
+  }
+});
+canvas.addEventListener('click', (e) => {
+  const h = hitTest(e.clientX, e.clientY);
+  if (h) toggleSelect(h);
+  else if (state.selected) {
+    state.selected = null;
+    state.hoverAttnCell = null;
+    state.hoverKernelCell = null;
+    renderCanvas();
+    renderPanel();
+  }
+});
+
+// ============================================================================
+// 8. ON-DEMAND MANIM MATHEMATICAL INSPECTION PANEL (Closed by Default!)
+// ============================================================================
+const inspectPanel = document.getElementById('inspectPanel');
+const panelTitle   = document.getElementById('panelTitle');
+const panelBody    = document.getElementById('panelBody');
+
+function cStyle(v, maxAbs = 1.5, pos = [88, 196, 221]) {
+  const rgb = manimRGB(v, maxAbs, pos, [252, 98, 85]);
+  const bright = Math.abs(v) / maxAbs > 0.56;
+  return `background:${rgbA(rgb, 0.92)};color:${bright ? '#071018' : '#E2E8F0'}`;
+}
+
+function htmlMat(M, cls = '', maxAbs = 1.6, pos = [88, 196, 221], cellFn = null) {
+  const cols = M[0].length;
+  let s = '';
+  for (let i = 0; i < M.length; i++) {
+    for (let j = 0; j < cols; j++) {
+      const v = M[i][j];
+      const extra = cellFn ? cellFn(i, j, v) : {};
+      const st = cStyle(v, maxAbs, pos);
+      const txt = extra.text ?? v.toFixed(2);
+      s += `<div class="mcell ${extra.cls || ''}" ${extra.attrs || ''} style="${st}">${txt}</div>`;
+    }
+  }
+  return `<div class="bmat ${cls}" style="grid-template-columns:repeat(${cols}, auto)">${s}</div>`;
+}
+
+function htmlMiniGrid(grid, cls = '', style = 'image', hlPx = null, clickable = false) {
+  let cells = '';
+  for (let r = 0; r < N; r++) {
+    for (let c = 0; c < N; c++) {
+      const rgb = pixelRGB(grid[r][c], style);
+      const isHl = hlPx && hlPx.r === r && hlPx.c === c;
+      const attrs = clickable ? `data-pr="${r}" data-pc="${c}"` : '';
+      cells += `<div class="mg-px ${isHl ? 'hl' : ''}" ${attrs} style="background:${rgbA(rgb, 1)}" title="(${r},${c}): ${fmt(grid[r][c])}"></div>`;
+    }
+  }
+  return `<div class="mini-grid-box ${cls}">${cells}</div>`;
+}
+
+// Manim SVG Pixel Trajectory Curve (strictly <tspan>, zero HTML inside SVG!)
+function svgPixelTrajectory(r, c, activeT) {
+  const { fwd, rev } = state.diff;
+  const sw = 248, sh = 118;
+  const xOf = t => 28 + (t / 3) * (sw - 50);
+  const yOf = v => sh * 0.52 - clamp(v, -2.2, 2.2) / 2.2 * 40;
+
+  const fwdPts = [0, 1, 2, 3].map(t => `${xOf(t).toFixed(1)},${yOf(fwd[t][r][c]).toFixed(1)}`).join(' ');
+  const revPts = [3, 2, 1, 0].map(t => `${xOf(t).toFixed(1)},${yOf(rev[t][r][c]).toFixed(1)}`).join(' ');
+  const tx = xOf(activeT).toFixed(1);
+
+  const dots = [0, 1, 2, 3].map(t => {
+    const cx = xOf(t).toFixed(1);
+    const cyF = yOf(fwd[t][r][c]).toFixed(1);
+    const cyR = yOf(rev[t][r][c]).toFixed(1);
+    return `
+      <circle cx="${cx}" cy="${cyF}" r="3.4" fill="#FC6255" stroke="#0B0D11" stroke-width="1"/>
+      <circle cx="${cx}" cy="${cyR}" r="${t === activeT ? 4.8 : 3.6}" fill="${t === 0 ? '#83C167' : '#5CD0B3'}" stroke="${t === activeT ? '#F4D348' : '#0B0D11'}" stroke-width="${t === activeT ? 1.8 : 1}"/>
+    `;
+  }).join('');
+
+  return `
+    <svg width="${sw}" height="${sh}" viewBox="0 0 ${sw} ${sh}" style="overflow:visible">
+      <line x1="20" y1="${yOf(0).toFixed(1)}" x2="${sw - 10}" y2="${yOf(0).toFixed(1)}" stroke="#475569" stroke-width="1"/>
+      <line x1="28" y1="12" x2="28" y2="${sh - 16}" stroke="#475569" stroke-width="1"/>
+      <line x1="${tx}" y1="14" x2="${tx}" y2="${sh - 18}" stroke="#F4D348" stroke-width="1.3" stroke-dasharray="3,2.5"/>
+      <polyline points="${fwdPts}" fill="none" stroke="#FC6255" stroke-width="1.6" stroke-dasharray="4,3" stroke-opacity="0.85"/>
+      <polyline points="${revPts}" fill="none" stroke="#5CD0B3" stroke-width="2.2"/>
+      ${dots}
+      <text x="${xOf(0).toFixed(1)}" y="${sh - 2}" text-anchor="middle" font-size="10" fill="#83C167" font-family="Times New Roman, serif"><tspan font-style="italic">t</tspan>=0</text>
+      <text x="${xOf(1).toFixed(1)}" y="${sh - 2}" text-anchor="middle" font-size="10" fill="#94A3B8" font-family="Times New Roman, serif">1</text>
+      <text x="${xOf(2).toFixed(1)}" y="${sh - 2}" text-anchor="middle" font-size="10" fill="#94A3B8" font-family="Times New Roman, serif">2</text>
+      <text x="${xOf(3).toFixed(1)}" y="${sh - 2}" text-anchor="middle" font-size="10" fill="#FC6255" font-family="Times New Roman, serif">3</text>
+      <text x="34" y="13" font-size="10" fill="#94A3B8" font-family="Times New Roman, serif">Pixel (<tspan font-style="italic">${r},${c}</tspan>): Red dashed = Forward / Teal = Reverse</text>
+    </svg>
+  `;
+}
+
+// Manim SVG Noise Schedule Curve (√ᾱ_t vs √(1-ᾱ_t))
+function svgScheduleCurve(activeT) {
+  const sw = 264, sh = 118;
+  const xOf = t => 30 + (t / 3) * (sw - 48);
+  const yOf = v => sh - 22 - v * 80;
+
+  let sigD = '', noiD = '';
+  for (let k = 0; k <= 36; k++) {
+    const t = (k / 36) * 3;
+    // Smooth cosine curve passing close to our 4 discrete schedule anchors
+    const ab = Math.pow(Math.cos((t / 3) * Math.PI * 0.445), 2.15);
+    const s = Math.sqrt(ab);
+    const n = Math.sqrt(1 - ab);
+    sigD += `${k === 0 ? 'M' : 'L'}${xOf(t).toFixed(1)},${yOf(s).toFixed(1)}`;
+    noiD += `${k === 0 ? 'M' : 'L'}${xOf(t).toFixed(1)},${yOf(n).toFixed(1)}`;
+  }
+
+  const pts = [0, 1, 2, 3].map(t => {
+    const cx = xOf(t).toFixed(1);
+    const sy = yOf(Math.sqrt(ALPHA_BAR[t])).toFixed(1);
+    const ny = yOf(Math.sqrt(1 - ALPHA_BAR[t])).toFixed(1);
+    return `
+      <circle cx="${cx}" cy="${sy}" r="${t === activeT ? 4.6 : 3.4}" fill="#58C4DD" stroke="${t === activeT ? '#F4D348' : '#0B0D11'}" stroke-width="1.4"/>
+      <circle cx="${cx}" cy="${ny}" r="${t === activeT ? 4.6 : 3.4}" fill="#FC6255" stroke="${t === activeT ? '#F4D348' : '#0B0D11'}" stroke-width="1.4"/>
+    `;
+  }).join('');
+
+  const tx = xOf(activeT).toFixed(1);
+  return `
+    <svg width="${sw}" height="${sh}" viewBox="0 0 ${sw} ${sh}" style="overflow:visible">
+      <line x1="24" y1="${yOf(0).toFixed(1)}" x2="${sw - 10}" y2="${yOf(0).toFixed(1)}" stroke="#475569" stroke-width="1"/>
+      <line x1="30" y1="12" x2="30" y2="${sh - 18}" stroke="#475569" stroke-width="1"/>
+      <line x1="${tx}" y1="14" x2="${tx}" y2="${sh - 20}" stroke="#F4D348" stroke-width="1.3" stroke-dasharray="3,2.5"/>
+      <path d="${sigD}" fill="none" stroke="#58C4DD" stroke-width="2.1"/>
+      <path d="${noiD}" fill="none" stroke="#FC6255" stroke-width="2.1"/>
+      ${pts}
+      <text x="36" y="10" text-anchor="start" font-size="10" fill="#58C4DD" font-family="Times New Roman, serif">Signal Weight</text>
+      <text x="${sw - 12}" y="10" text-anchor="end" font-size="10" fill="#FC6255" font-family="Times New Roman, serif">Noise Weight</text>
+      <text x="${xOf(0).toFixed(1)}" y="${sh - 3}" text-anchor="middle" font-size="10" fill="#94A3B8" font-family="Times New Roman, serif">0</text>
+      <text x="${xOf(1).toFixed(1)}" y="${sh - 3}" text-anchor="middle" font-size="10" fill="#94A3B8" font-family="Times New Roman, serif">1</text>
+      <text x="${xOf(2).toFixed(1)}" y="${sh - 3}" text-anchor="middle" font-size="10" fill="#94A3B8" font-family="Times New Roman, serif">2</text>
+      <text x="${xOf(3).toFixed(1)}" y="${sh - 3}" text-anchor="middle" font-size="10" fill="#94A3B8" font-family="Times New Roman, serif"><tspan font-style="italic">T</tspan>=3</text>
+    </svg>
+  `;
+}
+
+// Manim SVG SiLU(z) = z · σ(z) Activation Curve
+function svgSiLUPlot(zVal) {
+  const sw = 166, sh = 112;
+  const xOf = z => 16 + ((clamp(z, -2.5, 2.5) + 2.5) / 5.0) * (sw - 28);
+  const yOf = y => sh - 26 - ((clamp(y, -0.5, 2.2) + 0.5) / 2.7) * (sh - 38);
+  let d = '';
+  for (let k = 0; k <= 40; k++) {
+    const z = -2.5 + (k / 40) * 5.0;
+    d += `${k === 0 ? 'M' : 'L'}${xOf(z).toFixed(1)},${yOf(silu(z)).toFixed(1)}`;
+  }
+  const px = xOf(zVal).toFixed(1);
+  const py = yOf(silu(zVal)).toFixed(1);
+  return `
+    <svg width="${sw}" height="${sh}" viewBox="0 0 ${sw} ${sh}" style="overflow:visible">
+      <line x1="12" y1="${yOf(0).toFixed(1)}" x2="${sw - 8}" y2="${yOf(0).toFixed(1)}" stroke="#475569" stroke-width="1"/>
+      <line x1="${xOf(0).toFixed(1)}" y1="12" x2="${xOf(0).toFixed(1)}" y2="${sh - 14}" stroke="#475569" stroke-width="1"/>
+      <path d="${d}" fill="none" stroke="#5CD0B3" stroke-width="2.1"/>
+      <line x1="${px}" y1="${yOf(0).toFixed(1)}" x2="${px}" y2="${py}" stroke="#F4D348" stroke-width="1.2" stroke-dasharray="2.5,2.5"/>
+      <circle cx="${px}" cy="${py}" r="4.4" fill="#F4D348" stroke="#0B0D11" stroke-width="1.2"/>
+      <text x="${Number(xOf(0)) + 6}" y="15" font-size="10.5" fill="#5CD0B3" font-family="Times New Roman, serif">SiLU(<tspan font-style="italic">z</tspan>)</text>
+      <text x="${sw - 8}" y="${sh - 2}" text-anchor="end" font-size="9.5" fill="#F4D348" font-family="JetBrains Mono, monospace">z=${fmt(zVal)} → ${fmt(silu(zVal))}</text>
+    </svg>
+  `;
+}
+
+// Manim SVG Sinusoidal Timestep Curves (t_emb)
+function svgTimeSinusoid(activeT) {
+  const sw = 248, sh = 114;
+  const xOf = t => 22 + (t / 3.4) * (sw - 34);
+  const yOf = v => sh * 0.5 - v * 36;
+  const freqs = [0.85, 0.85, 0.28, 0.28];
+  const cols  = ['#58C4DD', '#5CD0B3', '#F4D348', '#D2A8FF'];
+  let paths = '';
+  for (let d = 0; d < 4; d++) {
+    let p = '';
+    for (let k = 0; k <= 44; k++) {
+      const t = (k / 44) * 3.4;
+      const val = d % 2 === 0 ? Math.sin(freqs[d] * t) : Math.cos(freqs[d] * t);
+      p += `${k === 0 ? 'M' : 'L'}${xOf(t).toFixed(1)},${yOf(val).toFixed(1)}`;
+    }
+    paths += `<path d="${p}" fill="none" stroke="${cols[d]}" stroke-width="1.65" stroke-opacity="0.86"/>`;
+  }
+  const tx = xOf(activeT).toFixed(1);
+  return `
+    <svg width="${sw}" height="${sh}" viewBox="0 0 ${sw} ${sh}" style="overflow:visible">
+      <line x1="16" y1="${(sh/2).toFixed(1)}" x2="${sw - 8}" y2="${(sh/2).toFixed(1)}" stroke="#475569" stroke-width="1"/>
+      <line x1="22" y1="12" x2="22" y2="${sh - 12}" stroke="#475569" stroke-width="1"/>
+      <line x1="${tx}" y1="14" x2="${tx}" y2="${sh - 14}" stroke="#F4D348" stroke-width="1.5" stroke-dasharray="3,2.5"/>
+      ${paths}
+      <text x="${tx}" y="${sh - 1}" text-anchor="middle" font-size="10.5" fill="#F4D348" font-family="Times New Roman, serif"><tspan font-style="italic">t</tspan> = ${activeT}</text>
+      <text x="28" y="13" font-size="10" fill="#94A3B8" font-family="Times New Roman, serif">sin / cos(<tspan font-style="italic">&omega; t</tspan>) Time Encoding</text>
+    </svg>
+  `;
+}
+
+function renderPanel() {
+  const sel = state.selected;
+  if (!sel) {
+    inspectPanel.classList.remove('open');
+    return;
+  }
+  inspectPanel.classList.add('open');
+  const { diff } = state;
+
+  // ---- 1. SINGLE PIXEL OR IMAGE FRAME INSPECTOR (Chain View) ----
+  if (sel.type === 'pixel' || sel.type === 'img' || (sel.type === 'unet-mod' && (sel.mod === 'xt' || sel.mod === 'xprev'))) {
+    const t = sel.type === 'unet-mod'
+      ? (sel.mod === 'xt' ? state.unetStep : state.unetStep - 1)
+      : sel.t;
+    const { r, c } = state.inspectPixel;
+    const ab = ALPHA_BAR[t];
+    const sa = Math.sqrt(ab), sn = Math.sqrt(1 - ab);
+    const v0 = diff.x0[r][c];
+    const ve = t === 0 ? 0 : diff.epsTrue[t][r][c];
+    const vf = diff.fwd[t][r][c];
+    const vr = diff.rev[t][r][c];
+
+    const stepBtns = [0, 1, 2, 3].map(k =>
+      `<button class="${t === k ? 'active' : ''}" data-pxt="${k}" type="button">t = ${k}</button>`
+    ).join('');
+
+    panelTitle.innerHTML = `
+      <span style="font-weight:650">Pixel Diffusion Trajectory <span class="mono" style="color:var(--yellow)">(${r}, ${c})</span></span>
+      <span class="pill-group">${stepBtns}</span>
+      <span class="panel-desc">Each pixel follows closed-form Gaussian noising forward, then U-Net denoises using local &amp; global context</span>
+    `;
+
+    panelBody.innerHTML = `
+      <div class="matrix-eq" style="gap:18px">
+        <div class="mat-col">
+          <span class="mat-cap">Frame <span class="math" style="color:var(--teal)"><i>x</i><sub>${t}</sub></span> (click pixel)</span>
+          ${htmlMiniGrid(diff.rev[t], t === 0 ? 'c-green' : 'c-teal', t === 0 ? 'clean' : 'image', { r, c }, true)}
+        </div>
+        <div class="mat-col" style="align-items:flex-start;gap:8px;max-width:440px">
+          <div class="math" style="font-size:16px;color:var(--ink)">
+            <span style="color:var(--teal)"><i>x</i><sub>${t}</sub></span>[${r},${c}]
+            = <span style="color:var(--yellow)">${sa.toFixed(2)}</span> &middot; <span style="color:var(--blue)">${fmt(v0)}</span>
+            + <span style="color:var(--red)">${sn.toFixed(2)}</span> &middot; <span style="color:var(--red)">${fmt(ve)}</span>
+            = <b class="mono" style="color:var(--teal);font-size:14.5px">${fmt(vf)}</b>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <span class="metric-pill">Clean <span class="math" style="color:var(--blue)"><i>x</i><sub>0</sub></span> = <b class="mono" style="color:var(--blue)">${fmt(v0)}</b></span>
+            <span class="metric-pill">True Noise <span class="math" style="color:var(--red)"><i>&epsilon;</i><sub>${t}</sub></span> = <b class="mono" style="color:var(--red)">${fmt(ve)}</b></span>
+            <span class="metric-pill">Denoised <span class="math" style="color:var(--green)"><span class="mhat"><i>x</i></span><sub>${t}</sub></span> = <b class="mono" style="color:var(--green)">${fmt(vr)}</b></span>
+          </div>
+          <div style="font-size:12px;color:var(--muted)">
+            Signal retained <span class="math"><span class="mbar"><i>&alpha;</i></span><sub>${t}</sub> = ${ab.toFixed(2)}</span>, noise variance <span class="math">1 &minus; <span class="mbar"><i>&alpha;</i></span><sub>${t}</sub> = ${(1 - ab).toFixed(2)}</span>
+          </div>
+        </div>
+        <div class="mat-col">
+          ${svgPixelTrajectory(r, c, t)}
+        </div>
+      </div>
+    `;
+
+    panelTitle.querySelectorAll('[data-pxt]').forEach(b => {
+      b.addEventListener('click', () => {
+        const nt = Number(b.dataset.pxt);
+        if (sel.type === 'unet-mod') {
+          state.unetStep = clamp(nt, 1, 3);
+        } else {
+          state.selected = { type: 'pixel', t: nt, r: state.inspectPixel.r, c: state.inspectPixel.c };
+        }
+        syncHeaderUI(); rebuildLabels(); renderCanvas(); renderPanel();
+      });
+    });
+    panelBody.querySelectorAll('[data-pr]').forEach(el => {
+      el.addEventListener('click', () => {
+        const nr = Number(el.dataset.pr), nc = Number(el.dataset.pc);
+        state.inspectPixel = { r: nr, c: nc };
+        if (state.selected && state.selected.type !== 'unet-mod') {
+          state.selected = { type: 'pixel', t, r: nr, c: nc };
+        }
+        renderCanvas(); renderPanel();
+      });
+    });
+    return;
+  }
+
+  // ---- 2. WEIGHT-SHARED U-NET ε_θ INSPECTOR (Chain View & ε̂_θ Output) ----
+  if (sel.type === 'unet-shared' || (sel.type === 'unet-mod' && sel.mod === 'eps')) {
+    const t = sel.type === 'unet-shared' ? sel.t : state.unetStep;
+    const uFwd = diff.unetsOnFwd[t];
+    const epsT = diff.epsTrue[t];
+    const errGrid = Array.from({ length: N }, (_, r) =>
+      Array.from({ length: N }, (_, c) => epsT[r][c] - uFwd.epsHat[r][c])
+    );
+    const curMSE = mseGrid(epsT, uFwd.epsHat);
+
+    const tBtns = [3, 2, 1].map(k =>
+      `<button class="${t === k ? 'active' : ''}" data-ut="${k}" type="button">t = ${k}</button>`
+    ).join('');
+
+    panelTitle.innerHTML = `
+      <span style="font-weight:650">Weight-Shared U-Net Noise Prediction <span class="math" style="color:var(--yellow)"><i>&epsilon;</i><sub><i>&theta;</i></sub>(<i>x</i><sub>${t}</sub>, <i>t</i>)</span></span>
+      <span class="pill-group">${tBtns}</span>
+      <span class="panel-desc">Core DDPM objective: minimize MSE between injected Gaussian noise and predicted noise</span>
+    `;
+
+    panelBody.innerHTML = `
+      <div class="matrix-eq" style="gap:16px">
+        <div class="mat-col">
+          <span class="mat-cap math" style="color:var(--teal)">Input <i>x</i><sub>${t}</sub></span>
+          ${htmlMiniGrid(diff.fwd[t], 'c-teal', 'image')}
+        </div>
+        <span class="op-sym math">&rarr; <span style="color:var(--yellow);font-size:15px"><i>&epsilon;</i><sub><i>&theta;</i></sub></span> &rarr;</span>
+        <div class="mat-col">
+          <span class="mat-cap math" style="color:var(--red)">Predicted <span class="mhat"><i>&epsilon;</i></span><sub><i>&theta;</i></sub></span>
+          ${htmlMiniGrid(uFwd.epsHat, 'c-red', 'noise')}
+        </div>
+        <span class="op-sym math">vs.</span>
+        <div class="mat-col">
+          <span class="mat-cap math" style="color:var(--blue)">True Noise <i>&epsilon;</i><sub>${t}</sub></span>
+          ${htmlMiniGrid(epsT, 'c-blue', 'noise')}
+        </div>
+        <span class="op-sym math">&rarr;</span>
+        <div class="mat-col">
+          <span class="mat-cap">Residual <span class="math"><i>&epsilon;</i> &minus; <span class="mhat"><i>&epsilon;</i></span><sub><i>&theta;</i></sub></span></span>
+          ${htmlMiniGrid(errGrid, 'c-yellow', 'noise')}
+        </div>
+      </div>
+      <div class="panel-foot">
+        <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+          <span class="metric-pill">DDPM Loss <span class="math" style="color:var(--yellow)">&Vert;<i>&epsilon;</i> &minus; <span class="mhat"><i>&epsilon;</i></span><sub><i>&theta;</i></sub>&Vert;<sup>2</sup></span> = <b class="mono" style="color:${curMSE < 0.1 ? 'var(--green)' : 'var(--red)'}">${curMSE.toFixed(4)}</b></span>
+          <span style="font-size:12px;color:var(--muted)">All 3 steps share one parameter set θ — model size is independent of T</span>
+        </div>
+        ${state.mode === 'infer' ? `<button id="btnDiveUNet" class="btn-ghost accent" type="button">Inspect U-Net at t = ${t} →</button>` : ''}
+      </div>
+    `;
+
+    panelTitle.querySelectorAll('[data-ut]').forEach(b => {
+      b.addEventListener('click', () => {
+        const nt = Number(b.dataset.ut);
+        state.unetStep = nt;
+        if (sel.type === 'unet-shared') state.selected = { type: 'unet-shared', t: nt };
+        syncHeaderUI(); rebuildLabels(); renderCanvas(); renderPanel();
+      });
+    });
+    const diveBtn = document.getElementById('btnDiveUNet');
+    if (diveBtn) {
+      diveBtn.addEventListener('click', () => {
+        state.unetStep = t;
+        state.selected = null;
+        switchMode('arch');
+      });
+    }
+    return;
+  }
+
+  // ---- 2B. TRAINING VIEW INSPECTOR (x_t, U-Net ε_θ, MSE Loss ℒ_simple, Time t) ----
+  if (sel.type === 'train-mod') {
+    const t = state.unetStep;
+    const ab = ALPHA_BAR[t];
+    const sa = Math.sqrt(ab);
+    const sn = Math.sqrt(1 - ab);
+    const uFwd = diff.unetsOnFwd[t];
+    const epsT = diff.epsTrue[t];
+    const errGrid = Array.from({ length: N }, (_, r) =>
+      Array.from({ length: N }, (_, c) => epsT[r][c] - uFwd.epsHat[r][c])
+    );
+    const curMSE = mseGrid(epsT, uFwd.epsHat);
+
+    // If user clicked time pill in Training mode, open Time Embedding inspector
+    if (sel.mod === 'time') {
+      const u = diff.unetsOnFwd[t];
+      const tBtns = [3, 2, 1].map(k =>
+        `<button class="${state.unetStep === k ? 'active' : ''}" data-tt="${k}" type="button">t = ${k}</button>`
+      ).join('');
+      const pBtns = PRESETS.map((p, idx) =>
+        `<button class="${state.presetIdx === idx ? 'active' : ''}" data-pp="${idx}" type="button">${p.name}</button>`
+      ).join('');
+
+      panelTitle.innerHTML = `
+        <span style="font-weight:650">Random Timestep <span class="math" style="color:#D2A8FF"><i>t</i> &sim; Uniform(1..3)</span> &middot; FiLM Modulation</span>
+        <span class="pill-group purple">${tBtns}</span>
+        <span class="pill-group">${pBtns}</span>
+      `;
+      panelBody.innerHTML = `
+        <div class="matrix-eq" style="gap:18px">
+          <div class="mat-col">
+            <span class="mat-cap math" style="color:#D2A8FF"><i>e</i><sub><i>t</i></sub> (<i>t</i> = ${t})</span>
+            ${htmlMat([u.tEmb], 'c-purple', 1.1, [154, 114, 172])}
+          </div>
+          <span class="op-sym math">&rarr; MLP &rarr;</span>
+          <div class="mat-col" style="align-items:flex-start;gap:7px">
+            <span class="metric-pill">Signal Scale <span class="math" style="color:var(--blue)">&radic;<span class="mbar"><i>&alpha;</i></span><sub>${t}</sub></span> = <b class="mono" style="color:var(--blue)">${sa.toFixed(3)}</b></span>
+            <span class="metric-pill">Noise Scale <span class="math" style="color:var(--red)">&radic;(1&minus;<span class="mbar"><i>&alpha;</i></span><sub>${t}</sub>)</span> = <b class="mono" style="color:var(--red)">${sn.toFixed(3)}</b></span>
+            <span class="metric-pill">FiLM <span class="math" style="color:var(--yellow)">&gamma;=${u.filmGamma.toFixed(2)}, &beta;=${fmt(u.filmBeta)}</span></span>
+          </div>
+          <div class="mat-col">${svgTimeSinusoid(t)}</div>
+        </div>
+      `;
+      panelTitle.querySelectorAll('[data-tt]').forEach(b => {
+        b.addEventListener('click', () => {
+          state.unetStep = Number(b.dataset.tt);
+          syncHeaderUI(); rebuildLabels(); renderCanvas(); renderPanel();
+        });
+      });
+      panelTitle.querySelectorAll('[data-pp]').forEach(b => {
+        b.addEventListener('click', () => {
+          state.presetIdx = Number(b.dataset.pp);
+          state.diff = solveDiffusion(state.presetIdx, state.noiseSeed, state.sampler, state.skipOn);
+          syncHeaderUI(); rebuildLabels(); renderCanvas(); renderPanel();
+        });
+      });
+      return;
+    }
+
+    const tBtns = [3, 2, 1].map(k =>
+      `<button class="${t === k ? 'active' : ''}" data-trt="${k}" type="button">t = ${k}</button>`
+    ).join('');
+
+    const isNoisingFocus = sel.mod === 'xt' || sel.mod === 'plus' || sel.mod === 'x0' || sel.mod === 'epsTrue';
+    panelTitle.innerHTML = isNoisingFocus
+      ? `
+        <span style="font-weight:650">One-Step Closed-Form Noising <span class="math" style="color:var(--teal)"><i>x</i><sub>${t}</sub> = &radic;<span class="mbar"><i>&alpha;</i></span><sub>${t}</sub>&#8202;<i>x</i><sub>0</sub> + &radic;(1&minus;<span class="mbar"><i>&alpha;</i></span><sub>${t}</sub>)&#8202;<i>&epsilon;</i></span></span>
+        <span class="pill-group purple">${tBtns}</span>
+        <span class="panel-desc">No sequential loop needed during training — mix clean image and Gaussian noise in one closed-form step</span>
+      `
+      : `
+        <span style="font-weight:650">DDPM Training Objective <span class="math" style="color:var(--yellow)">&Lscr;<sub>simple</sub> = &Vert;<i>&epsilon;</i> &minus; <i>&epsilon;</i><sub><i>&theta;</i></sub>(<i>x</i><sub>${t}</sub>, <i>t</i>)&Vert;<sup>2</sup></span></span>
+        <span class="pill-group purple">${tBtns}</span>
+        <span class="panel-desc">Compare true noise <span class="math"><i>&epsilon;</i></span> vs. U-Net prediction <span class="math"><span class="mhat"><i>&epsilon;</i></span><sub><i>&theta;</i></sub></span> pixel-wise, then backprop <span class="math">&nabla;<sub><i>&theta;</i></sub>&Lscr;</span></span>
+      `;
+
+    panelBody.innerHTML = isNoisingFocus
+      ? `
+        <div class="matrix-eq" style="gap:14px">
+          <div class="mat-col">
+            <span class="mat-cap math" style="color:var(--blue)">${sa.toFixed(2)} &middot; <i>x</i><sub>0</sub></span>
+            ${htmlMiniGrid(diff.x0, 'c-blue', 'clean')}
+          </div>
+          <span class="op-sym math">+</span>
+          <div class="mat-col">
+            <span class="mat-cap math" style="color:var(--red)">${sn.toFixed(2)} &middot; <i>&epsilon;</i></span>
+            ${htmlMiniGrid(epsT, 'c-red', 'noise')}
+          </div>
+          <span class="op-sym math">=</span>
+          <div class="mat-col">
+            <span class="mat-cap math" style="color:var(--teal)"><i>x</i><sub>${t}</sub> (Noisy)</span>
+            ${htmlMiniGrid(diff.fwd[t], 'c-teal', 'image')}
+          </div>
+          <span class="op-sym" style="font-size:13px;color:var(--muted);padding:0 4px">|</span>
+          <div class="mat-col">
+            <span class="mat-cap math" style="color:var(--yellow)">Pred. <span class="mhat"><i>&epsilon;</i></span><sub><i>&theta;</i></sub></span>
+            ${htmlMiniGrid(uFwd.epsHat, 'c-red', 'noise')}
+          </div>
+          <div class="mat-col" style="margin-left:4px">
+            ${svgScheduleCurve(t)}
+          </div>
+        </div>
+        <div class="panel-foot">
+          <div style="display:flex;gap:10px;flex-wrap:wrap">
+            <span class="metric-pill"><span class="math" style="color:var(--blue)">&radic;<span class="mbar"><i>&alpha;</i></span><sub>${t}</sub></span> = <b class="mono" style="color:var(--blue)">${sa.toFixed(3)}</b></span>
+            <span class="metric-pill"><span class="math" style="color:var(--red)">&radic;(1&minus;<span class="mbar"><i>&alpha;</i></span><sub>${t}</sub>)</span> = <b class="mono" style="color:var(--red)">${sn.toFixed(3)}</b></span>
+            <span class="metric-pill">Live MSE = <b class="mono" style="color:${curMSE < 0.1 ? 'var(--green)' : 'var(--red)'}">${curMSE.toFixed(4)}</b></span>
+          </div>
+          <button id="btnTrainResample" class="btn-ghost accent" type="button">Resample Noise ε (Seed #${state.noiseSeed})</button>
+        </div>
+      `
+      : `
+        <div class="matrix-eq" style="gap:15px">
+          <div class="mat-col">
+            <span class="mat-cap math" style="color:var(--teal)">Input <i>x</i><sub>${t}</sub></span>
+            ${htmlMiniGrid(diff.fwd[t], 'c-teal', 'image')}
+          </div>
+          <span class="op-sym math">&rarr; <span style="color:var(--yellow);font-size:15px"><i>&epsilon;</i><sub><i>&theta;</i></sub></span> &rarr;</span>
+          <div class="mat-col">
+            <span class="mat-cap math" style="color:var(--red)">Predicted <span class="mhat"><i>&epsilon;</i></span><sub><i>&theta;</i></sub></span>
+            ${htmlMiniGrid(uFwd.epsHat, 'c-red', 'noise')}
+          </div>
+          <span class="op-sym math">vs.</span>
+          <div class="mat-col">
+            <span class="mat-cap math" style="color:var(--blue)">True Noise <i>&epsilon;</i></span>
+            ${htmlMiniGrid(epsT, 'c-blue', 'noise')}
+          </div>
+          <span class="op-sym math">&rarr;</span>
+          <div class="mat-col">
+            <span class="mat-cap">Residual <span class="math"><i>&epsilon;</i> &minus; <span class="mhat"><i>&epsilon;</i></span><sub><i>&theta;</i></sub></span></span>
+            ${htmlMiniGrid(errGrid, 'c-yellow', 'noise')}
+          </div>
+        </div>
+        <div class="panel-foot">
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+            <span class="metric-pill"><span class="math" style="color:var(--yellow)">&Lscr;<sub>simple</sub></span> = <b class="mono" style="color:${curMSE < 0.1 ? 'var(--green)' : 'var(--red)'}">${curMSE.toFixed(4)}</b></span>
+            <span class="metric-pill"><span class="math" style="color:var(--blue)">&radic;<span class="mbar"><i>&alpha;</i></span><sub>${t}</sub></span> = <b class="mono" style="color:var(--blue)">${sa.toFixed(2)}</b> &middot; <span class="math" style="color:var(--red)">&radic;(1&minus;<span class="mbar"><i>&alpha;</i></span><sub>${t}</sub>)</span> = <b class="mono" style="color:var(--red)">${sn.toFixed(2)}</b></span>
+            <span class="metric-pill" style="font-size:11.5px">Step MSE: t=1 <b class="mono">${diff.trainMSE[1].toFixed(3)}</b> / t=2 <b class="mono">${diff.trainMSE[2].toFixed(3)}</b> / t=3 <b class="mono">${diff.trainMSE[3].toFixed(3)}</b></span>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button id="btnTrainResample" class="btn-ghost" type="button">Resample ε (#${state.noiseSeed})</button>
+            <button id="btnTrainDiveArch" class="btn-ghost accent" type="button">Open "1. Architecture" U-Net →</button>
+          </div>
+        </div>
+      `;
+
+    panelTitle.querySelectorAll('[data-trt]').forEach(b => {
+      b.addEventListener('click', () => {
+        state.unetStep = Number(b.dataset.trt);
+        syncHeaderUI(); rebuildLabels(); renderCanvas(); renderPanel();
+      });
+    });
+    const resBtn = document.getElementById('btnTrainResample');
+    if (resBtn) {
+      resBtn.addEventListener('click', () => {
+        state.noiseSeed += 17;
+        state.diff = solveDiffusion(state.presetIdx, state.noiseSeed, state.sampler, state.skipOn);
+        rebuildLabels(); renderCanvas(); renderPanel();
+      });
+    }
+    const archBtn = document.getElementById('btnTrainDiveArch');
+    if (archBtn) {
+      archBtn.addEventListener('click', () => {
+        state.selected = null;
+        switchMode('arch');
+      });
+    }
+    return;
+  }
+
+  // ---- 3. FORWARD DIFFUSION SCHEDULE q(x_t | x_{t-1}) INSPECTOR ----
+  if (sel.type === 'forward') {
+    const t = sel.t;
+    const ab = ALPHA_BAR[t];
+    const snr = ab / (1 - ab);
+    const tBtns = [1, 2, 3].map(k =>
+      `<button class="${t === k ? 'active' : ''}" data-ft="${k}" type="button">t = ${k}</button>`
+    ).join('');
+
+    panelTitle.innerHTML = `
+      <span style="font-weight:650">Forward Noising Process <span class="math" style="color:var(--red)"><i>q</i>(<i>x</i><sub>${t}</sub>&#8202;|&#8202;<i>x</i><sub>0</sub>)</span></span>
+      <span class="pill-group">${tBtns}</span>
+      <span class="panel-desc">By Gaussian additivity, sample any noisy state <span class="math"><i>x</i><sub><i>t</i></sub></span> from <span class="math"><i>x</i><sub>0</sub></span> in a single closed-form jump</span>
+    `;
+
+    panelBody.innerHTML = `
+      <div class="matrix-eq" style="gap:16px">
+        <div class="mat-col">
+          <span class="mat-cap math" style="color:var(--blue)">${Math.sqrt(ab).toFixed(2)} &middot; <i>x</i><sub>0</sub></span>
+          ${htmlMiniGrid(diff.x0, 'c-blue', 'clean')}
+        </div>
+        <span class="op-sym math">+</span>
+        <div class="mat-col">
+          <span class="mat-cap math" style="color:var(--red)">${Math.sqrt(1 - ab).toFixed(2)} &middot; <i>&epsilon;</i></span>
+          ${htmlMiniGrid(diff.epsTrue[t], 'c-red', 'noise')}
+        </div>
+        <span class="op-sym math">=</span>
+        <div class="mat-col">
+          <span class="mat-cap math" style="color:var(--teal)"><i>x</i><sub>${t}</sub></span>
+          ${htmlMiniGrid(diff.fwd[t], 'c-teal', 'image')}
+        </div>
+        <div class="mat-col" style="margin-left:8px">
+          ${svgScheduleCurve(t)}
+        </div>
+      </div>
+      <div class="panel-foot">
+        <div style="display:flex;gap:10px;flex-wrap:wrap">
+          <span class="metric-pill"><span class="math">&beta;<sub>${t}</sub></span> = <b class="mono" style="color:var(--ink)">${BETA[t].toFixed(2)}</b></span>
+          <span class="metric-pill"><span class="math"><span class="mbar"><i>&alpha;</i></span><sub>${t}</sub></span> = <b class="mono" style="color:var(--yellow)">${ab.toFixed(2)}</b></span>
+          <span class="metric-pill">SNR = <b class="mono" style="color:var(--blue)">${snr.toFixed(2)}</b></span>
+        </div>
+        <button id="btnResample" class="btn-ghost accent" type="button">Resample Noise ε (Seed #${state.noiseSeed})</button>
+      </div>
+    `;
+
+    panelTitle.querySelectorAll('[data-ft]').forEach(b => {
+      b.addEventListener('click', () => {
+        state.selected = { type: 'forward', t: Number(b.dataset.ft) };
+        renderCanvas(); renderPanel();
+      });
+    });
+    document.getElementById('btnResample').addEventListener('click', () => {
+      state.noiseSeed += 17;
+      state.diff = solveDiffusion(state.presetIdx, state.noiseSeed, state.sampler, state.skipOn);
+      renderCanvas(); renderPanel();
+    });
+    return;
+  }
+
+  // ---- 4. REVERSE DENOISING STEP ⊖ INSPECTOR (DDIM vs DDPM!) ----
+  if (sel.type === 'denoise' || (sel.type === 'unet-mod' && sel.mod === 'denoise')) {
+    const t = sel.type === 'denoise' ? sel.t : state.unetStep;
+    const u = diff.unets[t];
+    const x0Hat = diff.x0Preds[t];
+    const c2 = BETA[t] / Math.sqrt(1 - ALPHA_BAR[t]);
+
+    panelTitle.innerHTML = `
+      <span style="font-weight:650">Reverse Denoising Step <span class="math" style="color:var(--teal)"><i>x</i><sub>${t}</sub> &rarr; ${t === 1 ? '<span class="mhat"><i>x</i></span><sub>0</sub>' : `<i>x</i><sub>${t - 1}</sub>`}</span></span>
+      <span class="pill-group">
+        <button class="${state.sampler === 'ddim' ? 'active' : ''}" data-smp="ddim" type="button">DDIM Deterministic (σ = 0)</button>
+        <button class="${state.sampler === 'ddpm' ? 'active' : ''}" data-smp="ddpm" type="button">DDPM Stochastic (σ = ${SIGMA[t].toFixed(2)})</button>
+      </span>
+      <span class="panel-desc">Estimate clean x̂₀ from predicted noise, then take one partial step to allow iterative refinement</span>
+    `;
+
+    panelBody.innerHTML = `
+      <div class="matrix-eq" style="gap:14px">
+        <div class="mat-col">
+          <span class="mat-cap math" style="color:var(--teal)">Input <i>x</i><sub>${t}</sub></span>
+          ${htmlMiniGrid(diff.rev[t], 'c-teal', 'image')}
+        </div>
+        <span class="op-sym math">&minus; ${c2.toFixed(2)} &middot;</span>
+        <div class="mat-col">
+          <span class="mat-cap math" style="color:var(--red)">Pred. Noise <span class="mhat"><i>&epsilon;</i></span><sub><i>&theta;</i></sub></span>
+          ${htmlMiniGrid(u.epsHat, 'c-red', 'noise')}
+        </div>
+        <span class="op-sym math">&rarr;</span>
+        <div class="mat-col">
+          <span class="mat-cap math" style="color:${t === 1 ? 'var(--green)' : 'var(--teal)'}">Output ${t === 1 ? '<span class="mhat"><i>x</i></span><sub>0</sub>' : `<i>x</i><sub>${t - 1}</sub>`}</span>
+          ${htmlMiniGrid(diff.rev[t - 1], t === 1 ? 'c-green' : 'c-teal', t === 1 ? 'clean' : 'image')}
+        </div>
+        <span class="op-sym" style="font-size:13px;color:var(--muted);padding:0 6px">|</span>
+        <div class="mat-col">
+          <span class="mat-cap math" style="color:var(--green)">1-Step Est. <span class="mhat"><i>x</i></span><sub>0</sub><sup>(${t})</sup></span>
+          ${htmlMiniGrid(x0Hat, 'c-green', 'clean')}
+        </div>
+      </div>
+      <div class="panel-foot">
+        <span>Sampler: <b style="color:var(--yellow)">${state.sampler === 'ddim' ? 'DDIM (Deterministic ODE, <span class="math"><i>&sigma;</i><sub><i>t</i></sub> = 0</span>)' : `DDPM (Stochastic SDE, adds <span class="math"><i>&sigma;</i><sub>${t}</sub> = ${SIGMA[t].toFixed(2)}</span> noise <span class="math"><i>z</i></span>)`}</b></span>
+        <span class="metric-pill">Final Error MSE(<span class="math"><i>x</i><sub>0</sub>, <span class="mhat"><i>x</i></span><sub>0</sub></span>) = <b class="mono" style="color:${diff.finalMSE < 0.08 ? 'var(--green)' : 'var(--red)'}">${diff.finalMSE.toFixed(4)}</b></span>
+      </div>
+    `;
+
+    panelTitle.querySelectorAll('[data-smp]').forEach(b => {
+      b.addEventListener('click', () => {
+        state.sampler = b.dataset.smp;
+        state.diff = solveDiffusion(state.presetIdx, state.noiseSeed, state.sampler, state.skipOn);
+        renderCanvas(); renderPanel();
+      });
+    });
+    return;
+  }
+
+  // ---- 5. U-NET ENC 8x8 / DEC 8x8: REAL 3x3 CONVOLUTION KERNEL + SiLU ----
+  if (sel.type === 'unet-mod' && (sel.mod === 'enc8' || sel.mod === 'dec8')) {
+    const u = diff.unets[state.unetStep];
+    const { r, c } = state.inspectPixel;
+    const K = state.inspectKernel === 0 ? K_STRUCT : K_NOISE;
+    const src = diff.rev[state.unetStep];
+
+    // Extract 3x3 receptive field patch around (r, c)
+    const patch = [-1, 0, 1].map(dr =>
+      [-1, 0, 1].map(dc => src[clamp(r + dr, 0, N - 1)][clamp(c + dc, 0, N - 1)])
+    );
+    let convVal = 0;
+    for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) convVal += patch[i][j] * K[i][j];
+    const hk = state.hoverKernelCell;
+
+    panelTitle.innerHTML = `
+      <span style="font-weight:650">${sel.mod === 'enc8' ? 'Encoder 8×8' : 'Decoder 8×8'} 3&times;3 Convolution</span>
+      <span class="pill-group">
+        <button class="${state.inspectKernel === 0 ? 'active' : ''}" data-kern="0" type="button">Ch 0 Low-Pass Structure</button>
+        <button class="${state.inspectKernel === 1 ? 'active' : ''}" data-kern="1" type="button">Ch 1 High-Pass Noise</button>
+      </span>
+      <span class="panel-desc">${state.inspectKernel === 0 ? 'Weighted 3×3 neighborhood average suppresses pixel noise and extracts coarse contours' : 'Center-surround filter (sums to 0) isolates high-frequency pixel noise'}</span>
+    `;
+
+    panelBody.innerHTML = `
+      <div class="matrix-eq" style="gap:14px">
+        <div class="mat-col">
+          <span class="mat-cap">Patch <span class="mono" style="color:var(--yellow)">(${r},${c})</span> 3&times;3</span>
+          ${htmlMat(patch, 'c-teal', 1.6, [92, 208, 179], (i, j) => ({
+            cls: hk && hk.dr === i && hk.dc === j ? 'hl' : (hk ? 'dim' : '')
+          }))}
+        </div>
+        <span class="op-sym math">&odot;</span>
+        <div class="mat-col">
+          <span class="mat-cap math" style="color:var(--blue)">Kernel <i>K</i><sub>${state.inspectKernel}</sub></span>
+          ${htmlMat(K, 'c-blue', 0.9, [88, 196, 221], (i, j) => ({
+            cls: `interactive ${hk && hk.dr === i && hk.dc === j ? 'hl' : (hk ? 'dim' : '')}`,
+            attrs: `data-kr="${i}" data-kc="${j}"`
+          }))}
+        </div>
+        <span class="op-sym math">= <b class="mono" style="color:var(--yellow);font-size:14px">${fmt(convVal)}</b> &rarr;</span>
+        <div class="mat-col">
+          ${svgSiLUPlot(convVal)}
+        </div>
+        <div class="mat-col">
+          <span class="mat-cap">Feature Map (click pixel)</span>
+          ${htmlMiniGrid(state.inspectKernel === 0 ? u.enc0Pre : u.enc1Pre, state.inspectKernel === 0 ? 'c-blue' : 'c-red', state.inspectKernel === 0 ? 'image' : 'noise', { r, c }, true)}
+        </div>
+      </div>
+      <div class="panel-foot">
+        <span class="mono" style="font-size:12px;color:var(--ink)">
+          ${hk
+            ? `Kernel offset (${hk.dr - 1}, ${hk.dc - 1}): pixel ${fmt(patch[hk.dr][hk.dc])} × weight ${fmt(K[hk.dr][hk.dc])} = ${fmt(patch[hk.dr][hk.dc] * K[hk.dr][hk.dc])}`
+            : 'Tip: Hover any kernel cell to inspect its product; click the feature map to move the 3×3 receptive field'}
+        </span>
+      </div>
+    `;
+
+    panelTitle.querySelectorAll('[data-kern]').forEach(b => {
+      b.addEventListener('click', () => { state.inspectKernel = Number(b.dataset.kern); renderPanel(); });
+    });
+    panelBody.querySelectorAll('[data-kr]').forEach(el => {
+      el.addEventListener('mouseenter', () => { state.hoverKernelCell = { dr: Number(el.dataset.kr), dc: Number(el.dataset.kc) }; renderPanel(); });
+      el.addEventListener('mouseleave', () => { state.hoverKernelCell = null; renderPanel(); });
+    });
+    panelBody.querySelectorAll('[data-pr]').forEach(el => {
+      el.addEventListener('click', () => {
+        state.inspectPixel = { r: Number(el.dataset.pr), c: Number(el.dataset.pc) };
+        renderCanvas(); renderPanel();
+      });
+    });
+    return;
+  }
+
+  // ---- 6. U-NET DOWN 4x4 / UP 4x4 ----
+  if (sel.type === 'unet-mod' && (sel.mod === 'down4' || sel.mod === 'up4')) {
+    const isDown = sel.mod === 'down4';
+    const u = diff.unets[state.unetStep];
+    panelTitle.innerHTML = `
+      <span style="font-weight:650">${isDown ? 'Downsample 4×4 (2×2 Spatial Pool)' : 'Upsample 4×4 (2×2 Upsample + Skip Fusion)'}</span>
+      <span class="panel-desc">${isDown ? 'Averaging each 2×2 block halves independent noise std (σ → σ/2), revealing global shape' : 'Upsamples bottleneck semantics to 4×4 and fuses with encoder Skip 4×4 contours'}</span>
+    `;
+    panelBody.innerHTML = `
+      <div class="matrix-eq" style="gap:20px">
+        <div class="mat-col">
+          <span class="mat-cap math" style="color:var(--blue)">${isDown ? 'Down 4×4 · Ch 0 (Structure)' : 'Up 4×4 · Ch 0 (Contours)'}</span>
+          ${htmlMat(isDown ? u.down4_0 : u.up4_0, 'c-blue', 1.2, [88, 196, 221])}
+        </div>
+        <div class="mat-col">
+          <span class="mat-cap math" style="color:var(--red)">${isDown ? 'Down 4×4 · Ch 1 (Residual Noise)' : 'Up 4×4 · Ch 1 (Detail Residual)'}</span>
+          ${htmlMat(isDown ? u.down4_1 : u.up4_1, 'c-red', 1.2, [88, 196, 221])}
+        </div>
+        <div style="max-width:310px;font-size:12.5px;line-height:1.7;color:var(--ink-dim)">
+          <div>• <b style="color:var(--blue)">Pooling Gain</b>: Averaging 4 independent noisy pixels cuts variance to <span class="math">1/4</span>, boosting SNR by <b class="mono" style="color:var(--green)">+6.0 dB</b>.</div>
+          <div>• <b style="color:var(--yellow)">Trade-off &amp; Fix</b>: Downsampling blurs sharp edges, so <span style="color:var(--yellow)">Skip Connections</span> carry fine details directly to the decoder.</div>
+        </div>
+      </div>
+    `;
+    return;
+  }
+
+  // ---- 7. U-NET SKIP CONNECTIONS ABLATION EXPERIMENT! ----
+  if (sel.type === 'unet-mod' && (sel.mod === 'skip8' || sel.mod === 'skip4')) {
+    const t = state.unetStep;
+    const uOn  = runUNet(diff.fwd[t], t, state.presetIdx, true);
+    const uOff = runUNet(diff.fwd[t], t, state.presetIdx, false);
+    const mseOn  = mseGrid(diff.epsTrue[t], uOn.epsHat);
+    const mseOff = mseGrid(diff.epsTrue[t], uOff.epsHat);
+
+    panelTitle.innerHTML = `
+      <span style="font-weight:650">U-Net Skip Connections (Ablation Experiment)</span>
+      <button id="btnToggleSkip" class="btn-ghost ${state.skipOn ? 'ok' : 'danger'}" type="button">
+        ${state.skipOn ? '✓ Skip Connections ON (Click to Cut)' : '✕ Skip Connections OFF (Click to Restore)'}
+      </button>
+    `;
+
+    panelBody.innerHTML = `
+      <div class="matrix-eq" style="gap:18px">
+        <div class="mat-col">
+          <span class="mat-cap" style="color:var(--green)">Skip ON · Pred. <span class="math"><span class="mhat"><i>&epsilon;</i></span><sub><i>&theta;</i></sub></span></span>
+          ${htmlMiniGrid(uOn.epsHat, 'c-green', 'noise')}
+          <span class="mono" style="font-size:11.5px;color:var(--green)">MSE = ${mseOn.toFixed(4)}</span>
+        </div>
+        <span class="op-sym math">vs.</span>
+        <div class="mat-col">
+          <span class="mat-cap" style="color:var(--red)">Skip OFF · Pred. <span class="math"><span class="mhat"><i>&epsilon;</i></span><sub><i>&theta;</i></sub></span></span>
+          ${htmlMiniGrid(uOff.epsHat, 'c-red', 'noise')}
+          <span class="mono" style="font-size:11.5px;color:var(--red)">MSE = ${mseOff.toFixed(4)}</span>
+        </div>
+        <span class="op-sym math">vs.</span>
+        <div class="mat-col">
+          <span class="mat-cap" style="color:var(--blue)">True Pixel Noise <span class="math"><i>&epsilon;</i><sub>${t}</sub></span></span>
+          ${htmlMiniGrid(diff.epsTrue[t], 'c-blue', 'noise')}
+          <span class="mono" style="font-size:11.5px;color:var(--muted)">Ground Truth</span>
+        </div>
+        <div style="max-width:300px;font-size:12.5px;line-height:1.68;color:var(--ink-dim)">
+          <div><b style="color:var(--yellow)">Why do Diffusion U-Nets need Skip Connections?</b></div>
+          <div>Target noise <span class="math"><i>&epsilon;</i></span> is <b>pixel-aligned</b> with input <span class="math"><i>x</i><sub><i>t</i></sub></span>. Upsampling from the 2&times;2 bottleneck alone destroys high-frequency pixel detail, spiking error by <b class="mono" style="color:var(--red)">${(mseOff / Math.max(mseOn, 1e-4)).toFixed(0)}&times;</b>!</div>
+        </div>
+      </div>
+    `;
+
+    document.getElementById('btnToggleSkip').addEventListener('click', () => {
+      state.skipOn = !state.skipOn;
+      state.diff = solveDiffusion(state.presetIdx, state.noiseSeed, state.sampler, state.skipOn);
+      rebuildLabels(); renderCanvas(); renderPanel();
+    });
+    return;
+  }
+
+  // ---- 8. U-NET BOTTLENECK 2x2 + SPATIAL SELF-ATTENTION ----
+  if (sel.type === 'unet-mod' && sel.mod === 'bottleneck') {
+    const u = diff.unets[state.unetStep];
+    const KT = [0, 1].map(d => [0, 1, 2, 3].map(j => u.K[j][d]));
+    const hc = state.hoverAttnCell;
+
+    panelTitle.innerHTML = `
+      <span style="font-weight:650">Bottleneck 2&times;2 Spatial Self-Attention (4 Quadrant Tokens)</span>
+      <span class="panel-desc">3×3 convolutions see locally; bottleneck self-attention lets all 4 quadrants coordinate global symmetry</span>
+    `;
+
+    panelBody.innerHTML = `
+      <div class="matrix-eq" style="gap:12px">
+        <div class="mat-col">
+          <span class="mat-cap math" style="color:var(--red)"><i>Q</i> <span style="font-size:10.5px;color:var(--muted)">(TL,TR,BL,BR)</span></span>
+          ${htmlMat(u.Q, 'c-red', 1.8, [252, 98, 85], (i) => ({ cls: hc && hc.i !== i ? 'dim' : (hc ? 'hl' : '') }))}
+        </div>
+        <span class="op-sym math">&times;</span>
+        <div class="mat-col">
+          <span class="mat-cap math" style="color:var(--blue)"><i>K</i><sup>&top;</sup></span>
+          ${htmlMat(KT, 'c-blue', 1.8, [88, 196, 221], (_, j) => ({ cls: hc && hc.j !== j ? 'dim' : (hc ? 'hl' : '') }))}
+        </div>
+        <span class="op-sym math" style="font-size:14px">&rarr;</span>
+        <div class="mat-col">
+          <span class="mat-cap math" style="color:var(--yellow)">softmax (&alpha;)</span>
+          ${htmlMat(u.attnW, 'c-yellow', 1.0, [244, 211, 72], (i, j, v) => ({
+            cls: `interactive ${hc && (hc.i !== i || hc.j !== j) ? 'dim' : (hc ? 'hl' : '')}`,
+            attrs: `data-ai="${i}" data-aj="${j}"`,
+            text: `${Math.round(v * 100)}%`
+          }))}
+        </div>
+        <span class="op-sym math">&times;</span>
+        <div class="mat-col">
+          <span class="mat-cap math" style="color:var(--teal)"><i>V</i></span>
+          ${htmlMat(u.V, 'c-teal', 1.4, [92, 208, 179], (j) => ({ cls: hc && hc.j !== j ? 'dim' : (hc ? 'hl' : '') }))}
+        </div>
+        <span class="op-sym math">=</span>
+        <div class="mat-col">
+          <span class="mat-cap math" style="color:var(--teal)">Attn Output</span>
+          ${htmlMat(u.attnOut, 'c-teal', 1.4, [92, 208, 179], (i) => ({ cls: hc && hc.i !== i ? 'dim' : (hc ? 'hl' : '') }))}
+        </div>
+      </div>
+      <div class="panel-foot">
+        <span class="mono" style="font-size:12px;color:var(--ink)">
+          ${hc
+            ? `Quadrant ${QUAD_NAMES[hc.i]} → attends to ${QUAD_NAMES[hc.j]}: score = ${fmt(u.scores[hc.i][hc.j])} → weight α = ${Math.round(u.attnW[hc.i][hc.j] * 100)}%`
+            : 'Tip: Hover any cell in the yellow softmax (α) matrix to isolate its attention arc in the bottleneck above'}
+        </span>
+      </div>
+    `;
+
+    panelBody.querySelectorAll('[data-ai]').forEach(el => {
+      el.addEventListener('mouseenter', () => {
+        state.hoverAttnCell = { i: Number(el.dataset.ai), j: Number(el.dataset.aj) };
+        renderCanvas(); renderPanel();
+      });
+      el.addEventListener('mouseleave', () => {
+        state.hoverAttnCell = null;
+        renderCanvas(); renderPanel();
+      });
+    });
+    return;
+  }
+
+  // ---- 9. U-NET SINUSOIDAL TIME EMBEDDING t + PROMPT CONDITIONING c ----
+  if (sel.type === 'unet-mod' && sel.mod === 'time') {
+    const u = diff.unets[state.unetStep];
+    const tBtns = [3, 2, 1].map(k =>
+      `<button class="${state.unetStep === k ? 'active' : ''}" data-tt="${k}" type="button">t = ${k}</button>`
+    ).join('');
+    const pBtns = PRESETS.map((p, idx) =>
+      `<button class="${state.presetIdx === idx ? 'active' : ''}" data-pp="${idx}" type="button">${p.name}</button>`
+    ).join('');
+
+    panelTitle.innerHTML = `
+      <span style="font-weight:650">Sinusoidal Time Encoding <span class="math" style="color:#D2A8FF"><i>e</i><sub><i>t</i></sub></span> + Prompt <span class="math" style="color:var(--yellow)"><i>c</i></span></span>
+      <span class="pill-group purple">${tBtns}</span>
+      <span class="pill-group">${pBtns}</span>
+    `;
+
+    panelBody.innerHTML = `
+      <div class="matrix-eq" style="gap:18px">
+        <div class="mat-col">
+          <span class="mat-cap math" style="color:#D2A8FF"><i>e</i><sub><i>t</i></sub> (<i>t</i> = ${state.unetStep})</span>
+          ${htmlMat([u.tEmb], 'c-purple', 1.1, [154, 114, 172])}
+        </div>
+        <span class="op-sym math">&rarr; MLP &rarr;</span>
+        <div class="mat-col" style="align-items:flex-start;gap:7px">
+          <span class="metric-pill">FiLM Scale <span class="math" style="color:var(--yellow)">&gamma;(<i>t</i>)</span> = <b class="mono" style="color:var(--yellow)">${u.filmGamma.toFixed(2)}</b></span>
+          <span class="metric-pill">FiLM Shift <span class="math" style="color:#D2A8FF">&beta;(<i>t</i>)</span> = <b class="mono" style="color:#D2A8FF">${fmt(u.filmBeta)}</b></span>
+          <span style="font-size:12px;color:var(--muted)">The shared U-Net learns the current noise level via <span class="math">&gamma; &middot; h + &beta;</span></span>
+        </div>
+        <div class="mat-col">
+          ${svgTimeSinusoid(state.unetStep)}
+        </div>
+      </div>
+    `;
+
+    panelTitle.querySelectorAll('[data-tt]').forEach(b => {
+      b.addEventListener('click', () => {
+        state.unetStep = Number(b.dataset.tt);
+        syncHeaderUI(); rebuildLabels(); renderCanvas(); renderPanel();
+      });
+    });
+    panelTitle.querySelectorAll('[data-pp]').forEach(b => {
+      b.addEventListener('click', () => {
+        state.presetIdx = Number(b.dataset.pp);
+        state.diff = solveDiffusion(state.presetIdx, state.noiseSeed, state.sampler, state.skipOn);
+        syncHeaderUI(); rebuildLabels(); renderCanvas(); renderPanel();
+      });
+    });
+  }
+}
+
+// ============================================================================
+// 9. TOPBAR CONTROLS, SMOOTH MORPH & 60FPS ANIMATION LOOP
+// ============================================================================
+function syncHeaderUI() {
+  const eqMain = document.getElementById('eqMain');
+  const eqHint = document.getElementById('eqHint');
+  const stepTabs = document.getElementById('stepTabs');
+
+  if (state.mode === 'arch') {
+    eqMain.innerHTML = `
+      <span style="color:var(--green)"><i>x</i><sub><i>t</i>&minus;1</sub></span>
+      <span style="margin:0 3px">=</span>
+      <span class="frac"><span class="frac-num">1</span><span class="frac-den">&radic;<span style="border-top:1px solid currentColor;padding:0 1px"><i>&alpha;</i><sub><i>t</i></sub></span></span></span>
+      <span style="color:var(--ink-dim)">(</span><span style="color:var(--teal)"><i>x</i><sub><i>t</i></sub></span>
+      <span style="margin:0 2px">&minus;</span>
+      <span class="frac"><span class="frac-num">1&minus;<i>&alpha;</i><sub><i>t</i></sub></span><span class="frac-den">&radic;<span style="border-top:1px solid currentColor;padding:2.5px 1.5px 0">1&minus;<span class="mbar"><i>&alpha;</i></span><sub><i>t</i></sub></span></span></span>&#8202;<span style="color:var(--yellow)"><i>&epsilon;</i><sub><i>&theta;</i></sub></span>(<span style="color:var(--teal)"><i>x</i><sub><i>t</i></sub></span>,&#8202;<span style="color:#D2A8FF"><i>t</i></span>)<span style="color:var(--ink-dim)">)</span>
+      <span style="margin:0 3px">+</span>
+      <span style="color:var(--red)"><i>&sigma;</i><sub><i>t</i></sub><i>z</i></span>
+    `;
+    eqHint.textContent = 'Click any U-Net conv block, Skip bridge, bottleneck attention, or timestep t to inspect the live math';
+    stepTabs.style.display = 'inline-flex';
+  } else if (state.mode === 'train') {
+    eqMain.innerHTML = `
+      <span style="color:var(--teal)"><i>x</i><sub><i>t</i></sub></span>
+      <span style="margin:0 3px">=</span>
+      <span class="radic" style="color:var(--yellow)">&radic;<span class="radic-body"><span class="mbar"><i>&alpha;</i></span><sub><i>t</i></sub></span></span>&#8202;<span style="color:var(--blue)"><i>x</i><sub>0</sub></span>
+      <span style="margin:0 3px">+</span>
+      <span class="radic" style="color:var(--red)">&radic;<span class="radic-body">1&minus;<span class="mbar"><i>&alpha;</i></span><sub><i>t</i></sub></span></span>&#8202;<span style="color:var(--red)"><i>&epsilon;</i></span>,
+      &nbsp;&nbsp;
+      <span>&Lscr;<sub>simple</sub></span>
+      <span style="margin:0 3px">=</span>
+      <span>&Vert;</span><span style="color:var(--red)"><i>&epsilon;</i></span>
+      <span style="margin:0 2px">&minus;</span>
+      <span style="color:var(--yellow)"><i>&epsilon;</i><sub><i>&theta;</i></sub></span>(<span style="color:var(--teal)"><i>x</i><sub><i>t</i></sub></span>,&#8202;<span style="color:#D2A8FF"><i>t</i></span>)<span>&Vert;<sup>2</sup></span>
+    `;
+    eqHint.textContent = 'Click noisy image x_t, trainable U-Net ε_θ, or MSE loss to inspect closed-form noising & noise targets';
+    stepTabs.style.display = 'inline-flex';
+  } else {
+    eqMain.innerHTML = `
+      <span style="color:var(--red)"><i>x</i><sub><i>T</i></sub> &sim; &#8469;(0, <i>I</i>)</span>
+      <span style="margin:0 6px;color:var(--muted)">&rarr;</span>
+      <span style="color:var(--green)"><i>x</i><sub><i>t</i>&minus;1</sub></span>
+      <span style="margin:0 3px">=</span>
+      <span class="frac"><span class="frac-num">1</span><span class="frac-den">&radic;<span style="border-top:1px solid currentColor;padding:0 1px"><i>&alpha;</i><sub><i>t</i></sub></span></span></span>
+      <span style="color:var(--ink-dim)">(</span><span style="color:var(--teal)"><i>x</i><sub><i>t</i></sub></span>
+      <span style="margin:0 2px">&minus;</span>
+      <span class="frac"><span class="frac-num">1&minus;<i>&alpha;</i><sub><i>t</i></sub></span><span class="frac-den">&radic;<span style="border-top:1px solid currentColor;padding:2.5px 1.5px 0">1&minus;<span class="mbar"><i>&alpha;</i></span><sub><i>t</i></sub></span></span></span>&#8202;<span style="color:var(--yellow)"><i>&epsilon;</i><sub><i>&theta;</i></sub></span>(<span style="color:var(--teal)"><i>x</i><sub><i>t</i></sub></span>,&#8202;<span style="color:#D2A8FF"><i>t</i></span>)<span style="color:var(--ink-dim)">)</span>
+      <span style="margin:0 3px">+</span>
+      <span style="color:var(--red)"><i>&sigma;</i><sub><i>t</i></sub><i>z</i></span>
+    `;
+    eqHint.textContent = 'Inference starts from pure noise x_T (x_0 unknown) and iteratively denoises with shared ε_θ; click any pixel, ⊖ node, or U-Net';
+    stepTabs.style.display = 'none';
+  }
+
+  document.querySelectorAll('#modeTabs button').forEach(b => {
+    b.classList.toggle('active', b.dataset.mode === state.mode);
+  });
+  document.querySelectorAll('#stepTabs button').forEach(b => {
+    b.classList.toggle('active', Number(b.dataset.step) === state.unetStep);
+  });
+  document.getElementById('btnPreset').textContent = `Preset: ${PRESETS[state.presetIdx].tag}`;
+  document.getElementById('btnPlay').textContent = state.playing ? 'Pause' : 'Play';
+}
+
+function switchMode(newMode) {
+  if (state.mode === newMode) return;
+  state.mode = newMode;
+  state.fadeAlpha = 0.08;
+  state.selected = null;
+  state.hover = null;
+  state.hoverAttnCell = null;
+  state.hoverKernelCell = null;
+  syncHeaderUI();
+  rebuildLabels();
+  renderCanvas();
+  renderPanel();
+}
+
+document.querySelectorAll('#modeTabs button').forEach(b => {
+  b.addEventListener('click', () => switchMode(b.dataset.mode));
+});
+document.querySelectorAll('#stepTabs button').forEach(b => {
+  b.addEventListener('click', () => {
+    state.unetStep = Number(b.dataset.step);
+    syncHeaderUI(); rebuildLabels(); renderCanvas(); renderPanel();
+  });
+});
+document.getElementById('btnPreset').addEventListener('click', () => {
+  state.presetIdx = (state.presetIdx + 1) % PRESETS.length;
+  state.diff = solveDiffusion(state.presetIdx, state.noiseSeed, state.sampler, state.skipOn);
+  syncHeaderUI(); rebuildLabels(); renderCanvas(); renderPanel();
+});
+document.getElementById('btnPlay').addEventListener('click', () => {
+  state.playing = !state.playing;
+  syncHeaderUI();
+});
+document.getElementById('btnClose').addEventListener('click', () => {
+  state.selected = null;
+  state.hoverAttnCell = null;
+  state.hoverKernelCell = null;
+  renderCanvas(); renderPanel();
+});
+addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && state.selected) {
+    state.selected = null;
+    state.hoverAttnCell = null;
+    state.hoverKernelCell = null;
+    renderCanvas(); renderPanel();
+  }
+});
+addEventListener('resize', () => renderCanvas());
+
+let lastT = performance.now();
+function loop(now) {
+  const dt = Math.min(0.08, Math.max(0, (now - lastT) / 1000));
+  lastT = now;
+
+  let dirty = false;
+  if (state.fadeAlpha < 1) {
+    state.fadeAlpha = Math.min(1, state.fadeAlpha + dt * 5.2);
+    dirty = true;
+  }
+  if (state.playing) {
+    state.clock = (state.clock + dt * 0.78) % 6;
+    dirty = true;
+  }
+  if (dirty) renderCanvas();
+  requestAnimationFrame(loop);
+}
+
+syncHeaderUI();
+rebuildLabels();
+renderCanvas();
+renderPanel();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

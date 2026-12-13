@@ -1,0 +1,2185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Image Flow Matching (Rectified Flow) · 3Blue1Brown Visual Style</title>
+<style>
+  :root {
+    --bg: #0B0D11;
+    --bg-panel: rgba(16, 20, 28, 0.94);
+    --grid: #141923;
+    --border: rgba(148, 163, 184, 0.18);
+    --ink: #F1F5F9;
+    --ink-dim: #94A3B8;
+    --muted: #64748B;
+
+    /* Authentic 3Blue1Brown (Manim) Semantic Palette */
+    --red: #FC6255;      /* Noise prior x_0 ~ N(0, I) at t = 0 */
+    --blue: #58C4DD;     /* Clean target image x_1 at t = 1 */
+    --teal: #5CD0B3;     /* Intermediate flowing state x_t */
+    --yellow: #F4D348;   /* Shared Velocity Field v_θ(x_t, t) & Focal Spotlight */
+    --green: #83C167;    /* Final ODE-integrated image x̂_1 */
+    --purple: #9A72AC;   /* Continuous flow time t ∈ [0, 1] */
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    min-height: 100vh;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Inter", "PingFang SC", "Hiragino Sans GB", sans-serif;
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
+  }
+
+  /* Computer Modern / LaTeX Math Typography */
+  .math {
+    font-family: "Latin Modern Math", "Computer Modern Serif", "STIX Two Math", "Cambria Math", "Times New Roman", Georgia, serif;
+    letter-spacing: 0.01em;
+  }
+  .math i { font-style: italic; }
+  .math sub { font-size: 0.68em; vertical-align: -0.24em; margin-left: 0.02em; }
+  .math sup { font-size: 0.68em; vertical-align: 0.44em; }
+  .mhat {
+    position: relative;
+    display: inline-block;
+  }
+  .mhat::before {
+    content: "\02C6";
+    position: absolute;
+    top: -0.26em;
+    left: 58%;
+    transform: translateX(-50%);
+    font-style: normal;
+    font-size: 0.9em;
+    line-height: 1;
+    pointer-events: none;
+  }
+  .frac {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    vertical-align: middle;
+    margin: 0 3px;
+    line-height: 1.06;
+    font-size: 0.82em;
+  }
+  .frac-num { padding: 0 4px 2px; border-bottom: 1.2px solid var(--ink-dim); }
+  .frac-den { padding: 2px 4px 0; }
+  .mono {
+    font-family: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .app {
+    min-height: 100vh;
+    max-width: 1220px;
+    margin: 0 auto;
+    padding: 18px 26px 32px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+  }
+
+  /* ---- Top Bar ---- */
+  .topbar {
+    width: 100%;
+    max-width: 1160px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    margin-bottom: 10px;
+    flex-wrap: wrap;
+  }
+  .eq-group {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 3px;
+  }
+  .eq-main {
+    font-size: 19px;
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    white-space: nowrap;
+  }
+  .eq-hint {
+    font-size: 12px;
+    color: var(--muted);
+  }
+
+  .controls {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .pill-group {
+    display: inline-flex;
+    background: rgba(255, 255, 255, 0.045);
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    padding: 2px;
+  }
+  .pill-group button {
+    border: none;
+    background: transparent;
+    color: var(--ink-dim);
+    font-size: 12px;
+    font-weight: 500;
+    padding: 4.5px 11px;
+    border-radius: 7px;
+    cursor: pointer;
+    transition: all 0.16s ease;
+  }
+  .pill-group button:hover { color: var(--ink); }
+  .pill-group button.active {
+    background: rgba(244, 211, 72, 0.15);
+    color: var(--yellow);
+    font-weight: 600;
+  }
+  .pill-group.purple button.active {
+    background: rgba(154, 114, 172, 0.22);
+    color: #D2A8FF;
+  }
+
+  .btn-ghost {
+    border: 1px solid var(--border);
+    background: rgba(255, 255, 255, 0.035);
+    color: var(--ink-dim);
+    font-size: 12px;
+    padding: 4.5px 11px;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: all 0.16s ease;
+  }
+  .btn-ghost:hover { color: var(--ink); border-color: rgba(244, 211, 72, 0.45); }
+  .btn-ghost.accent {
+    border-color: rgba(244, 211, 72, 0.42);
+    color: var(--yellow);
+    background: rgba(244, 211, 72, 0.09);
+  }
+  .btn-ghost.accent:hover { background: rgba(244, 211, 72, 0.18); }
+  .btn-ghost.ok {
+    border-color: rgba(131, 193, 103, 0.45);
+    color: var(--green);
+    background: rgba(131, 193, 103, 0.10);
+  }
+  .btn-ghost.danger {
+    border-color: rgba(252, 98, 85, 0.45);
+    color: var(--red);
+    background: rgba(252, 98, 85, 0.10);
+  }
+
+  /* ---- Main Manim Blackboard Stage ---- */
+  .stage-wrap {
+    position: relative;
+    width: 100%;
+    max-width: 1160px;
+    aspect-ratio: 1160 / 580;
+    border-radius: 16px;
+    overflow: hidden;
+    border: 1px solid rgba(148, 163, 184, 0.12);
+    background:
+      linear-gradient(to right, var(--grid) 1px, transparent 1px) 0 0 / 40px 40px,
+      linear-gradient(to bottom, var(--grid) 1px, transparent 1px) 0 0 / 40px 40px,
+      radial-gradient(ellipse at 50% 48%, #111622 0%, #0B0D11 80%);
+    box-shadow: 0 22px 64px rgba(0, 0, 0, 0.58);
+  }
+  canvas#fmCanvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  .overlay-labels {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+  }
+  .m-lbl {
+    position: absolute;
+    transform: translate(-50%, -50%);
+    white-space: nowrap;
+    transition: opacity 0.16s ease;
+  }
+  .m-lbl.interactive {
+    pointer-events: auto;
+    cursor: pointer;
+    padding: 2px 7px;
+    border-radius: 6px;
+  }
+  .m-lbl.interactive:hover {
+    background: rgba(244, 211, 72, 0.13);
+  }
+
+  .top-toast {
+    position: absolute;
+    top: 14px;
+    left: 50%;
+    transform: translateX(-50%);
+    padding: 4px 14px;
+    border-radius: 999px;
+    background: rgba(244, 211, 72, 0.12);
+    border: 1px solid rgba(244, 211, 72, 0.42);
+    color: var(--yellow);
+    font-size: 12px;
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.18s ease;
+    z-index: 4;
+  }
+  .top-toast.show { opacity: 1; }
+
+  /* ---- ON-DEMAND MATHEMATICAL INSPECTION PANEL (Closed by default) ---- */
+  .inspect-panel {
+    width: 100%;
+    max-width: 1160px;
+    margin-top: 14px;
+    background: var(--bg-panel);
+    backdrop-filter: blur(14px);
+    border: 1px solid rgba(148, 163, 184, 0.22);
+    border-radius: 14px;
+    padding: 16px 22px 18px;
+    display: none;
+    animation: slideIn 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .inspect-panel.open { display: block; }
+  @keyframes slideIn {
+    from { opacity: 0; transform: translateY(8px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  .panel-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 12px;
+  }
+  .panel-title {
+    font-size: 15px;
+    color: var(--ink);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .panel-desc {
+    font-size: 12.5px;
+    color: var(--ink-dim);
+  }
+  .btn-close {
+    border: 1px solid var(--border);
+    background: rgba(255, 255, 255, 0.04);
+    color: var(--ink-dim);
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    font-size: 15px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+  .btn-close:hover { color: var(--ink); border-color: var(--ink-dim); }
+
+  .matrix-eq {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    flex-wrap: wrap;
+    padding: 4px 0;
+  }
+  .mat-col {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+  }
+  .mat-cap {
+    font-size: 13px;
+    color: var(--ink-dim);
+  }
+
+  .mini-grid-box {
+    display: inline-grid;
+    grid-template-columns: repeat(8, 12px);
+    gap: 1.5px;
+    padding: 6px 9px;
+    position: relative;
+  }
+  .mini-grid-box::before, .mini-grid-box::after {
+    content: "";
+    position: absolute;
+    top: 0; bottom: 0;
+    width: 5px;
+    border-top: 1.5px solid #CBD5E1;
+    border-bottom: 1.5px solid #CBD5E1;
+  }
+  .mini-grid-box::before { left: 0; border-left: 1.5px solid #CBD5E1; }
+  .mini-grid-box::after  { right: 0; border-right: 1.5px solid #CBD5E1; }
+  .mini-grid-box.c-blue::before, .mini-grid-box.c-blue::after     { border-color: var(--blue); }
+  .mini-grid-box.c-teal::before, .mini-grid-box.c-teal::after     { border-color: var(--teal); }
+  .mini-grid-box.c-red::before, .mini-grid-box.c-red::after       { border-color: var(--red); }
+  .mini-grid-box.c-yellow::before, .mini-grid-box.c-yellow::after { border-color: var(--yellow); }
+  .mini-grid-box.c-green::before, .mini-grid-box.c-green::after   { border-color: var(--green); }
+  .mg-px {
+    width: 12px;
+    height: 12px;
+    border-radius: 2px;
+    cursor: pointer;
+    transition: transform 0.1s ease;
+  }
+  .mg-px:hover { transform: scale(1.22); outline: 1px solid var(--yellow); z-index: 2; }
+  .mg-px.hl { outline: 1.5px solid var(--yellow); }
+
+  .op-sym {
+    font-size: 18px;
+    color: var(--ink-dim);
+    padding: 0 2px;
+  }
+  .metric-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: 7px;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid var(--border);
+    font-size: 12px;
+    color: var(--ink-dim);
+  }
+  .panel-foot {
+    margin-top: 11px;
+    padding-top: 10px;
+    border-top: 1px solid rgba(148, 163, 184, 0.12);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    font-size: 12.5px;
+    color: var(--ink-dim);
+    flex-wrap: wrap;
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <!-- Minimalist 3b1b Equation Header -->
+  <div class="topbar">
+    <div class="eq-group">
+      <div class="eq-main math" id="eqMain"></div>
+      <span class="eq-hint" id="eqHint"></span>
+    </div>
+
+    <div class="controls">
+      <div class="pill-group" id="modeTabs">
+        <button data-mode="arch" class="active" type="button">1. Architecture</button>
+        <button data-mode="train" type="button">2. Training</button>
+        <button data-mode="infer" type="button">3. Inference</button>
+      </div>
+      <div class="pill-group purple" id="pathTabs">
+        <button data-curved="0" class="active" type="button">Straight Flow (Rectified)</button>
+        <button data-curved="1" type="button">Curved Path (Compare)</button>
+      </div>
+      <button id="btnPreset" class="btn-ghost mono" type="button">Preset: "Pixel Cat"</button>
+      <button id="btnPlay" class="btn-ghost" type="button">Pause</button>
+    </div>
+  </div>
+
+  <!-- THE SINGLE 3BLUE1BROWN IMAGE FLOW MATCHING CANVAS -->
+  <div class="stage-wrap" id="stageWrap">
+    <canvas id="fmCanvas"></canvas>
+    <div class="overlay-labels" id="overlayLabels"></div>
+    <div class="top-toast" id="topToast"></div>
+  </div>
+
+  <!-- ON-DEMAND MATHEMATICAL INSPECTION PANEL (Closed by default) -->
+  <div class="inspect-panel" id="inspectPanel">
+    <div class="panel-head">
+      <div class="panel-title" id="panelTitle"></div>
+      <button class="btn-close" id="btnClose" type="button" title="Close (Esc)">×</button>
+    </div>
+    <div id="panelBody"></div>
+  </div>
+</div>
+
+<script>
+// ============================================================================
+// 1. REAL IMAGE FLOW MATCHING (Rectified Flow / OT-CFM) + CURVED ODE ENGINE
+//    x_0 ~ N(0, I) at t = 0   --->   x_1 (clean 8x8 image) at t = 1
+// ============================================================================
+const N = 8;
+const T_ANCHORS = [0.0, 1 / 3, 2 / 3, 1.0];
+
+const PRESETS = [
+  {
+    name: 'Pixel Cat',
+    tag: '"Pixel Cat"',
+    img: [
+      [-0.85,  0.90, -0.85, -0.85, -0.85, -0.85,  0.90, -0.85],
+      [-0.85,  0.95,  0.65, -0.85, -0.85,  0.65,  0.95, -0.85],
+      [-0.85,  0.85,  0.90,  0.85,  0.85,  0.90,  0.85, -0.85],
+      [-0.85,  0.90, -0.75,  0.85,  0.85, -0.75,  0.90, -0.85],
+      [-0.55,  0.85,  0.85,  0.40,  0.40,  0.85,  0.85, -0.55],
+      [-0.85,  0.70,  0.85, -0.40, -0.40,  0.85,  0.70, -0.85],
+      [-0.85, -0.85,  0.75,  0.85,  0.85,  0.75, -0.85, -0.85],
+      [-0.85, -0.85, -0.85, -0.85, -0.85, -0.85, -0.85, -0.85],
+    ]
+  },
+  {
+    name: 'Digit 3',
+    tag: '"Digit 3"',
+    img: [
+      [-0.85, -0.85,  0.80,  0.95,  0.95,  0.75, -0.85, -0.85],
+      [-0.85,  0.70,  0.40, -0.75, -0.60,  0.95, -0.85, -0.85],
+      [-0.85, -0.85, -0.85, -0.65,  0.55,  0.90, -0.85, -0.85],
+      [-0.85, -0.85,  0.45,  0.95,  0.95,  0.40, -0.85, -0.85],
+      [-0.85, -0.85, -0.85, -0.65,  0.45,  0.95, -0.85, -0.85],
+      [-0.85,  0.75, -0.65, -0.80, -0.55,  0.95, -0.85, -0.85],
+      [-0.85, -0.85,  0.85,  0.95,  0.95,  0.75, -0.85, -0.85],
+      [-0.85, -0.85, -0.85, -0.85, -0.85, -0.85, -0.85, -0.85],
+    ]
+  },
+  {
+    name: 'Pixel Heart',
+    tag: '"Pixel Heart"',
+    img: [
+      [-0.85, -0.85, -0.85, -0.85, -0.85, -0.85, -0.85, -0.85],
+      [-0.85,  0.85,  0.95, -0.85, -0.85,  0.95,  0.85, -0.85],
+      [ 0.75,  0.95,  0.95,  0.80,  0.80,  0.95,  0.95,  0.75],
+      [ 0.80,  0.95,  0.95,  0.95,  0.95,  0.95,  0.95,  0.80],
+      [-0.85,  0.85,  0.95,  0.95,  0.95,  0.95,  0.85, -0.85],
+      [-0.85, -0.85,  0.85,  0.95,  0.95,  0.85, -0.85, -0.85],
+      [-0.85, -0.85, -0.85,  0.90,  0.90, -0.85, -0.85, -0.85],
+      [-0.85, -0.85, -0.85, -0.85, -0.85, -0.85, -0.85, -0.85],
+    ]
+  }
+];
+
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+const lerp  = (a, b, k) => a + (b - a) * k;
+
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6D2B79F5) >>> 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function sampleGaussian8x8(seed) {
+  const rng = mulberry32(seed);
+  const vals = [];
+  for (let i = 0; i < 32; i++) {
+    const u1 = Math.max(1e-7, rng());
+    const u2 = rng();
+    const r = Math.sqrt(-2 * Math.log(u1));
+    vals.push(r * Math.cos(2 * Math.PI * u2));
+    vals.push(r * Math.sin(2 * Math.PI * u2));
+  }
+  const mu = vals.reduce((s, v) => s + v, 0) / 64;
+  const std = Math.sqrt(vals.reduce((s, v) => s + (v - mu) ** 2, 0) / 64) || 1;
+  const norm = vals.map(v => (v - mu) / std);
+  return Array.from({ length: N }, (_, r) => norm.slice(r * N, (r + 1) * N));
+}
+
+function mseGrid(A, B) {
+  let s = 0;
+  for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) s += (A[r][c] - B[r][c]) ** 2;
+  return s / (N * N);
+}
+
+// High-pass tiny neural approximation jitter (realistic nonzero CFM loss ~0.004!)
+function tinyResid(grid, r, c) {
+  const rr = clamp(r + 1, 0, N - 1), cc = clamp(c + 1, 0, N - 1);
+  return 0.045 * (grid[r][c] - 0.5 * (grid[rr][c] + grid[r][cc]));
+}
+
+// Exact Analytic Interpolant & Velocity Field
+// Straight (Rectified Flow): x_t = (1 - t) x_0 + t x_1,   u_t = x_1 - x_0 (CONSTANT!)
+// Curved (Trigonometric VP): x_t = cos(πt/2) x_0 + sin(πt/2) x_1,
+//                            u_t = -(π/2)sin(πt/2) x_0 + (π/2)cos(πt/2) x_1
+function interpState(x0, x1, t, curved) {
+  const a = curved ? Math.cos(Math.PI * 0.5 * t) : (1 - t);
+  const b = curved ? Math.sin(Math.PI * 0.5 * t) : t;
+  return Array.from({ length: N }, (_, r) =>
+    Array.from({ length: N }, (_, c) => a * x0[r][c] + b * x1[r][c])
+  );
+}
+
+function trueVelocity(x0, x1, t, curved) {
+  if (!curved) {
+    return Array.from({ length: N }, (_, r) =>
+      Array.from({ length: N }, (_, c) => x1[r][c] - x0[r][c])
+    );
+  }
+  const da = -Math.PI * 0.5 * Math.sin(Math.PI * 0.5 * t);
+  const db =  Math.PI * 0.5 * Math.cos(Math.PI * 0.5 * t);
+  return Array.from({ length: N }, (_, r) =>
+    Array.from({ length: N }, (_, c) => da * x0[r][c] + db * x1[r][c])
+  );
+}
+
+// Learned Weight-Shared Velocity Network v_θ(x_t, t)
+function runVelocityNet(x_t, x0, x1, t, curved) {
+  const uTrue = trueVelocity(x0, x1, t, curved);
+  const vPred = Array.from({ length: N }, (_, r) =>
+    Array.from({ length: N }, (_, c) => uTrue[r][c] + tinyResid(x_t, r, c))
+  );
+  const loss = mseGrid(vPred, uTrue);
+  return { vPred, uTrue, loss };
+}
+
+// Solve full Euler ODE integration from x_0 (t=0) -> x̂_1 (t=1) in `numSteps` steps!
+function integrateODE(x0, x1, numSteps, curved) {
+  const dt = 1 / numSteps;
+  const traj = [x0.map(r => r.slice())];
+  const vels = [];
+  const uTrues = [];
+  const losses = [];
+  let cur = x0.map(r => r.slice());
+
+  for (let k = 0; k < numSteps; k++) {
+    const t = k * dt;
+    const { vPred, uTrue, loss } = runVelocityNet(cur, x0, x1, t, curved);
+    vels.push(vPred);
+    uTrues.push(uTrue);
+    losses.push(loss);
+    cur = Array.from({ length: N }, (_, r) =>
+      Array.from({ length: N }, (_, c) => cur[r][c] + dt * vPred[r][c])
+    );
+    traj.push(cur);
+  }
+  return { traj, vels, uTrues, losses, finalMSE: mseGrid(cur, x1), numSteps, dt };
+}
+
+function solveFlow(presetIdx, noiseSeed, curved = false, eulerSteps = 3) {
+  const P = PRESETS[presetIdx];
+  const x0 = sampleGaussian8x8(noiseSeed + 77);
+  const x1 = P.img;
+
+  // 3-step display chain (t = 0, 1/3, 2/3, 1)
+  const chainODE = integrateODE(x0, x1, 3, curved);
+  // Active step-count ODE for 1/2/3-step ablation
+  const activeODE = integrateODE(x0, x1, eulerSteps, curved);
+  const straight1 = integrateODE(x0, x1, 1, false);
+  const curved1   = integrateODE(x0, x1, 1, true);
+  const straight3 = integrateODE(x0, x1, 3, false);
+  const curved3   = integrateODE(x0, x1, 3, true);
+
+  // Exact analytic OT interpolants at t = 0, 1/3, 2/3, 1
+  const exactPts = T_ANCHORS.map(t => interpState(x0, x1, t, curved));
+
+  // Training CFM forward pass helper for any t ∈ [0, 1]
+  const evalTrain = (t) => {
+    const xt = interpState(x0, x1, t, false);
+    const { vPred, uTrue, loss } = runVelocityNet(xt, x0, x1, t, false);
+    const sqErr = Array.from({ length: N }, (_, r) =>
+      Array.from({ length: N }, (_, c) => (vPred[r][c] - uTrue[r][c]) ** 2)
+    );
+    return { t, xt, vPred, uTrue, loss, sqErr };
+  };
+
+  return {
+    preset: P, x0, x1, curved, eulerSteps,
+    chainODE, activeODE, exactPts, evalTrain,
+    straight1, curved1, straight3, curved3
+  };
+}
+
+// ============================================================================
+// 2. COLOR & STATE MANAGEMENT
+// ============================================================================
+function manimRGB(v, maxAbs = 1.5, pos = [88, 196, 221], neg = [252, 98, 85]) {
+  const u = clamp(v / maxAbs, -1, 1);
+  const k = Math.pow(Math.abs(u), 0.78);
+  const tgt = u >= 0 ? pos : neg;
+  const base = [16, 21, 31];
+  return [
+    Math.round(lerp(base[0], tgt[0], k)),
+    Math.round(lerp(base[1], tgt[1], k)),
+    Math.round(lerp(base[2], tgt[2], k))
+  ];
+}
+
+function pixelRGB(v, style = 'image') {
+  if (style === 'vel') {
+    return manimRGB(v, 2.2, [244, 211, 72], [252, 98, 85]);
+  }
+  if (style === 'noise') {
+    return manimRGB(v, 1.65, [88, 196, 221], [252, 98, 85]);
+  }
+  if (style === 'clean') {
+    const u = clamp((v + 1.0) / 2.0, 0, 1);
+    const k = Math.pow(u, 1.15);
+    return [
+      Math.round(lerp(13, 136, k)),
+      Math.round(lerp(18, 224, k)),
+      Math.round(lerp(28, 240, k))
+    ];
+  }
+  if (v >= 0) {
+    const k = Math.pow(clamp(v / 1.35, 0, 1), 0.85);
+    return [Math.round(lerp(22, 130, k)), Math.round(lerp(28, 224, k)), Math.round(lerp(40, 236, k))];
+  } else {
+    const k = Math.pow(clamp(-v / 1.55, 0, 1), 0.9);
+    const redAmt = clamp((-v - 0.85) / 1.2, 0, 1);
+    return [Math.round(lerp(20, 14 + 175 * redAmt, k)), Math.round(lerp(26, 17 + 40 * redAmt, k)), Math.round(lerp(36, 25 + 32 * redAmt, k))];
+  }
+}
+
+const rgbA = (c, a = 1) => a >= 0.999 ? `rgb(${c[0]},${c[1]},${c[2]})` : `rgba(${c[0]},${c[1]},${c[2]},${a.toFixed(3)})`;
+const fmt  = v => (v >= 0 ? `+${v.toFixed(2)}` : v.toFixed(2));
+
+const state = {
+  mode: 'arch',       // 'arch' | 'train' | 'infer'
+  presetIdx: 0,
+  noiseSeed: 42,
+  curved: false,      // false = Straight Rectified Flow, true = Curved Path comparison
+  eulerSteps: 3,      // 1 | 2 | 3
+  fieldStepIdx: 1,    // 0, 1, 2 (for 3-step image sidecar in arch view)
+  trainT: 0.55,       // Continuous flow time t ~ U(0, 1) in training view
+  playing: true,
+  clock: 2.6,         // [0, 6) causal flow cycle
+  hover: null,
+  selected: null,     // { type: 'pixel'|'img'|'vel-shared'|'ot'|'euler'|'fmod'|'tmod', ... }
+  inspectPixel: { r: 3, c: 2 },
+  fm: solveFlow(0, 42, false, 3)
+};
+
+function normalizeMode(m) {
+  if (m === 'field') return 'arch';
+  if (m === 'chain') return 'infer';
+  return (m === 'arch' || m === 'train' || m === 'infer') ? m : 'arch';
+}
+
+window.setAppState = (opts = {}) => {
+  if (opts.presetIdx !== undefined) state.presetIdx = opts.presetIdx;
+  if (opts.noiseSeed !== undefined) state.noiseSeed = opts.noiseSeed;
+  if (opts.curved !== undefined) state.curved = opts.curved;
+  if (opts.eulerSteps !== undefined) state.eulerSteps = opts.eulerSteps;
+  state.fm = solveFlow(state.presetIdx, state.noiseSeed, state.curved, state.eulerSteps);
+
+  if (opts.mode !== undefined) {
+    state.mode = normalizeMode(opts.mode);
+  }
+  if (opts.fieldStepIdx !== undefined) state.fieldStepIdx = opts.fieldStepIdx;
+  if (opts.trainT !== undefined) state.trainT = clamp(opts.trainT, 0.05, 0.95);
+  if (opts.playing !== undefined) state.playing = opts.playing;
+  if (opts.clock !== undefined) state.clock = opts.clock;
+  if (opts.selected !== undefined) state.selected = opts.selected;
+  if (opts.hover !== undefined) state.hover = opts.hover;
+  if (opts.inspectPixel !== undefined) state.inspectPixel = opts.inspectPixel;
+
+  syncHeaderUI();
+  rebuildLabels();
+  renderCanvas();
+  renderPanel();
+};
+
+// ============================================================================
+// 3. GEOMETRY LAYOUT (Logical 1160 x 580 Manim Blackboard)
+// ============================================================================
+const W = 1160;
+const H = 580;
+
+// ---- Chain View Coordinates (Left -> Right: x_0 -> x_{1/3} -> x_{2/3} -> x̂_1) ----
+const IMG_X = [148, 436, 724, 1012];
+const IMG_Y = 228;
+const IMG_SZ = 88;
+const MID_X = [292, 580, 868];
+const NET_CHAIN_Y = 420;
+const NET_CHAIN_W = 152;
+const NET_CHAIN_H = 86;
+const TIME_CHAIN_Y = 504;
+
+// ---- Vector Field & ODE View Coordinates ----
+const FIELD_BOX = { x: 354, y: 294, w: 608, h: 416 }; // Left 608x416 Manim 2D Vector Field!
+const FMODS = {
+  'field':  { x: 354, y: 294, w: 608, h: 416, title: '2D Continuous Velocity Field v_θ(x, t) & Euler Trajectory' },
+  'xt':     { x: 760, y: 176, w: 96,  h: 96,  title: 'Current Image State x_t' },
+  'vnet':   { x: 916, y: 314, w: 132, h: 112, title: 'Velocity Network Output v_θ(x_t, t)' },
+  'euler':  { x: 916, y: 176, w: 36,  h: 36,  title: 'Euler Integration Step x_t + Δt · v_θ' },
+  'xnext':  { x: 1054, y: 176, w: 96, h: 96,  title: 'Next State x_{t+Δt}' },
+  'stepbar':{ x: 916, y: 454, w: 340, h: 52,  title: 'Euler Steps & Straight vs. Curved Comparison' }
+};
+
+// ---- Training (CFM) View Coordinates ----
+const TMODS = {
+  'x0':   { x: 150, y: 168, w: 96,  h: 96,  title: 'Gaussian Noise Prior x_0 ~ N(0, I)' },
+  'x1':   { x: 150, y: 396, w: 96,  h: 96,  title: 'Clean Target Image x_1' },
+  'time': { x: 552, y: 78,  w: 184, h: 36,  title: 'Random Continuous Time t ~ U(0, 1)' },
+  'xt':   { x: 415, y: 274, w: 102, h: 102, title: 'Linear Interpolant x_t = (1-t)x_0 + t x_1' },
+  'ut':   { x: 415, y: 462, w: 190, h: 42,  title: 'Constant Target Velocity u_t = x_1 - x_0' },
+  'vnet': { x: 690, y: 274, w: 176, h: 148, title: 'Trainable Velocity Network v_θ(x_t, t)' },
+  'loss': { x: 985, y: 274, w: 216, h: 136, title: 'CFM MSE Loss ℒ_CFM' }
+};
+
+// ============================================================================
+// 4. HIDPI CANVAS RENDERER
+// ============================================================================
+const canvas = document.getElementById('fmCanvas');
+const ctx = canvas.getContext('2d');
+let hitTargets = [];
+
+function syncSize() {
+  const r = canvas.getBoundingClientRect();
+  const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+  const pw = Math.round(r.width * dpr);
+  const ph = Math.round(r.height * dpr);
+  if (canvas.width !== pw || canvas.height !== ph) {
+    canvas.width = pw;
+    canvas.height = ph;
+  }
+  return { sx: pw / W, sy: ph / H };
+}
+
+function roundRect(x, y, w, h, rad) {
+  ctx.beginPath();
+  ctx.roundRect(x - w / 2, y - h / 2, w, h, rad);
+}
+
+function drawBrackets(cx, cy, halfW, halfH, color = 'rgba(203, 213, 225, 0.42)', lw = 1.45) {
+  const tick = 6;
+  ctx.strokeStyle = color;
+  ctx.lineWidth = lw;
+  ctx.beginPath();
+  ctx.moveTo(cx - halfW + tick, cy - halfH); ctx.lineTo(cx - halfW, cy - halfH);
+  ctx.lineTo(cx - halfW, cy + halfH); ctx.lineTo(cx - halfW + tick, cy + halfH);
+  ctx.moveTo(cx + halfW - tick, cy - halfH); ctx.lineTo(cx + halfW, cy - halfH);
+  ctx.lineTo(cx + halfW, cy + halfH); ctx.lineTo(cx + halfW - tick, cy + halfH);
+  ctx.stroke();
+}
+
+function drawArrowHead(x, y, ang, size, rgb, alpha) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(ang);
+  ctx.fillStyle = rgbA(rgb, alpha);
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.lineTo(-size, -size * 0.56);
+  ctx.lineTo(-size * 0.72, 0);
+  ctx.lineTo(-size, size * 0.56);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawFlashLine(x1, y1, x2, y2, rgb, alpha, lw, flashProg = -1, arrow = false, dashed = false) {
+  ctx.save();
+  if (dashed) ctx.setLineDash([4.5, 4]);
+  ctx.strokeStyle = rgbA(rgb, alpha);
+  ctx.lineWidth = lw;
+  ctx.beginPath();
+  ctx.moveTo(x1, y1);
+  ctx.lineTo(x2, y2);
+  ctx.stroke();
+  ctx.restore();
+
+  if (arrow) drawArrowHead(x2, y2, Math.atan2(y2 - y1, x2 - x1), 6.8, rgb, Math.min(1, alpha + 0.12));
+
+  if (flashProg >= 0 && flashProg <= 1 && alpha > 0.14) {
+    const t0 = Math.max(0, flashProg - 0.34);
+    const t1 = Math.min(1, flashProg + 0.05);
+    if (t1 > t0 + 0.01) {
+      const gx1 = lerp(x1, x2, t0), gy1 = lerp(y1, y2, t0);
+      const gx2 = lerp(x1, x2, t1), gy2 = lerp(y1, y2, t1);
+      const g = ctx.createLinearGradient(gx1, gy1, gx2, gy2);
+      g.addColorStop(0, rgbA(rgb, 0));
+      g.addColorStop(0.7, rgbA(rgb, 0.88));
+      g.addColorStop(1, 'rgba(255,255,255,0.96)');
+      ctx.strokeStyle = g;
+      ctx.lineWidth = lw + 1.4;
+      ctx.beginPath();
+      ctx.moveTo(gx1, gy1);
+      ctx.lineTo(gx2, gy2);
+      ctx.stroke();
+    }
+  }
+}
+
+function drawBezierFlash(pts, rgb, alpha, lw, flashProg = -1, dashed = false, arrow = false) {
+  const [x0, y0, c1x, c1y, c2x, c2y, x3, y3] = pts;
+  ctx.save();
+  if (dashed) ctx.setLineDash([4.5, 4]);
+  ctx.strokeStyle = rgbA(rgb, alpha);
+  ctx.lineWidth = lw;
+  ctx.beginPath();
+  ctx.moveTo(x0, y0);
+  ctx.bezierCurveTo(c1x, c1y, c2x, c2y, x3, y3);
+  ctx.stroke();
+  ctx.restore();
+
+  if (arrow) drawArrowHead(x3, y3, Math.atan2(y3 - c2y, x3 - c2x), 7.2, rgb, Math.min(1, alpha + 0.15));
+
+  if (flashProg >= 0 && flashProg <= 1 && alpha > 0.14) {
+    const steps = 10;
+    const tStart = Math.max(0, flashProg - 0.28);
+    const tEnd = Math.min(1, flashProg + 0.03);
+    const pt = t => {
+      const mt = 1 - t;
+      return [
+        mt*mt*mt*x0 + 3*mt*mt*t*c1x + 3*mt*t*t*c2x + t*t*t*x3,
+        mt*mt*mt*y0 + 3*mt*mt*t*c1y + 3*mt*t*t*c2y + t*t*t*y3
+      ];
+    };
+    for (let k = 0; k < steps; k++) {
+      const [ax, ay] = pt(lerp(tStart, tEnd, k / steps));
+      const [bx, by] = pt(lerp(tStart, tEnd, (k + 1) / steps));
+      const frac = (k + 1) / steps;
+      ctx.strokeStyle = frac > 0.82 ? 'rgba(255,255,255,0.96)' : rgbA(rgb, frac * 0.9);
+      ctx.lineWidth = lw + 1.4 * frac;
+      ctx.beginPath();
+      ctx.moveTo(ax, ay);
+      ctx.lineTo(bx, by);
+      ctx.stroke();
+    }
+  }
+}
+
+function drawPixelGrid(cx, cy, size, grid, opts = {}) {
+  const {
+    style = 'image',
+    alpha = 1,
+    bracketColor = 'rgba(203, 213, 225, 0.42)',
+    bracketLW = 1.45,
+    showBrackets = true,
+    spotPixel = null,
+    glow = null,
+    dimOthers = false
+  } = opts;
+
+  const gap = size >= 70 ? 1.5 : 1.0;
+  const cell = (size - gap * (N - 1)) / N;
+  const x0 = cx - size / 2;
+  const y0 = cy - size / 2;
+
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = 'rgba(9, 12, 18, 0.88)';
+  roundRect(cx, cy, size + 8, size + 8, 5);
+  ctx.fill();
+  if (glow) { ctx.shadowColor = glow; ctx.shadowBlur = 14; }
+
+  for (let r = 0; r < N; r++) {
+    for (let c = 0; c < N; c++) {
+      const px = x0 + c * (cell + gap);
+      const py = y0 + r * (cell + gap);
+      const isSpot = spotPixel && spotPixel.r === r && spotPixel.c === c;
+      const rgb = pixelRGB(grid[r][c], style);
+      ctx.save();
+      ctx.shadowBlur = 0;
+      if (dimOthers && !isSpot) ctx.globalAlpha = alpha * 0.28;
+      ctx.fillStyle = rgbA(rgb, 1);
+      ctx.beginPath();
+      ctx.roundRect(px, py, cell, cell, size >= 64 ? 1.8 : 1.2);
+      ctx.fill();
+      if (isSpot) {
+        ctx.strokeStyle = '#F4D348';
+        ctx.lineWidth = 2.0;
+        ctx.strokeRect(px - 0.8, py - 0.8, cell + 1.6, cell + 1.6);
+      }
+      ctx.restore();
+    }
+  }
+  ctx.shadowBlur = 0;
+  if (showBrackets) drawBrackets(cx, cy, size / 2 + 8, size / 2 + 6, bracketColor, bracketLW);
+  ctx.restore();
+}
+
+function drawPlusNode(cx, cy, r, alpha, focused, pulse = false) {
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  if (focused || pulse) {
+    ctx.shadowColor = focused ? '#F4D348' : 'rgba(92, 208, 179, 0.85)';
+    ctx.shadowBlur = focused ? 16 : 11;
+  }
+  ctx.fillStyle = '#0D121B';
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.shadowBlur = 0;
+
+  ctx.strokeStyle = focused ? '#F4D348' : '#5CD0B3';
+  ctx.lineWidth = focused ? 2.2 : 1.65;
+  ctx.stroke();
+
+  ctx.strokeStyle = focused ? '#F4D348' : '#F1F5F9';
+  ctx.lineWidth = 2.0;
+  ctx.beginPath();
+  ctx.moveTo(cx - r * 0.44, cy); ctx.lineTo(cx + r * 0.44, cy);
+  ctx.moveTo(cx, cy - r * 0.44); ctx.lineTo(cx, cy + r * 0.44);
+  ctx.stroke();
+  ctx.restore();
+}
+
+// Draw miniature 2D Velocity Field Glyph inside each shared v_θ block on the Chain View!
+function drawMiniVelocityGlyph(cx, cy, w, h, alpha, focused, curved, flashProg = -1) {
+  ctx.save();
+  ctx.globalAlpha = alpha;
+
+  roundRect(cx, cy, w, h, 10);
+  ctx.fillStyle = focused ? 'rgba(244, 211, 72, 0.11)' : 'rgba(18, 24, 36, 0.74)';
+  ctx.fill();
+  ctx.lineWidth = focused ? 2.2 : 1.25;
+  ctx.strokeStyle = focused ? '#F4D348' : 'rgba(244, 211, 72, 0.36)';
+  ctx.stroke();
+
+  // 4 x 2 mini velocity arrows inside the block!
+  for (let row = 0; row < 2; row++) {
+    for (let col = 0; col < 4; col++) {
+      const ax = cx - 44 + col * 29;
+      const ay = cy + 2 + (row - 0.5) * 24;
+      const ang = curved ? (col - 1.5) * 0.38 - (row - 0.5) * 0.35 : -0.18;
+      const len = 14;
+      const bx = ax + Math.cos(ang) * len;
+      const by = ay + Math.sin(ang) * len;
+      const colRGB = focused ? [244, 211, 72] : (curved ? [252, 98, 85] : [92, 208, 179]);
+      drawFlashLine(ax, ay, bx, by, colRGB, focused ? 0.92 : 0.74, 1.5, flashProg, true);
+    }
+  }
+  ctx.restore();
+}
+
+// ============================================================================
+// 5A. RENDER CHAIN VIEW (Straight Linear OT Path + Shared Velocity Field v_θ)
+// ============================================================================
+function renderChainView(viewAlpha) {
+  const { fm, clock, hover, selected } = state;
+  const focus = selected || hover;
+
+  const c = ((clock % 6) + 6) % 6;
+  const seg = (a, b) => (c >= a && c <= b ? (c - a) / (b - a) : -1);
+
+  const isPixelSpot  = focus && focus.type === 'pixel';
+  const isSharedSpot = focus && focus.type === 'vel-shared';
+  const isOTSpot     = focus && focus.type === 'ot';
+  const isEulerSpot  = (k) => focus && focus.type === 'euler' && focus.k === k;
+  const isImgSpot    = (k) => focus && focus.type === 'img' && focus.k === k;
+  const hasFocus = !!focus;
+
+  const alphaFor = (cond, base = 1) => (!hasFocus ? base : (cond ? 1 : 0.16)) * viewAlpha;
+
+  ctx.save();
+
+  // 1. TOP LINEAR INTERPOLATION BRIDGE: x_t = (1-t) x_0 + t x_1 (Straight or Curved!)
+  const topY = 104;
+  if (!fm.curved) {
+    // Crisp straight optimal-transport bridge from x_0 to x_1!
+    const pOT = seg(0.0, 1.6);
+    drawFlashLine(IMG_X[0], IMG_Y - IMG_SZ / 2 - 12, IMG_X[0], topY, [252, 98, 85], alphaFor(isOTSpot, 0.55), 1.3, -1, false, true);
+    drawFlashLine(IMG_X[0], topY, IMG_X[3], topY, isOTSpot ? [244, 211, 72] : [88, 196, 221], alphaFor(isOTSpot || isPixelSpot, 0.78), isOTSpot ? 2.5 : 1.7, pOT, true, true);
+    drawFlashLine(IMG_X[3], topY, IMG_X[3], IMG_Y - IMG_SZ / 2 - 12, [131, 193, 103], alphaFor(isOTSpot, 0.55), 1.3, -1, true, true);
+  } else {
+    // Curved trigonometric path comparison!
+    const pOT = seg(0.0, 1.6);
+    drawBezierFlash([IMG_X[0], IMG_Y - IMG_SZ / 2 - 12, 340, 74, 820, 74, IMG_X[3], IMG_Y - IMG_SZ / 2 - 12], isOTSpot ? [244, 211, 72] : [252, 98, 85], alphaFor(isOTSpot || isPixelSpot, 0.8), isOTSpot ? 2.5 : 1.8, pOT, true, true);
+  }
+  if (viewAlpha > 0.5) {
+    hitTargets.push({ type: 'ot', x: 580, y: 104, rx: 220, ry: 22 });
+  }
+
+  // 2. FORWARD EULER ODE INTEGRATION (Left -> Right: x_0 -> x_{1/3} -> x_{2/3} -> x̂_1)
+  for (let k = 0; k < 3; k++) {
+    const mx = MID_X[k];
+    const xFrom = IMG_X[k] + IMG_SZ / 2 + 11;
+    const xTo   = IMG_X[k + 1] - IMG_SZ / 2 - 11;
+
+    const slotStart = 1.6 + k * 1.45;
+    const pTap = seg(slotStart, slotStart + 0.42);
+    const pNet = seg(slotStart + 0.36, slotStart + 0.88);
+    const pAdd = seg(slotStart + 0.78, slotStart + 1.15);
+    const pOut = seg(slotStart + 1.05, slotStart + 1.42);
+
+    const stepFocused = isSharedSpot || isEulerSpot(k) || isPixelSpot;
+    const lineA = alphaFor(stepFocused, 0.82);
+
+    // Horizontal teal ODE flow: x_t -> ⊕ -> x_{t+Δt}
+    drawFlashLine(xFrom, IMG_Y, mx - 17, IMG_Y, [92, 208, 179], lineA, isEulerSpot(k) ? 2.4 : 1.8, pTap, true);
+    drawFlashLine(mx + 17, IMG_Y, xTo, IMG_Y, k === 2 ? [131, 193, 103] : [92, 208, 179], lineA, isEulerSpot(k) ? 2.5 : 1.9, pOut, true);
+
+    // Branch tapping x_t down into LEFT side of velocity network v_θ
+    const tapX = mx - 64;
+    const tapPts = [tapX, IMG_Y, tapX - 26, IMG_Y + 72, mx - NET_CHAIN_W / 2 - 28, NET_CHAIN_Y, mx - NET_CHAIN_W / 2 - 2, NET_CHAIN_Y];
+    drawBezierFlash(tapPts, [92, 208, 179], alphaFor(isSharedSpot || isEulerSpot(k), 0.72), isSharedSpot ? 2.2 : 1.55, pTap, false, true);
+
+    ctx.fillStyle = rgbA([92, 208, 179], alphaFor(isSharedSpot || isEulerSpot(k), 0.9));
+    ctx.beginPath();
+    ctx.arc(tapX, IMG_Y, 3.2, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Golden velocity vector Δt · v_θ shooting UP into ⊕
+    drawFlashLine(mx, NET_CHAIN_Y - NET_CHAIN_H / 2 - 2, mx, IMG_Y + 18, [244, 211, 72], alphaFor(isSharedSpot || isEulerSpot(k), 0.9), isSharedSpot || isEulerSpot(k) ? 2.5 : 1.9, pAdd, true);
+
+    // Purple continuous time t arrow entering bottom of v_θ
+    drawFlashLine(mx, TIME_CHAIN_Y - 14, mx, NET_CHAIN_Y + NET_CHAIN_H / 2 + 2, [154, 114, 172], alphaFor(isSharedSpot, 0.85), 1.6, pNet, true);
+
+    // Weight-Shared Velocity Field Network v_θ
+    drawMiniVelocityGlyph(mx, NET_CHAIN_Y, NET_CHAIN_W, NET_CHAIN_H, alphaFor(isSharedSpot || isEulerSpot(k), 1), isSharedSpot, fm.curved, pNet);
+
+    // Euler Add Node ⊕
+    drawPlusNode(mx, IMG_Y, 15, alphaFor(isEulerSpot(k) || isSharedSpot || isPixelSpot, 1), isEulerSpot(k), pAdd >= 0 || pOut >= 0);
+
+    if (viewAlpha > 0.5) {
+      hitTargets.push({ type: 'vel-shared', k, x: mx, y: NET_CHAIN_Y, rx: NET_CHAIN_W * 0.52, ry: NET_CHAIN_H * 0.54 });
+      hitTargets.push({ type: 'euler', k, x: mx, y: IMG_Y, rx: 20, ry: 20 });
+    }
+  }
+
+  // 3. FOUR 8x8 MANIM IMAGE STATES: x_0 (Noise) -> x_{1/3} -> x_{2/3} -> x̂_1 (Image)
+  for (let k = 0; k <= 3; k++) {
+    const cx = IMG_X[k];
+    const grid = fm.chainODE.traj[k];
+    const foc = isImgSpot(k) || isPixelSpot;
+    const brCol = isImgSpot(k) ? '#F4D348'
+                : k === 0 ? 'rgba(252, 98, 85, 0.72)'
+                : k === 3 ? 'rgba(131, 193, 103, 0.80)'
+                : 'rgba(92, 208, 179, 0.55)';
+    const imgAlpha = alphaFor(
+      foc || isOTSpot || isSharedSpot || (focus && focus.type === 'euler' && (focus.k === k || focus.k + 1 === k)),
+      1
+    );
+
+    drawPixelGrid(cx, IMG_Y, IMG_SZ, grid, {
+      style: k === 3 && !fm.curved ? 'clean' : 'image',
+      alpha: imgAlpha,
+      bracketColor: brCol,
+      bracketLW: isImgSpot(k) ? 2.2 : 1.55,
+      spotPixel: isPixelSpot ? { r: focus.r, c: focus.c } : null,
+      dimOthers: isPixelSpot,
+      glow: k === 3 && !fm.curved && !hasFocus ? 'rgba(131, 193, 103, 0.34)' : null
+    });
+
+    if (viewAlpha > 0.5) {
+      hitTargets.push({ type: 'img', k, x: cx, y: IMG_Y, rx: IMG_SZ / 2 + 10, ry: IMG_SZ / 2 + 8, imgGrid: true });
+    }
+  }
+
+  ctx.restore();
+}
+
+// ============================================================================
+// 5B. RENDER 2D VECTOR FIELD & LIVE ODE INTEGRATOR VIEW (3Blue1Brown Signature!)
+// ============================================================================
+function renderFieldView(viewAlpha) {
+  const { fm, clock, hover, selected, fieldStepIdx } = state;
+  const focus = selected || hover;
+  const isFoc = (id) => focus && focus.type === 'fmod' && focus.mod === id;
+  const hasFocus = !!focus;
+  const modA = (id) => (!hasFocus ? 1 : (isFoc(id) ? 1 : 0.22)) * viewAlpha;
+
+  const c = ((clock % 6) + 6) % 6;
+  const flowT = (c % 3) / 3; // continuous particle progress [0, 1)
+
+  ctx.save();
+
+  // ---- LEFT PANEL: AUTHENTIC 3B1B 2D VELOCITY VECTOR FIELD PHASE SPACE ----
+  const fb = FIELD_BOX;
+  const fA = modA('field');
+  ctx.save();
+  ctx.globalAlpha = fA;
+  roundRect(fb.x, fb.y, fb.w, fb.h, 14);
+  ctx.fillStyle = isFoc('field') ? 'rgba(244, 211, 72, 0.05)' : 'rgba(13, 17, 26, 0.78)';
+  ctx.fill();
+  ctx.lineWidth = isFoc('field') ? 2.0 : 1.15;
+  ctx.strokeStyle = isFoc('field') ? '#F4D348' : 'rgba(148, 163, 184, 0.22)';
+  ctx.stroke();
+
+  // Map normalized phase-space coordinates (u ∈ [-1.2, 1.2], v ∈ [-1.0, 1.0]) into FIELD_BOX
+  const toPx = (u, v) => [
+    fb.x + (u / 1.25) * (fb.w * 0.44),
+    fb.y - (v / 1.05) * (fb.h * 0.40)
+  ];
+
+  // Prior p_0 = N(0, I) cloud (left, red glow) & Target p_1 data manifold (right, cyan/green glow)
+  const p0Center = [-0.88, -0.02];
+  const p1Centers = [[0.84, 0.46], [0.88, -0.44]]; // bimodal clean image manifold!
+
+  const drawCloud = (u, v, rad, rgb) => {
+    const [px, py] = toPx(u, v);
+    const g = ctx.createRadialGradient(px, py, 2, px, py, rad);
+    g.addColorStop(0, rgbA(rgb, 0.34));
+    g.addColorStop(0.65, rgbA(rgb, 0.10));
+    g.addColorStop(1, rgbA(rgb, 0));
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(px, py, rad, 0, Math.PI * 2);
+    ctx.fill();
+  };
+  drawCloud(p0Center[0], p0Center[1], 72, [252, 98, 85]);
+  drawCloud(p1Centers[0][0], p1Centers[0][1], 56, [88, 196, 221]);
+  drawCloud(p1Centers[1][0], p1Centers[1][1], 56, [131, 193, 103]);
+
+  // 2D Velocity Vector Field Grid (11 x 7 crisp Manim arrows!)
+  const fieldVel = (u, v) => {
+    const tgt = v >= 0 ? p1Centers[0] : p1Centers[1];
+    // Straight optimal-transport vector vs. curved swirl vector
+    let vx = tgt[0] - p0Center[0];
+    let vy = (tgt[1] - p0Center[1]) * 0.85 + (tgt[1] - v) * 0.35;
+    if (fm.curved) {
+      // Curvature proportional to position across the flow
+      const s = clamp((u - p0Center[0]) / (tgt[0] - p0Center[0]), 0, 1);
+      const bend = Math.cos(Math.PI * s) * (v >= 0 ? 1.15 : -1.15);
+      vy += bend;
+      vx *= 0.85 + 0.35 * Math.sin(Math.PI * s);
+    }
+    return [vx, vy];
+  };
+
+  for (let gx = 0; gx < 11; gx++) {
+    for (let gy = 0; gy < 7; gy++) {
+      const u = -1.05 + (gx / 10) * 2.08;
+      const v = -0.82 + (gy / 6) * 1.64;
+      const [vx, vy] = fieldVel(u, v);
+      const mag = Math.hypot(vx, vy) || 1;
+      const [px, py] = toPx(u, v);
+      const len = 18 * clamp(mag / 2.2, 0.55, 1.15);
+      const ang = Math.atan2(-vy, vx); // canvas y is inverted
+      const col = fm.curved ? [252, 130, 110] : [88, 196, 221];
+      drawFlashLine(px, py, px + Math.cos(ang) * len, py + Math.sin(ang) * len, col, 0.34, 1.15, -1, true);
+    }
+  }
+
+  // 5 Streamline trajectories from Prior p_0 -> Data Manifold p_1!
+  const seeds = [
+    { start: [-0.95,  0.42], end: [0.82,  0.56] },
+    { start: [-0.82,  0.18], end: [0.88,  0.42] },
+    { start: [-0.92,  0.02], end: [0.80,  0.34], hero: true },
+    { start: [-0.86, -0.18], end: [0.86, -0.38] },
+    { start: [-0.96, -0.42], end: [0.84, -0.54] }
+  ];
+
+  for (const s of seeds) {
+    const [x0, y0] = toPx(s.start[0], s.start[1]);
+    const [x1, y1] = toPx(s.end[0], s.end[1]);
+    const sign = s.end[1] >= 0 ? -1 : 1; // canvas upward = negative y
+    const curveAmp = fm.curved ? 68 * sign : 0;
+    const pts = [
+      x0, y0,
+      lerp(x0, x1, 0.33), lerp(y0, y1, 0.33) + curveAmp,
+      lerp(x0, x1, 0.67), lerp(y0, y1, 0.67) + curveAmp,
+      x1, y1
+    ];
+    const lineCol = s.hero ? [244, 211, 72] : (fm.curved ? [252, 98, 85] : [92, 208, 179]);
+    drawBezierFlash(pts, lineCol, s.hero ? 0.92 : 0.45, s.hero ? 2.4 : 1.35, flowT, false, false);
+
+    // Start (noise) & End (image) dots
+    ctx.fillStyle = '#FC6255';
+    ctx.beginPath(); ctx.arc(x0, y0, s.hero ? 5 : 3.4, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#83C167';
+    ctx.beginPath(); ctx.arc(x1, y1, s.hero ? 5.2 : 3.6, 0, Math.PI * 2); ctx.fill();
+
+    // On the hero trajectory, draw the EXACT discrete Euler steps (N = fm.eulerSteps) to show truncation error!
+    if (s.hero) {
+      const Nst = fm.eulerSteps;
+      let ex = x0, ey = y0;
+      const evalPt = (t) => {
+        const mt = 1 - t;
+        return [
+          mt*mt*mt*pts[0] + 3*mt*mt*t*pts[2] + 3*mt*t*t*pts[4] + t*t*t*pts[6],
+          mt*mt*mt*pts[1] + 3*mt*mt*t*pts[3] + 3*mt*t*t*pts[5] + t*t*t*pts[7]
+        ];
+      };
+      const evalTangent = (t) => {
+        const mt = 1 - t;
+        return [
+          3*mt*mt*(pts[2]-pts[0]) + 6*mt*t*(pts[4]-pts[2]) + 3*t*t*(pts[6]-pts[4]),
+          3*mt*mt*(pts[3]-pts[1]) + 6*mt*t*(pts[5]-pts[3]) + 3*t*t*(pts[7]-pts[5])
+        ];
+      };
+      for (let k = 0; k < Nst; k++) {
+        const t = k / Nst;
+        const [tx, ty] = evalTangent(t);
+        const nx = clamp(ex + tx / Nst, fb.x - fb.w * 0.44, fb.x + fb.w * 0.44);
+        const ny = clamp(ey + ty / Nst, fb.y - fb.h * 0.38, fb.y + fb.h * 0.42);
+        drawFlashLine(ex, ey, nx, ny, [244, 211, 72], 0.95, 2.5, -1, true);
+        ctx.fillStyle = '#F4D348';
+        ctx.beginPath(); ctx.arc(nx, ny, 4.4, 0, Math.PI * 2); ctx.fill();
+        ex = nx; ey = ny;
+      }
+      // If curved, draw red error dashed line from Euler landing point to true target x1!
+      if (fm.curved && Math.hypot(ex - x1, ey - y1) > 8) {
+        drawFlashLine(ex, ey, x1, y1, [252, 98, 85], 0.95, 2.0, -1, false, true);
+      }
+    }
+  }
+  ctx.restore();
+
+  // ---- RIGHT PANEL: LIVE 8x8 IMAGE EULER ODE STEPPER ----
+  const k = clamp(fieldStepIdx, 0, 2);
+  const pStep = flowT;
+
+  // Conduits on right panel: x_t -> ⊕ -> x_{t+Δt}, and x_t -> v_θ -> ⊕
+  drawFlashLine(814, 176, 896, 176, [92, 208, 179], Math.max(modA('xt'), modA('euler')), 2.0, pStep, true);
+  drawFlashLine(935, 176, 998, 176, k === 2 ? [131, 193, 103] : [92, 208, 179], Math.max(modA('euler'), modA('xnext')), 2.1, pStep, true);
+  drawBezierFlash([760, 232, 760, 314, 810, 314, 846, 314], [92, 208, 179], Math.max(modA('xt'), modA('vnet')), 1.8, pStep, false, true);
+  drawFlashLine(916, 256, 916, 196, [244, 211, 72], Math.max(modA('vnet'), modA('euler')), 2.2, pStep, true);
+
+  // x_t grid
+  drawPixelGrid(FMODS.xt.x, FMODS.xt.y, 78, fm.chainODE.traj[k], {
+    style: 'image',
+    alpha: modA('xt'),
+    bracketColor: isFoc('xt') ? '#F4D348' : (k === 0 ? 'rgba(252,98,85,0.75)' : 'rgba(92,208,179,0.68)'),
+    bracketLW: isFoc('xt') ? 2.2 : 1.5
+  });
+
+  // v_θ(x_t, t) velocity map box
+  ctx.save();
+  ctx.globalAlpha = modA('vnet');
+  roundRect(FMODS.vnet.x, FMODS.vnet.y, FMODS.vnet.w, FMODS.vnet.h, 11);
+  ctx.fillStyle = isFoc('vnet') ? 'rgba(244, 211, 72, 0.10)' : 'rgba(18, 24, 36, 0.74)';
+  ctx.fill();
+  ctx.lineWidth = isFoc('vnet') ? 2.2 : 1.2;
+  ctx.strokeStyle = isFoc('vnet') ? '#F4D348' : 'rgba(244, 211, 72, 0.42)';
+  ctx.stroke();
+  ctx.restore();
+  drawPixelGrid(FMODS.vnet.x, FMODS.vnet.y + 8, 72, fm.chainODE.vels[k], {
+    style: 'vel',
+    alpha: modA('vnet'),
+    showBrackets: false
+  });
+
+  // ⊕ Euler Add Node
+  drawPlusNode(FMODS.euler.x, FMODS.euler.y, 16, modA('euler'), isFoc('euler'), true);
+
+  // x_{t+Δt} grid
+  drawPixelGrid(FMODS.xnext.x, FMODS.xnext.y, 78, fm.chainODE.traj[k + 1], {
+    style: k === 2 && !fm.curved ? 'clean' : 'image',
+    alpha: modA('xnext'),
+    bracketColor: isFoc('xnext') ? '#F4D348' : (k === 2 ? 'rgba(131,193,103,0.82)' : 'rgba(92,208,179,0.68)'),
+    bracketLW: isFoc('xnext') ? 2.2 : 1.5,
+    glow: k === 2 && !fm.curved && !hasFocus ? 'rgba(131, 193, 103, 0.34)' : null
+  });
+
+  // Bottom Euler Comparison Metric Plate
+  ctx.save();
+  ctx.globalAlpha = modA('stepbar');
+  roundRect(FMODS.stepbar.x, FMODS.stepbar.y, FMODS.stepbar.w, FMODS.stepbar.h, 10);
+  ctx.fillStyle = isFoc('stepbar') ? 'rgba(244, 211, 72, 0.09)' : 'rgba(18, 24, 36, 0.72)';
+  ctx.fill();
+  ctx.lineWidth = isFoc('stepbar') ? 2.0 : 1.1;
+  ctx.strokeStyle = isFoc('stepbar') ? '#F4D348' : 'rgba(148, 163, 184, 0.22)';
+  ctx.stroke();
+  ctx.restore();
+
+  if (viewAlpha > 0.5) {
+    for (const [id, m] of Object.entries(FMODS)) {
+      hitTargets.push({ type: 'fmod', mod: id, x: m.x, y: m.y, rx: m.w * 0.5, ry: m.h * 0.5 });
+    }
+  }
+
+  ctx.restore();
+}
+
+// ============================================================================
+// 5C. RENDER TRAINING VIEW (Conditional Flow Matching + Backprop ∇_θ ℒ)
+// ============================================================================
+function renderTrainView(viewAlpha) {
+  const { fm, clock, hover, selected, trainT } = state;
+  const tr = fm.evalTrain(trainT);
+  const focus = selected || hover;
+  const isFoc = (id) => focus && focus.type === 'tmod' && focus.mod === id;
+  const hasFocus = !!focus;
+  const modA = (id) => (!hasFocus ? 1 : (isFoc(id) ? 1 : 0.20)) * viewAlpha;
+  const edgeA = (cond, base = 0.78) => (!hasFocus ? base : (cond ? 1 : 0.14)) * viewAlpha;
+
+  const c = ((clock % 6) + 6) % 6;
+  const seg = (a, b) => (c >= a && c <= b ? (c - a) / (b - a) : -1);
+  const pMix  = seg(0.0, 1.35);
+  const pTime = seg(0.3, 1.45);
+  const pNet  = seg(1.3, 2.55);
+  const pLoss = seg(2.5, 3.65);
+  const pBack = seg(3.85, 5.55);
+
+  ctx.save();
+
+  // ---- 1. FORWARD CONDUITS ----
+  // x_0 (red, top-left) -> x_t (teal, center-left)
+  drawBezierFlash(
+    [TMODS.x0.x + 52, TMODS.x0.y + 8, 268, TMODS.x0.y + 8, 308, TMODS.xt.y - 22, TMODS.xt.x - 54, TMODS.xt.y - 22],
+    [252, 98, 85], edgeA(isFoc('x0') || isFoc('xt')), isFoc('x0') || isFoc('xt') ? 2.4 : 1.75, pMix, false, true
+  );
+  // x_1 (blue, bottom-left) -> x_t (teal, center-left)
+  drawBezierFlash(
+    [TMODS.x1.x + 52, TMODS.x1.y - 8, 268, TMODS.x1.y - 8, 308, TMODS.xt.y + 22, TMODS.xt.x - 54, TMODS.xt.y + 22],
+    [88, 196, 221], edgeA(isFoc('x1') || isFoc('xt')), isFoc('x1') || isFoc('xt') ? 2.4 : 1.75, pMix, false, true
+  );
+  // x_1 -> Target velocity u_t = x_1 - x_0 (dashed green along bottom-left)
+  drawBezierFlash(
+    [TMODS.x1.x + 52, TMODS.x1.y + 20, 232, TMODS.ut.y, 276, TMODS.ut.y, TMODS.ut.x - TMODS.ut.w / 2 - 4, TMODS.ut.y],
+    [131, 193, 103], edgeA(isFoc('x1') || isFoc('ut') || isFoc('loss'), 0.62), isFoc('ut') || isFoc('loss') ? 2.2 : 1.5, pMix, true, true
+  );
+
+  // t ~ U(0, 1) (purple pill top) -> x_t (top rim) and -> v_θ (top-left rim)
+  drawBezierFlash(
+    [TMODS.time.x - 42, TMODS.time.y + 18, TMODS.time.x - 95, 138, TMODS.xt.x + 12, 162, TMODS.xt.x + 8, TMODS.xt.y - 52],
+    [154, 114, 172], edgeA(isFoc('time') || isFoc('xt')), isFoc('time') || isFoc('xt') ? 2.2 : 1.6, pTime, false, true
+  );
+  drawBezierFlash(
+    [TMODS.time.x + 42, TMODS.time.y + 18, TMODS.time.x + 92, 134, TMODS.vnet.x - 28, 152, TMODS.vnet.x - 26, TMODS.vnet.y - TMODS.vnet.h / 2 - 4],
+    [154, 114, 172], edgeA(isFoc('time') || isFoc('vnet')), isFoc('time') || isFoc('vnet') ? 2.2 : 1.6, pTime, false, true
+  );
+
+  // x_t -> v_θ(x_t, t) (teal horizontal)
+  drawFlashLine(
+    TMODS.xt.x + 54, TMODS.xt.y, TMODS.vnet.x - TMODS.vnet.w / 2 - 4, TMODS.vnet.y,
+    [92, 208, 179], edgeA(isFoc('xt') || isFoc('vnet')), isFoc('xt') || isFoc('vnet') ? 2.5 : 1.9, pNet, true
+  );
+
+  // v_θ(x_t, t) -> Loss (yellow horizontal)
+  drawFlashLine(
+    TMODS.vnet.x + TMODS.vnet.w / 2 + 4, TMODS.vnet.y, TMODS.loss.x - TMODS.loss.w / 2 - 4, TMODS.loss.y,
+    [244, 211, 72], edgeA(isFoc('vnet') || isFoc('loss')), isFoc('vnet') || isFoc('loss') ? 2.5 : 2.0, pLoss, true
+  );
+
+  // Target u_t -> Loss (clean dashed green sweep underneath v_θ into Loss bottom)
+  drawBezierFlash(
+    [TMODS.ut.x + TMODS.ut.w / 2 + 4, TMODS.ut.y, 760, TMODS.ut.y, TMODS.loss.x, TMODS.ut.y, TMODS.loss.x, TMODS.loss.y + TMODS.loss.h / 2 + 4],
+    [131, 193, 103], edgeA(isFoc('ut') || isFoc('loss'), 0.72), isFoc('ut') || isFoc('loss') ? 2.4 : 1.7, pLoss, true, true
+  );
+
+  // ---- 2. BACKPROPAGATION GRADIENT ARC: ∇_θ ℒ (Red dashed arc Loss -> v_θ) ----
+  const bpActive = isFoc('loss') || isFoc('vnet');
+  drawBezierFlash(
+    [TMODS.loss.x - 16, TMODS.loss.y - TMODS.loss.h / 2 - 4, 920, 118, 780, 118, TMODS.vnet.x + 34, TMODS.vnet.y - TMODS.vnet.h / 2 - 4],
+    [252, 98, 85], edgeA(bpActive, 0.85), bpActive ? 2.6 : 1.9, pBack, true, true
+  );
+
+  // ---- 3. IMAGE GRIDS: x_0 (Noise), x_1 (Clean Target), x_t (Interpolant) ----
+  drawPixelGrid(TMODS.x0.x, TMODS.x0.y, 80, fm.x0, {
+    style: 'noise',
+    alpha: modA('x0'),
+    bracketColor: isFoc('x0') ? '#F4D348' : 'rgba(252, 98, 85, 0.80)',
+    bracketLW: isFoc('x0') ? 2.2 : 1.6
+  });
+
+  drawPixelGrid(TMODS.x1.x, TMODS.x1.y, 80, fm.x1, {
+    style: 'clean',
+    alpha: modA('x1'),
+    bracketColor: isFoc('x1') ? '#F4D348' : 'rgba(88, 196, 221, 0.84)',
+    bracketLW: isFoc('x1') ? 2.2 : 1.6
+  });
+
+  drawPixelGrid(TMODS.xt.x, TMODS.xt.y, 86, tr.xt, {
+    style: 'image',
+    alpha: modA('xt'),
+    bracketColor: isFoc('xt') ? '#F4D348' : 'rgba(92, 208, 179, 0.82)',
+    bracketLW: isFoc('xt') ? 2.4 : 1.7,
+    glow: isFoc('xt') ? 'rgba(244, 211, 72, 0.25)' : 'rgba(92, 208, 179, 0.20)'
+  });
+
+  // ---- 4. PURPLE TIME PILL t ~ U(0, 1) ----
+  ctx.save();
+  ctx.globalAlpha = modA('time');
+  roundRect(TMODS.time.x, TMODS.time.y, TMODS.time.w, TMODS.time.h, 18);
+  ctx.fillStyle = isFoc('time') ? 'rgba(154, 114, 172, 0.26)' : 'rgba(154, 114, 172, 0.14)';
+  ctx.fill();
+  ctx.lineWidth = isFoc('time') ? 2.0 : 1.3;
+  ctx.strokeStyle = isFoc('time') ? '#F4D348' : 'rgba(197, 156, 224, 0.62)';
+  ctx.stroke();
+  ctx.restore();
+
+  // ---- 5. GREEN TARGET VELOCITY PILL u_t = x_1 - x_0 ----
+  ctx.save();
+  ctx.globalAlpha = modA('ut');
+  roundRect(TMODS.ut.x, TMODS.ut.y, TMODS.ut.w, TMODS.ut.h, 21);
+  ctx.fillStyle = isFoc('ut') ? 'rgba(131, 193, 103, 0.22)' : 'rgba(131, 193, 103, 0.11)';
+  ctx.fill();
+  ctx.lineWidth = isFoc('ut') ? 2.0 : 1.35;
+  ctx.strokeStyle = isFoc('ut') ? '#F4D348' : 'rgba(131, 193, 103, 0.62)';
+  ctx.stroke();
+  ctx.restore();
+
+  // ---- 6. TRAINABLE VELOCITY NETWORK v_θ(x_t, t) (YELLOW) ----
+  ctx.save();
+  ctx.globalAlpha = modA('vnet');
+  roundRect(TMODS.vnet.x, TMODS.vnet.y, TMODS.vnet.w, TMODS.vnet.h, 13);
+  ctx.fillStyle = isFoc('vnet') ? 'rgba(244, 211, 72, 0.12)' : 'rgba(18, 24, 36, 0.80)';
+  ctx.fill();
+  ctx.lineWidth = isFoc('vnet') ? 2.4 : 1.5;
+  ctx.strokeStyle = isFoc('vnet') ? '#F4D348' : 'rgba(244, 211, 72, 0.56)';
+  ctx.stroke();
+  ctx.restore();
+
+  drawPixelGrid(TMODS.vnet.x, TMODS.vnet.y + 18, 76, tr.vPred, {
+    style: 'vel',
+    alpha: modA('vnet'),
+    showBrackets: false
+  });
+
+  // ---- 7. CFM MSE LOSS BOX ----
+  ctx.save();
+  ctx.globalAlpha = modA('loss');
+  roundRect(TMODS.loss.x, TMODS.loss.y, TMODS.loss.w, TMODS.loss.h, 13);
+  ctx.fillStyle = isFoc('loss') ? 'rgba(244, 211, 72, 0.11)' : 'rgba(18, 24, 36, 0.82)';
+  ctx.fill();
+  ctx.lineWidth = isFoc('loss') ? 2.4 : 1.4;
+  ctx.strokeStyle = isFoc('loss') ? '#F4D348' : 'rgba(252, 98, 85, 0.52)';
+  ctx.stroke();
+  ctx.restore();
+
+  if (viewAlpha > 0.5) {
+    for (const [id, m] of Object.entries(TMODS)) {
+      hitTargets.push({ type: 'tmod', mod: id, x: m.x, y: m.y, rx: m.w * 0.52, ry: m.h * 0.52 });
+    }
+  }
+
+  ctx.restore();
+}
+
+function renderCanvas() {
+  const { sx, sy } = syncSize();
+  ctx.save();
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.scale(sx, sy);
+
+  hitTargets = [];
+  if (state.mode === 'arch') renderFieldView(1);
+  else if (state.mode === 'train') renderTrainView(1);
+  else renderChainView(1);
+
+  ctx.restore();
+  updateToast();
+}
+
+// ============================================================================
+// 6. CRISP LATEX OVERLAY LABELS (Zero ASCII Underscores!)
+// ============================================================================
+const overlayEl = document.getElementById('overlayLabels');
+const topToast  = document.getElementById('topToast');
+
+function rebuildLabels() {
+  overlayEl.innerHTML = '';
+  const { mode, fm, fieldStepIdx } = state;
+
+  const put = (x, y, html, clickObj = null, hoverObj = null) => {
+    const d = document.createElement('div');
+    d.className = `m-lbl ${clickObj ? 'interactive' : ''}`;
+    d.style.left = `${(x / W) * 100}%`;
+    d.style.top  = `${(y / H) * 100}%`;
+    d.innerHTML = html;
+    if (clickObj) d.addEventListener('click', (e) => { e.stopPropagation(); toggleSelect(clickObj); });
+    if (hoverObj) {
+      d.addEventListener('mouseenter', () => { state.hover = hoverObj; renderCanvas(); });
+      d.addEventListener('mouseleave', () => { state.hover = null; renderCanvas(); });
+    }
+    overlayEl.appendChild(d);
+  };
+
+  if (mode === 'infer') {
+    const bridgeTxt = fm.curved
+      ? `Curved Path: <span class="math"><i>x</i><sub><i>t</i></sub> = cos(&pi;<i>t</i>/2)<i>x</i><sub>0</sub> + sin(&pi;<i>t</i>/2)<i>x</i><sub>1</sub></span> (click to toggle)`
+      : `OT Straight Path: <span class="math"><i>x</i><sub><i>t</i></sub> = (1&minus;<i>t</i>)<i>x</i><sub>0</sub> + <i>t</i><i>x</i><sub>1</sub></span>, constant velocity <span class="math" style="color:var(--yellow)"><i>u</i> = <i>x</i><sub>1</sub> &minus; <i>x</i><sub>0</sub></span>`;
+    put(580, 74, `<span style="font-size:11.5px;color:${fm.curved ? 'var(--red)' : 'var(--blue)'};background:#0D1119;padding:2px 12px;border-radius:999px;border:1px solid ${fm.curved ? 'rgba(252,98,85,0.34)' : 'rgba(88,196,221,0.32)'}">${bridgeTxt}</span>`, { type: 'ot' }, { type: 'ot' });
+
+    const tags = [
+      `<span class="math" style="color:var(--red);font-size:16px"><i>x</i><sub>0</sub></span> <span style="font-size:11px;color:var(--muted)">Pure Noise</span>`,
+      `<span class="math" style="color:var(--teal);font-size:16px"><i>x</i><sub>1/3</sub></span> <span style="font-size:11px;color:var(--muted)">Flowing</span>`,
+      `<span class="math" style="color:var(--teal);font-size:16px"><i>x</i><sub>2/3</sub></span> <span style="font-size:11px;color:var(--muted)">Forming</span>`,
+      `<span class="math" style="color:var(--green);font-size:16px"><span class="mhat"><i>x</i></span><sub>1</sub></span> <span style="font-size:11px;color:var(--ink-dim)">Generated</span>`
+    ];
+    const tStrs = ['0.00', '0.33', '0.67', '1.00'];
+    for (let k = 0; k <= 3; k++) {
+      put(IMG_X[k], 300, tags[k], { type: 'img', k }, { type: 'img', k });
+      put(IMG_X[k], 322,
+        `<span class="math" style="font-size:12px;color:var(--muted)"><i>t</i> = <span class="mono" style="color:${k === 3 ? 'var(--green)' : k === 0 ? 'var(--red)' : '#D2A8FF'}">${tStrs[k]}</span></span>`,
+        { type: 'img', k }, { type: 'img', k }
+      );
+    }
+
+    const stepTs = ['0.00', '0.33', '0.67'];
+    for (let k = 0; k < 3; k++) {
+      const mx = MID_X[k];
+      put(mx + 34, 316,
+        `<span class="math" style="color:var(--yellow);font-size:13.5px">&Delta;<i>t</i>&middot;<i>v</i><sub><i>&theta;</i></sub></span>`,
+        { type: 'euler', k }, { type: 'euler', k }
+      );
+      put(mx, NET_CHAIN_Y - 29,
+        `<span style="font-size:11px;color:var(--yellow);font-weight:600;background:rgba(11,13,17,0.75);padding:1px 7px;border-radius:4px">Velocity <span class="math"><i>v</i><sub><i>&theta;</i></sub></span></span>`,
+        { type: 'vel-shared', k }, { type: 'vel-shared', k }
+      );
+      put(mx, TIME_CHAIN_Y,
+        `<span class="math" style="font-size:12px;color:#D2A8FF;background:rgba(154,114,172,0.16);border:1px solid rgba(154,114,172,0.44);padding:2px 10px;border-radius:999px"><i>t</i> = ${stepTs[k]}</span>`,
+        { type: 'vel-shared', k }, { type: 'vel-shared', k }
+      );
+    }
+
+    put(580, 548, `<span style="font-size:11.5px;color:var(--muted);letter-spacing:0.03em">Deterministic Euler ODE &longrightarrow; All 3 steps share one velocity network <span class="math" style="color:var(--yellow)"><i>v</i><sub><i>&theta;</i></sub>(<i>x</i><sub><i>t</i></sub>, <i>t</i>)</span>, flowing straight from noise to image</span>`);
+  } else if (mode === 'train') {
+    // ---- CONDITIONAL FLOW MATCHING (CFM) TRAINING VIEW LABELS ----
+    const tr = fm.evalTrain(state.trainT);
+    const tTxt = state.trainT.toFixed(2);
+
+    put(TMODS.x0.x, 102,
+      `<span class="math" style="color:var(--red);font-size:14.5px"><i>x</i><sub>0</sub> ~ &Nscr;(0, <i>I</i>)</span>`,
+      { type: 'tmod', mod: 'x0' }, { type: 'tmod', mod: 'x0' }
+    );
+    put(TMODS.x0.x, 232,
+      `<span style="font-size:11px;color:var(--muted)">Gaussian Prior</span>`,
+      { type: 'tmod', mod: 'x0' }, { type: 'tmod', mod: 'x0' }
+    );
+
+    put(TMODS.x1.x, 462,
+      `<span class="math" style="color:var(--blue);font-size:15px"><i>x</i><sub>1</sub></span> <span style="font-size:11.5px;color:var(--ink-dim)">Clean Target</span>`,
+      { type: 'tmod', mod: 'x1' }, { type: 'tmod', mod: 'x1' }
+    );
+
+    put(TMODS.time.x, TMODS.time.y,
+      `<span class="math" style="color:#D2A8FF;font-size:13.5px"><i>t</i> ~ &Uscr;(0, 1)</span> <span class="mono" style="color:var(--ink);font-size:12px;margin-left:4px">(${tTxt})</span>`,
+      { type: 'tmod', mod: 'time' }, { type: 'tmod', mod: 'time' }
+    );
+
+    put(278, 198, `<span class="math" style="font-size:11.5px;color:var(--red)">(1&minus;<i>t</i>)</span>`);
+    put(278, 356, `<span class="math" style="font-size:11.5px;color:var(--blue)"><i>t</i></span>`);
+
+    put(TMODS.xt.x, 348,
+      `<span class="math" style="color:var(--teal);font-size:13.5px"><i>x</i><sub><i>t</i></sub> = (1&minus;<i>t</i>)<i>x</i><sub>0</sub> + <i>t</i><i>x</i><sub>1</sub></span>`,
+      { type: 'tmod', mod: 'xt' }, { type: 'tmod', mod: 'xt' }
+    );
+    put(TMODS.xt.x, 370,
+      `<span style="font-size:11px;color:var(--muted)">Interpolant (<span class="mono" style="color:var(--teal)">t=${tTxt}</span>)</span>`,
+      { type: 'tmod', mod: 'xt' }, { type: 'tmod', mod: 'xt' }
+    );
+
+    put(TMODS.ut.x, TMODS.ut.y,
+      `<span class="math" style="color:var(--green);font-size:13.5px"><i>u</i><sub><i>t</i></sub> = <i>x</i><sub>1</sub> &minus; <i>x</i><sub>0</sub></span> <span style="font-size:10.5px;color:var(--ink-dim);margin-left:3px">Target</span>`,
+      { type: 'tmod', mod: 'ut' }, { type: 'tmod', mod: 'ut' }
+    );
+
+    put(TMODS.vnet.x, 224,
+      `<span style="font-size:11.5px;font-weight:600;color:var(--yellow)">Velocity Net <span class="math"><i>v</i><sub><i>&theta;</i></sub>(<i>x</i><sub><i>t</i></sub>, <i>t</i>)</span></span>`,
+      { type: 'tmod', mod: 'vnet' }, { type: 'tmod', mod: 'vnet' }
+    );
+    put(TMODS.vnet.x, 368,
+      `<span style="font-size:11px;color:var(--yellow);background:rgba(244,211,72,0.10);border:1px solid rgba(244,211,72,0.34);padding:1.5px 9px;border-radius:999px">Trainable <span class="math"><i>&theta;</i></span></span>`,
+      { type: 'tmod', mod: 'vnet' }, { type: 'tmod', mod: 'vnet' }
+    );
+
+    put(827, 256, `<span class="math" style="font-size:12.5px;color:var(--yellow)"><i>v</i><sub><i>&theta;</i></sub></span>`);
+    put(852, 134,
+      `<span style="font-size:11.5px;color:var(--red);background:rgba(11,13,17,0.85);padding:1.5px 9px;border-radius:999px;border:1px solid rgba(252,98,85,0.40)">Backprop <span class="math">&nabla;<sub><i>&theta;</i></sub>&Lscr;</span></span>`,
+      { type: 'tmod', mod: 'loss' }, { type: 'tmod', mod: 'loss' }
+    );
+
+    put(TMODS.loss.x, 232,
+      `<span style="font-size:11.5px;font-weight:600;color:var(--red)">CFM MSE Loss</span>`,
+      { type: 'tmod', mod: 'loss' }, { type: 'tmod', mod: 'loss' }
+    );
+    put(TMODS.loss.x, 268,
+      `<span class="math" style="font-size:13.5px;color:var(--ink)">&Lscr;<sub>CFM</sub> = &Vert;<span style="color:var(--yellow)"><i>v</i><sub><i>&theta;</i></sub></span> &minus; (<span style="color:var(--blue)"><i>x</i><sub>1</sub></span>&minus;<span style="color:var(--red)"><i>x</i><sub>0</sub></span>)&Vert;<sup>2</sup></span>`,
+      { type: 'tmod', mod: 'loss' }, { type: 'tmod', mod: 'loss' }
+    );
+    put(TMODS.loss.x, 310,
+      `<span class="mono" style="font-size:12.5px;color:var(--green);background:rgba(131,193,103,0.12);border:1px solid rgba(131,193,103,0.38);padding:2px 10px;border-radius:7px">MSE = ${tr.loss.toFixed(4)}</span>`,
+      { type: 'tmod', mod: 'loss' }, { type: 'tmod', mod: 'loss' }
+    );
+
+    put(580, 544, `<span style="font-size:11.5px;color:var(--muted);letter-spacing:0.03em">Conditional Flow Matching (CFM): one forward pass regresses constant velocity <span class="math" style="color:var(--green)"><i>u</i><sub><i>t</i></sub> = <i>x</i><sub>1</sub> &minus; <i>x</i><sub>0</sub></span>; gradient <span class="math" style="color:var(--red)">&nabla;<sub><i>&theta;</i></sub>&Lscr;</span> updates <span class="math" style="color:var(--yellow)"><i>v</i><sub><i>&theta;</i></sub></span></span>`);
+  } else {
+    // ---- 1. ARCHITECTURE: VECTOR FIELD & ODE VIEW LABELS ----
+    put(FIELD_BOX.x, 108, `<span style="font-size:12px;font-weight:600;color:${fm.curved ? 'var(--red)' : 'var(--blue)'}">${fm.curved ? 'Curved Diffusion Path (coarse Euler overshoots)' : 'Rectified Flow Straight Field (1–3 Euler steps)'}</span>`, { type: 'fmod', mod: 'field' }, { type: 'fmod', mod: 'field' });
+    put(126, 476, `<span class="math" style="color:var(--red);font-size:13px"><i>p</i><sub>0</sub> = &Nscr;(0, <i>I</i>)</span>`, { type: 'fmod', mod: 'field' });
+    put(568, 476, `<span class="math" style="color:var(--green);font-size:13px"><i>p</i><sub>1</sub> (Image Data)</span>`, { type: 'fmod', mod: 'field' });
+
+    const k = clamp(fieldStepIdx, 0, 2);
+    const tLab = ['0', '1/3', '2/3', '1'];
+    put(FMODS.xt.x, 114, `<span class="math" style="color:var(--teal);font-size:14.5px"><i>x</i><sub>${tLab[k]}</sub></span>`, { type: 'fmod', mod: 'xt' }, { type: 'fmod', mod: 'xt' });
+    put(FMODS.xnext.x, 114, `<span class="math" style="color:${k === 2 ? 'var(--green)' : 'var(--teal)'};font-size:14.5px">${k === 2 ? '<span class="mhat"><i>x</i></span><sub>1</sub>' : `<i>x</i><sub>${tLab[k + 1]}</sub>`}</span>`, { type: 'fmod', mod: 'xnext' }, { type: 'fmod', mod: 'xnext' });
+    put(FMODS.vnet.x, 270, `<span style="font-size:11px;font-weight:600;color:var(--yellow)">Velocity <span class="math"><i>v</i><sub><i>&theta;</i></sub>(<i>x</i><sub><i>t</i></sub>, <i>t</i>)</span></span>`, { type: 'fmod', mod: 'vnet' }, { type: 'fmod', mod: 'vnet' });
+    put(FMODS.euler.x, 146, `<span class="math" style="font-size:11px;color:var(--yellow)">+&Delta;<i>t</i>&middot;<i>v</i><sub><i>&theta;</i></sub></span>`, { type: 'fmod', mod: 'euler' }, { type: 'fmod', mod: 'euler' });
+
+    const mseCur = fm.activeODE.finalMSE;
+    put(FMODS.stepbar.x, FMODS.stepbar.y,
+      `<span style="font-size:12px;color:var(--ink)"><b class="mono" style="color:var(--yellow)">${fm.eulerSteps}-Step Euler</b> MSE = <b class="mono" style="color:${mseCur < 0.05 ? 'var(--green)' : 'var(--red)'}">${mseCur.toFixed(4)}</b> <span style="color:var(--muted);margin-left:6px">(click to adjust)</span></span>`,
+      { type: 'fmod', mod: 'stepbar' }, { type: 'fmod', mod: 'stepbar' }
+    );
+  }
+}
+
+function updateToast() {
+  const f = state.hover || state.selected;
+  if (!f) {
+    topToast.classList.remove('show');
+    return;
+  }
+  let msg = '';
+  if (f.type === 'vel-shared') {
+    msg = 'Weight Sharing: all 3 Euler steps reuse one velocity network <span class="math"><i>v</i><sub><i>&theta;</i></sub></span>, conditioned on continuous time <span class="math"><i>t</i> &isin; [0, 1]</span>';
+  } else if (f.type === 'pixel') {
+    msg = `Pixel Streamline (${f.r}, ${f.c}): tracking this pixel from noise <span class="math"><i>x</i><sub>0</sub></span> along the velocity field to target <span class="math"><i>x</i><sub>1</sub></span>`;
+  } else if (f.type === 'img') {
+    msg = `Flow State (<span class="math"><i>t</i> = ${T_ANCHORS[f.k].toFixed(2)}</span>) — click any pixel to inspect linear interpolation and constant velocity`;
+  } else if (f.type === 'ot') {
+    msg = 'Flow Matching Path — compare Straight Rectified Flow vs. Curved Diffusion under few-step Euler integration';
+  } else if (f.type === 'euler') {
+    msg = 'Deterministic Euler Step &oplus; — no random noise added; advances directly via <span class="math"><i>x</i><sub><i>t</i>+&Delta;<i>t</i></sub> = <i>x</i><sub><i>t</i></sub> + &Delta;<i>t</i>&middot;<i>v</i><sub><i>&theta;</i></sub></span>';
+  } else if (f.type === 'fmod') {
+    const hints = {
+      'field':   '2D Velocity Phase Plane — gold polyline shows Euler steps; switch to Curved Path to see truncation error (red dashed)',
+      'xt':      'Current State <span class="math"><i>x</i><sub><i>t</i></sub></span> — input frame advancing along the ODE trajectory',
+      'vnet':    'Velocity Output <span class="math"><i>v</i><sub><i>&theta;</i></sub>(<i>x</i><sub><i>t</i></sub>, <i>t</i>)</span> — gold brightens pixels, red darkens them, pointing straight to the target',
+      'euler':   'Euler Update &oplus; — adds velocity scaled by step size &Delta;t directly to the current image',
+      'xnext':   'Next State — straight flow recovers crisp structure in very few steps',
+      'stepbar': 'Few-Step Euler Ablation — toggle 1 / 2 / 3 Euler steps and Straight vs. Curved paths to see why Flux / SD3 are fast'
+    };
+    msg = hints[f.mod] || '';
+  } else if (f.type === 'tmod') {
+    const thints = {
+      'x0':   'Gaussian Prior <span class="math"><i>x</i><sub>0</sub> ~ &Nscr;(0, <i>I</i>)</span> — independently sampled noise starting point',
+      'x1':   'Clean Target <span class="math"><i>x</i><sub>1</sub></span> — ground-truth 8&times;8 image sample from the dataset',
+      'time': 'Continuous Time <span class="math"><i>t</i> ~ &Uscr;(0, 1)</span> — sampled per iteration to set both interpolation weight and network conditioning',
+      'xt':   'Linear Interpolant <span class="math"><i>x</i><sub><i>t</i></sub> = (1&minus;<i>t</i>)<i>x</i><sub>0</sub> + <i>t</i><i>x</i><sub>1</sub></span> — click to inspect per-pixel interpolation and velocity regression',
+      'ut':   'Constant Target Velocity <span class="math"><i>u</i><sub><i>t</i></sub> = <i>x</i><sub>1</sub> &minus; <i>x</i><sub>0</sub></span> — time-independent derivative along the straight line, giving clean supervision',
+      'vnet': 'Trainable Velocity Net <span class="math"><i>v</i><sub><i>&theta;</i></sub>(<i>x</i><sub><i>t</i></sub>, <i>t</i>)</span> — click to compare predicted velocity against ground-truth target velocity',
+      'loss': 'CFM Loss <span class="math">&Lscr;<sub>CFM</sub> = &Vert;<i>v</i><sub><i>&theta;</i></sub>(<i>x</i><sub><i>t</i></sub>, <i>t</i>) &minus; (<i>x</i><sub>1</sub> &minus; <i>x</i><sub>0</sub>)&Vert;<sup>2</sup></span> — click to inspect per-pixel error and backprop'
+    };
+    msg = thints[f.mod] || '';
+  }
+  if (msg) {
+    topToast.innerHTML = msg;
+    topToast.classList.add('show');
+  } else {
+    topToast.classList.remove('show');
+  }
+}
+
+// ============================================================================
+// 7. CANVAS HIT-TESTING
+// ============================================================================
+function hitTest(clientX, clientY) {
+  const r = canvas.getBoundingClientRect();
+  const lx = ((clientX - r.left) / r.width) * W;
+  const ly = ((clientY - r.top) / r.height) * H;
+
+  for (let i = hitTargets.length - 1; i >= 0; i--) {
+    const h = hitTargets[i];
+    if (Math.abs(lx - h.x) <= h.rx && Math.abs(ly - h.y) <= h.ry) {
+      if (h.imgGrid) {
+        const x0 = h.x - IMG_SZ / 2;
+        const y0 = h.y - IMG_SZ / 2;
+        if (lx >= x0 && lx <= x0 + IMG_SZ && ly >= y0 && ly <= y0 + IMG_SZ) {
+          const col = clamp(Math.floor(((lx - x0) / IMG_SZ) * N), 0, N - 1);
+          const row = clamp(Math.floor(((ly - y0) / IMG_SZ) * N), 0, N - 1);
+          return { type: 'pixel', k: h.k, r: row, c: col };
+        }
+      }
+      return h;
+    }
+  }
+  return null;
+}
+
+function sameSel(a, b) {
+  if (!a || !b || a.type !== b.type) return false;
+  if (a.type === 'pixel') return a.r === b.r && a.c === b.c && a.k === b.k;
+  if (a.type === 'fmod' || a.type === 'tmod') return a.mod === b.mod;
+  return a.k === b.k;
+}
+
+function toggleSelect(target) {
+  if (sameSel(state.selected, target)) {
+    state.selected = null;
+  } else {
+    state.selected = { ...target };
+    if (target.type === 'pixel') state.inspectPixel = { r: target.r, c: target.c };
+    if ((target.type === 'vel-shared' || target.type === 'euler') && target.k !== undefined) {
+      state.fieldStepIdx = target.k;
+    }
+  }
+  syncHeaderUI(); renderCanvas(); renderPanel();
+}
+
+canvas.addEventListener('mousemove', (e) => {
+  const h = hitTest(e.clientX, e.clientY);
+  canvas.style.cursor = h ? 'pointer' : 'default';
+  if (!sameSel(state.hover, h)) { state.hover = h; renderCanvas(); }
+});
+canvas.addEventListener('mouseleave', () => {
+  if (state.hover) { state.hover = null; renderCanvas(); }
+});
+canvas.addEventListener('click', (e) => {
+  const h = hitTest(e.clientX, e.clientY);
+  if (h) toggleSelect(h);
+  else if (state.selected) { state.selected = null; renderCanvas(); renderPanel(); }
+});
+
+// ============================================================================
+// 8. ON-DEMAND MANIM MATHEMATICAL INSPECTION PANEL
+// ============================================================================
+const inspectPanel = document.getElementById('inspectPanel');
+const panelTitle   = document.getElementById('panelTitle');
+const panelBody    = document.getElementById('panelBody');
+
+function htmlMiniGrid(grid, cls = '', style = 'image', hlPx = null, clickable = false) {
+  let cells = '';
+  for (let r = 0; r < N; r++) {
+    for (let c = 0; c < N; c++) {
+      const rgb = pixelRGB(grid[r][c], style);
+      const isHl = hlPx && hlPx.r === r && hlPx.c === c;
+      const attrs = clickable ? `data-pr="${r}" data-pc="${c}"` : '';
+      cells += `<div class="mg-px ${isHl ? 'hl' : ''}" ${attrs} style="background:${rgbA(rgb, 1)}" title="(${r},${c}): ${fmt(grid[r][c])}"></div>`;
+    }
+  }
+  return `<div class="mini-grid-box ${cls}">${cells}</div>`;
+}
+
+// Manim SVG Straight vs Curved Pixel Flow Trajectory Plot (strictly <tspan>!)
+function svgPixelFlowCurve(r, c, activeK) {
+  const { fm } = state;
+  const sw = 254, sh = 118;
+  const xOf = t => 28 + t * (sw - 48);
+  const yOf = v => sh * 0.52 - clamp(v, -2.2, 2.2) / 2.2 * 40;
+
+  let straightD = '', curvedD = '';
+  for (let i = 0; i <= 32; i++) {
+    const t = i / 32;
+    const vs = (1 - t) * fm.x0[r][c] + t * fm.x1[r][c];
+    const vc = Math.cos(Math.PI * 0.5 * t) * fm.x0[r][c] + Math.sin(Math.PI * 0.5 * t) * fm.x1[r][c];
+    straightD += `${i === 0 ? 'M' : 'L'}${xOf(t).toFixed(1)},${yOf(vs).toFixed(1)}`;
+    curvedD   += `${i === 0 ? 'M' : 'L'}${xOf(t).toFixed(1)},${yOf(vc).toFixed(1)}`;
+  }
+
+  const eulerPts = fm.chainODE.traj.map((g, k) => `${xOf(T_ANCHORS[k]).toFixed(1)},${yOf(g[r][c]).toFixed(1)}`).join(' ');
+  const tx = xOf(T_ANCHORS[activeK]).toFixed(1);
+
+  return `
+    <svg width="${sw}" height="${sh}" viewBox="0 0 ${sw} ${sh}" style="overflow:visible">
+      <line x1="20" y1="${yOf(0).toFixed(1)}" x2="${sw - 10}" y2="${yOf(0).toFixed(1)}" stroke="#475569" stroke-width="1"/>
+      <line x1="28" y1="14" x2="28" y2="${sh - 16}" stroke="#475569" stroke-width="1"/>
+      <line x1="${tx}" y1="16" x2="${tx}" y2="${sh - 18}" stroke="#F4D348" stroke-width="1.3" stroke-dasharray="3,2.5"/>
+      <path d="${curvedD}" fill="none" stroke="#FC6255" stroke-width="1.35" stroke-dasharray="3,3" stroke-opacity="0.55"/>
+      <path d="${straightD}" fill="none" stroke="#58C4DD" stroke-width="1.8" stroke-opacity="0.75"/>
+      <polyline points="${eulerPts}" fill="none" stroke="#F4D348" stroke-width="2.1"/>
+      ${T_ANCHORS.map((t, k) => `<circle cx="${xOf(t).toFixed(1)}" cy="${yOf(fm.chainODE.traj[k][r][c]).toFixed(1)}" r="${k === activeK ? 4.6 : 3.4}" fill="${k === 0 ? '#FC6255' : k === 3 ? '#83C167' : '#5CD0B3'}" stroke="${k === activeK ? '#F4D348' : '#0B0D11'}" stroke-width="1.3"/>`).join('')}
+      <text x="34" y="11" font-size="10" fill="#58C4DD" font-family="Times New Roman, serif">Straight OT Flow</text>
+      <text x="${sw - 10}" y="11" text-anchor="end" font-size="10" fill="#FC6255" font-family="Times New Roman, serif">Curved Ref.</text>
+      <text x="${xOf(0).toFixed(1)}" y="${sh - 2}" text-anchor="middle" font-size="10" fill="#FC6255" font-family="Times New Roman, serif">0</text>
+      <text x="${xOf(1/3).toFixed(1)}" y="${sh - 2}" text-anchor="middle" font-size="10" fill="#94A3B8" font-family="Times New Roman, serif">1/3</text>
+      <text x="${xOf(2/3).toFixed(1)}" y="${sh - 2}" text-anchor="middle" font-size="10" fill="#94A3B8" font-family="Times New Roman, serif">2/3</text>
+      <text x="${xOf(1).toFixed(1)}" y="${sh - 2}" text-anchor="middle" font-size="10" fill="#83C167" font-family="Times New Roman, serif">1</text>
+    </svg>
+  `;
+}
+
+function renderPanel() {
+  const sel = state.selected;
+  if (!sel) {
+    inspectPanel.classList.remove('open');
+    return;
+  }
+  inspectPanel.classList.add('open');
+  const { fm } = state;
+
+  // ---- 0. CFM TRAINING INSPECTOR (x_t / v_θ / Loss / u_t / t / x_0 / x_1) ----
+  if (sel.type === 'tmod') {
+    const tr = fm.evalTrain(state.trainT);
+    const { r, c } = state.inspectPixel;
+    const v0 = fm.x0[r][c], v1 = fm.x1[r][c];
+    const xtVal = tr.xt[r][c];
+    const vpVal = tr.vPred[r][c];
+    const utVal = tr.uTrue[r][c];
+    const pxErr = (vpVal - utVal) ** 2;
+    const tPresets = [0.20, 0.40, 0.55, 0.80];
+    const tBtns = tPresets.map(tv =>
+      `<button class="${Math.abs(state.trainT - tv) < 0.03 ? 'active' : ''}" data-tt="${tv}" type="button">t = ${tv.toFixed(2)}</button>`
+    ).join('');
+
+    const titleMap = {
+      x0:   'Training Input: Gaussian Noise <span class="math" style="color:var(--red)"><i>x</i><sub>0</sub> ~ &Nscr;(0, <i>I</i>)</span>',
+      x1:   'Training Target: Clean Image <span class="math" style="color:var(--blue)"><i>x</i><sub>1</sub></span>',
+      time: 'Random Time Sampling <span class="math" style="color:#D2A8FF"><i>t</i> ~ &Uscr;(0, 1)</span>',
+      xt:   'Linear Interpolant <span class="math" style="color:var(--teal)"><i>x</i><sub><i>t</i></sub> = (1&minus;<i>t</i>)<i>x</i><sub>0</sub> + <i>t</i><i>x</i><sub>1</sub></span> &amp; Velocity Target',
+      ut:   'Constant Target Velocity <span class="math" style="color:var(--green)"><i>u</i><sub><i>t</i></sub> = <i>x</i><sub>1</sub> &minus; <i>x</i><sub>0</sub></span>',
+      vnet: 'Velocity Network <span class="math" style="color:var(--yellow)"><i>v</i><sub><i>&theta;</i></sub>(<i>x</i><sub><i>t</i></sub>, <i>t</i>)</span> Prediction vs. Target',
+      loss: 'CFM MSE Loss <span class="math" style="color:var(--red)">&Lscr;<sub>CFM</sub> = &Vert;<i>v</i><sub><i>&theta;</i></sub> &minus; (<i>x</i><sub>1</sub>&minus;<i>x</i><sub>0</sub>)&Vert;<sup>2</sup></span>'
+    };
+
+    panelTitle.innerHTML = `
+      <span style="font-weight:650">${titleMap[sel.mod] || 'Conditional Flow Matching Inspector'}</span>
+      <span class="pill-group purple">${tBtns}</span>
+      <span class="panel-desc">Click any pixel (${r}, ${c}) to verify predicted velocity and CFM error</span>
+    `;
+
+    panelBody.innerHTML = `
+      <div class="matrix-eq" style="gap:16px">
+        <div class="mat-col">
+          <span class="mat-cap math" style="color:var(--teal)">Interpolant <i>x</i><sub>${state.trainT.toFixed(2)}</sub></span>
+          ${htmlMiniGrid(tr.xt, 'c-teal', 'image', { r, c }, true)}
+        </div>
+        <span class="op-sym math">&rarr;</span>
+        <div class="mat-col">
+          <span class="mat-cap math" style="color:var(--yellow)">Pred <i>v</i><sub><i>&theta;</i></sub></span>
+          ${htmlMiniGrid(tr.vPred, 'c-yellow', 'vel', { r, c }, true)}
+        </div>
+        <span class="op-sym math">&minus;</span>
+        <div class="mat-col">
+          <span class="mat-cap math" style="color:var(--green)">Target <i>u</i><sub><i>t</i></sub></span>
+          ${htmlMiniGrid(tr.uTrue, 'c-green', 'vel', { r, c }, true)}
+        </div>
+        <div class="mat-col" style="align-items:flex-start;gap:7px;max-width:340px">
+          <div style="font-size:12.5px;color:var(--ink-dim)">Pixel <b class="mono" style="color:var(--yellow)">(${r}, ${c})</b> live check:</div>
+          <div class="math" style="font-size:14.5px;color:var(--ink)">
+            <span style="color:var(--teal)"><i>x</i><sub><i>t</i></sub></span> = ${(1 - state.trainT).toFixed(2)}&middot;<span style="color:var(--red)">${fmt(v0)}</span> + ${state.trainT.toFixed(2)}&middot;<span style="color:var(--blue)">${fmt(v1)}</span> = <b class="mono" style="color:var(--teal)">${fmt(xtVal)}</b>
+          </div>
+          <div style="display:flex;gap:7px;flex-wrap:wrap">
+            <span class="metric-pill">Pred <span class="math" style="color:var(--yellow)"><i>v</i><sub><i>&theta;</i></sub></span> = <b class="mono" style="color:var(--yellow)">${fmt(vpVal)}</b></span>
+            <span class="metric-pill">Target <span class="math" style="color:var(--green)"><i>u</i><sub><i>t</i></sub></span> = <b class="mono" style="color:var(--green)">${fmt(utVal)}</b></span>
+            <span class="metric-pill">Sq. Error = <b class="mono" style="color:var(--red)">${pxErr.toFixed(5)}</b></span>
+          </div>
+        </div>
+      </div>
+      <div class="panel-foot">
+        <span class="metric-pill">8&times;8 Live Loss <span class="math" style="color:var(--red)">&Lscr;<sub>CFM</sub></span> = <b class="mono" style="color:var(--green)">${tr.loss.toFixed(5)}</b> &nbsp;|&nbsp; Gradient <span class="math" style="color:var(--red)">&nabla;<sub><i>&theta;</i></sub>&Lscr;</span> updates only <span class="math" style="color:var(--yellow)"><i>v</i><sub><i>&theta;</i></sub></span></span>
+        <button id="btnTrainResample" class="btn-ghost accent" type="button">Resample Pair (x₀, t)</button>
+      </div>
+    `;
+
+    panelTitle.querySelectorAll('[data-tt]').forEach(b => {
+      b.addEventListener('click', () => {
+        state.trainT = Number(b.dataset.tt);
+        rebuildLabels(); renderCanvas(); renderPanel();
+      });
+    });
+    panelBody.querySelectorAll('[data-pr]').forEach(el => {
+      el.addEventListener('click', () => {
+        state.inspectPixel = { r: Number(el.dataset.pr), c: Number(el.dataset.pc) };
+        renderCanvas(); renderPanel();
+      });
+    });
+    document.getElementById('btnTrainResample').addEventListener('click', () => {
+      state.noiseSeed += 19;
+      state.trainT = Number((0.15 + ((state.noiseSeed * 37) % 70) / 100).toFixed(2));
+      state.fm = solveFlow(state.presetIdx, state.noiseSeed, state.curved, state.eulerSteps);
+      rebuildLabels(); renderCanvas(); renderPanel();
+    });
+    return;
+  }
+
+  // ---- 1. SINGLE PIXEL LINEAR FLOW TRAJECTORY ----
+  if (sel.type === 'pixel' || sel.type === 'img' || (sel.type === 'fmod' && (sel.mod === 'xt' || sel.mod === 'xnext'))) {
+    const k = sel.type === 'fmod'
+      ? (sel.mod === 'xt' ? state.fieldStepIdx : state.fieldStepIdx + 1)
+      : sel.k;
+    const t = T_ANCHORS[k];
+    const { r, c } = state.inspectPixel;
+    const v0 = fm.x0[r][c], v1 = fm.x1[r][c];
+    const uConst = v1 - v0;
+    const vCur = fm.chainODE.traj[k][r][c];
+
+    const kBtns = [0, 1, 2, 3].map(i =>
+      `<button class="${k === i ? 'active' : ''}" data-fk="${i}" type="button">t = ${T_ANCHORS[i].toFixed(2)}</button>`
+    ).join('');
+
+    panelTitle.innerHTML = `
+      <span style="font-weight:650">Pixel Flow Trajectory <span class="mono" style="color:var(--yellow)">(${r}, ${c})</span></span>
+      <span class="pill-group">${kBtns}</span>
+      <span class="panel-desc">Rectified Flow connects noise to target along a straight line with constant slope u = x₁ − x₀</span>
+    `;
+
+    panelBody.innerHTML = `
+      <div class="matrix-eq" style="gap:18px">
+        <div class="mat-col">
+          <span class="mat-cap">Current Frame (click pixel)</span>
+          ${htmlMiniGrid(fm.chainODE.traj[k], k === 3 ? 'c-green' : k === 0 ? 'c-red' : 'c-teal', k === 3 && !fm.curved ? 'clean' : 'image', { r, c }, true)}
+        </div>
+        <div class="mat-col" style="align-items:flex-start;gap:8px;max-width:440px">
+          <div class="math" style="font-size:16px;color:var(--ink)">
+            <span style="color:var(--teal)"><i>x</i><sub>${t.toFixed(2)}</sub></span>[${r},${c}]
+            = ${(1 - t).toFixed(2)}&middot;<span style="color:var(--red)">${fmt(v0)}</span>
+            + ${t.toFixed(2)}&middot;<span style="color:var(--blue)">${fmt(v1)}</span>
+            = <b class="mono" style="color:var(--teal);font-size:14.5px">${fmt(vCur)}</b>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <span class="metric-pill">Noise <span class="math" style="color:var(--red)"><i>x</i><sub>0</sub></span> = <b class="mono" style="color:var(--red)">${fmt(v0)}</b></span>
+            <span class="metric-pill">Target <span class="math" style="color:var(--blue)"><i>x</i><sub>1</sub></span> = <b class="mono" style="color:var(--blue)">${fmt(v1)}</b></span>
+            <span class="metric-pill">Velocity <span class="math" style="color:var(--yellow)"><i>u</i> = <i>x</i><sub>1</sub>&minus;<i>x</i><sub>0</sub></span> = <b class="mono" style="color:var(--yellow)">${fmt(uConst)}</b></span>
+          </div>
+        </div>
+        <div class="mat-col">
+          ${svgPixelFlowCurve(r, c, k)}
+        </div>
+      </div>
+    `;
+
+    panelTitle.querySelectorAll('[data-fk]').forEach(b => {
+      b.addEventListener('click', () => {
+        const nk = Number(b.dataset.fk);
+        if (sel.type === 'fmod') state.fieldStepIdx = clamp(nk, 0, 2);
+        else state.selected = { type: 'pixel', k: nk, r: state.inspectPixel.r, c: state.inspectPixel.c };
+        rebuildLabels(); renderCanvas(); renderPanel();
+      });
+    });
+    panelBody.querySelectorAll('[data-pr]').forEach(el => {
+      el.addEventListener('click', () => {
+        const nr = Number(el.dataset.pr), nc = Number(el.dataset.pc);
+        state.inspectPixel = { r: nr, c: nc };
+        if (state.selected && state.selected.type !== 'fmod') state.selected = { type: 'pixel', k, r: nr, c: nc };
+        renderCanvas(); renderPanel();
+      });
+    });
+    return;
+  }
+
+  // ---- 2. WEIGHT-SHARED VELOCITY FIELD NETWORK v_θ(x_t, t) ----
+  if (sel.type === 'vel-shared' || (sel.type === 'fmod' && sel.mod === 'vnet')) {
+    const k = sel.type === 'vel-shared' ? sel.k : state.fieldStepIdx;
+    const vPred = fm.chainODE.vels[k];
+    const uTrue = fm.chainODE.uTrues[k];
+    const loss  = fm.chainODE.losses[k];
+    const kBtns = [0, 1, 2].map(i =>
+      `<button class="${k === i ? 'active' : ''}" data-vk="${i}" type="button">t = ${T_ANCHORS[i].toFixed(2)}</button>`
+    ).join('');
+
+    panelTitle.innerHTML = `
+      <span style="font-weight:650">Shared Velocity Network <span class="math" style="color:var(--yellow)"><i>v</i><sub><i>&theta;</i></sub>(<i>x</i><sub><i>t</i></sub>, <i>t</i>)</span></span>
+      <span class="pill-group">${kBtns}</span>
+      <span class="panel-desc">CFM objective: directly regress velocity u = x₁ − x₀ toward the clean image (no noise schedule needed)</span>
+    `;
+
+    panelBody.innerHTML = `
+      <div class="matrix-eq" style="gap:16px">
+        <div class="mat-col">
+          <span class="mat-cap math" style="color:var(--teal)">Input <i>x</i><sub>${T_ANCHORS[k].toFixed(2)}</sub></span>
+          ${htmlMiniGrid(fm.chainODE.traj[k], 'c-teal', 'image')}
+        </div>
+        <span class="op-sym math">&rarr; <span style="color:var(--yellow);font-size:15px"><i>v</i><sub><i>&theta;</i></sub></span> &rarr;</span>
+        <div class="mat-col">
+          <span class="mat-cap math" style="color:var(--yellow)">Pred <i>v</i><sub><i>&theta;</i></sub></span>
+          ${htmlMiniGrid(vPred, 'c-yellow', 'vel')}
+        </div>
+        <span class="op-sym math">vs.</span>
+        <div class="mat-col">
+          <span class="mat-cap math" style="color:var(--blue)">Target <i>x</i><sub>1</sub> &minus; <i>x</i><sub>0</sub></span>
+          ${htmlMiniGrid(uTrue, 'c-blue', 'vel')}
+        </div>
+      </div>
+      <div class="panel-foot">
+        <span class="metric-pill">CFM Velocity Loss <span class="math" style="color:var(--yellow)">&Vert;<i>v</i><sub><i>&theta;</i></sub> &minus; <i>u</i>&Vert;<sup>2</sup></span> = <b class="mono" style="color:var(--green)">${loss.toFixed(4)}</b></span>
+        ${state.mode === 'infer' ? `<button id="btnDiveField" class="btn-ghost accent" type="button">Switch to 1. Architecture (2D Field &amp; Few-Step Ablation) →</button>` : ''}
+      </div>
+    `;
+
+    panelTitle.querySelectorAll('[data-vk]').forEach(b => {
+      b.addEventListener('click', () => {
+        const nk = Number(b.dataset.vk);
+        state.fieldStepIdx = nk;
+        if (sel.type === 'vel-shared') state.selected = { type: 'vel-shared', k: nk };
+        rebuildLabels(); renderCanvas(); renderPanel();
+      });
+    });
+    const btn = document.getElementById('btnDiveField');
+    if (btn) btn.addEventListener('click', () => { state.fieldStepIdx = k; state.selected = null; switchMode('arch'); });
+    return;
+  }
+
+  // ---- 3. STRAIGHT RECTIFIED FLOW vs CURVED PATH + 1/2/3-STEP EULER ABLATION! ----
+  if (sel.type === 'ot' || sel.type === 'euler' || (sel.type === 'fmod' && (sel.mod === 'field' || sel.mod === 'euler' || sel.mod === 'stepbar'))) {
+    const s1 = fm.straight1, c1 = fm.curved1;
+    const s3 = fm.straight3, c3 = fm.curved3;
+    const curFinal = fm.activeODE.traj[fm.eulerSteps];
+
+    panelTitle.innerHTML = `
+      <span style="font-weight:650">Straight OT Flow vs. Curved Path (Few-Step Euler Ablation)</span>
+      <span class="pill-group">
+        <button class="${!state.curved ? 'active' : ''}" data-cv="0" type="button">Straight Flow (Rectified)</button>
+        <button class="${state.curved ? 'active' : ''}" data-cv="1" type="button">Curved Path (ODE)</button>
+      </span>
+      <span class="pill-group purple">
+        <button class="${state.eulerSteps === 1 ? 'active' : ''}" data-es="1" type="button">1 Step</button>
+        <button class="${state.eulerSteps === 2 ? 'active' : ''}" data-es="2" type="button">2 Steps</button>
+        <button class="${state.eulerSteps === 3 ? 'active' : ''}" data-es="3" type="button">3 Steps</button>
+      </span>
+    `;
+
+    panelBody.innerHTML = `
+      <div class="matrix-eq" style="gap:18px">
+        <div class="mat-col">
+          <span class="mat-cap" style="color:var(--green)">Straight · 1 Euler Step</span>
+          ${htmlMiniGrid(s1.traj[1], 'c-green', 'clean')}
+          <span class="mono" style="font-size:11.5px;color:var(--green)">MSE = ${s1.finalMSE.toFixed(4)}</span>
+        </div>
+        <span class="op-sym math">vs.</span>
+        <div class="mat-col">
+          <span class="mat-cap" style="color:var(--red)">Curved · 1 Euler Step</span>
+          ${htmlMiniGrid(c1.traj[1], 'c-red', 'image')}
+          <span class="mono" style="font-size:11.5px;color:var(--red)">MSE = ${c1.finalMSE.toFixed(4)}</span>
+        </div>
+        <span class="op-sym" style="font-size:13px;color:var(--muted)">|</span>
+        <div class="mat-col">
+          <span class="mat-cap" style="color:var(--yellow)">Current (${fm.eulerSteps} ${fm.eulerSteps === 1 ? 'Step' : 'Steps'})</span>
+          ${htmlMiniGrid(curFinal, fm.activeODE.finalMSE < 0.05 ? 'c-green' : 'c-red', fm.activeODE.finalMSE < 0.05 ? 'clean' : 'image')}
+          <span class="mono" style="font-size:11.5px;color:var(--yellow)">MSE = ${fm.activeODE.finalMSE.toFixed(4)}</span>
+        </div>
+        <div style="max-width:300px;font-size:12.5px;line-height:1.68;color:var(--ink-dim)">
+          <div><b style="color:var(--yellow)">Why do Flux / SD3 use Flow Matching?</b></div>
+          <div>With a constant straight velocity, even a <b>1-step Euler</b> update (<span class="math">&Delta;<i>t</i> = 1</span>) lands accurately on the target; a curved path overshoots along its tangent (<b class="mono" style="color:var(--red)">${(c1.finalMSE / Math.max(s1.finalMSE, 1e-4)).toFixed(0)}&times;</b> higher 1-step error)!</div>
+        </div>
+      </div>
+      <div class="panel-foot">
+        <span>3-Step Euler Comparison: Straight MSE = <b class="mono" style="color:var(--green)">${s3.finalMSE.toFixed(4)}</b> vs. Curved MSE = <b class="mono" style="color:var(--red)">${c3.finalMSE.toFixed(4)}</b></span>
+        <button id="btnResample" class="btn-ghost accent" type="button">Resample Noise x₀ (Seed #${state.noiseSeed})</button>
+      </div>
+    `;
+
+    panelTitle.querySelectorAll('[data-cv]').forEach(b => {
+      b.addEventListener('click', () => {
+        state.curved = b.dataset.cv === '1';
+        state.fm = solveFlow(state.presetIdx, state.noiseSeed, state.curved, state.eulerSteps);
+        syncHeaderUI(); rebuildLabels(); renderCanvas(); renderPanel();
+      });
+    });
+    panelTitle.querySelectorAll('[data-es]').forEach(b => {
+      b.addEventListener('click', () => {
+        state.eulerSteps = Number(b.dataset.es);
+        state.fm = solveFlow(state.presetIdx, state.noiseSeed, state.curved, state.eulerSteps);
+        syncHeaderUI(); rebuildLabels(); renderCanvas(); renderPanel();
+      });
+    });
+    document.getElementById('btnResample').addEventListener('click', () => {
+      state.noiseSeed += 19;
+      state.fm = solveFlow(state.presetIdx, state.noiseSeed, state.curved, state.eulerSteps);
+      renderCanvas(); renderPanel();
+    });
+  }
+}
+
+// ============================================================================
+// 9. TOPBAR CONTROLS, SMOOTH MORPH & 60FPS ANIMATION LOOP
+// ============================================================================
+function syncHeaderUI() {
+  const eqMain = document.getElementById('eqMain');
+  const eqHint = document.getElementById('eqHint');
+  const pathTabs = document.getElementById('pathTabs');
+
+  if (state.mode === 'arch') {
+    eqMain.innerHTML = `
+      <span class="frac"><span class="frac-num">d<span style="color:var(--teal)"><i>x</i><sub><i>t</i></sub></span></span><span class="frac-den">d<span style="color:#D2A8FF"><i>t</i></span></span></span>
+      <span style="margin:0 3px">=</span>
+      <span style="color:var(--yellow)"><i>v</i><sub><i>&theta;</i></sub></span>(<span style="color:var(--teal)"><i>x</i><sub><i>t</i></sub></span>,&#8202;<span style="color:#D2A8FF"><i>t</i></span>)
+      <span style="margin:0 6px;color:var(--muted)">&rArr;</span>
+      <span style="color:var(--green)"><i>x</i><sub><i>t</i>+&Delta;<i>t</i></sub></span>
+      <span style="margin:0 3px">=</span>
+      <span style="color:var(--teal)"><i>x</i><sub><i>t</i></sub></span>
+      <span style="margin:0 3px">+</span>
+      &Delta;<span style="color:#D2A8FF"><i>t</i></span>&middot;<span style="color:var(--yellow)"><i>v</i><sub><i>&theta;</i></sub></span>(<span style="color:var(--teal)"><i>x</i><sub><i>t</i></sub></span>,&#8202;<span style="color:#D2A8FF"><i>t</i></span>)
+    `;
+    eqHint.textContent = 'Click the 2D field, velocity net v_θ, or step bar to compare 1-step Euler error (Straight vs. Curved)';
+    pathTabs.style.display = 'inline-flex';
+  } else if (state.mode === 'train') {
+    eqMain.innerHTML = `
+      <span style="color:var(--teal)"><i>x</i><sub><i>t</i></sub></span>
+      <span style="margin:0 3px">=</span>
+      (1&minus;<span style="color:#D2A8FF"><i>t</i></span>)&#8202;<span style="color:var(--red)"><i>x</i><sub>0</sub></span>
+      <span style="margin:0 3px">+</span>
+      <span style="color:#D2A8FF"><i>t</i></span>&#8202;<span style="color:var(--blue)"><i>x</i><sub>1</sub></span>,
+      &nbsp;&nbsp;
+      <span style="color:var(--red)">&Lscr;<sub>CFM</sub></span>
+      <span style="margin:0 3px">=</span>
+      <span>&Vert;</span><span style="color:var(--yellow)"><i>v</i><sub><i>&theta;</i></sub></span>(<span style="color:var(--teal)"><i>x</i><sub><i>t</i></sub></span>,&#8202;<span style="color:#D2A8FF"><i>t</i></span>)
+      <span style="margin:0 2px">&minus;</span>
+      (<span style="color:var(--blue)"><i>x</i><sub>1</sub></span>&minus;<span style="color:var(--red)"><i>x</i><sub>0</sub></span>)<span>&Vert;<sup>2</sup></span>
+    `;
+    eqHint.innerHTML = 'Click interpolant <span class="math"><i>x</i><sub><i>t</i></sub></span>, velocity net <span class="math"><i>v</i><sub><i>&theta;</i></sub></span>, or loss box <span class="math">&Lscr;<sub>CFM</sub></span> to inspect per-pixel velocity &amp; CFM error';
+    pathTabs.style.display = 'none';
+  } else {
+    eqMain.innerHTML = `
+      <span style="color:var(--red)"><i>x</i><sub>0</sub></span>
+      <span style="margin:0 4px;color:var(--muted)">&rarr;</span>
+      <span style="color:var(--teal)"><i>x</i><sub><i>t</i>+&Delta;<i>t</i></sub></span>
+      <span style="margin:0 3px">=</span>
+      <span style="color:var(--teal)"><i>x</i><sub><i>t</i></sub></span>
+      <span style="margin:0 3px">+</span>
+      &Delta;<span style="color:#D2A8FF"><i>t</i></span>&middot;<span style="color:var(--yellow)"><i>v</i><sub><i>&theta;</i></sub></span>(<span style="color:var(--teal)"><i>x</i><sub><i>t</i></sub></span>,&#8202;<span style="color:#D2A8FF"><i>t</i></span>)
+      <span style="margin:0 4px;color:var(--muted)">&rarr;</span>
+      <span style="color:var(--green)"><span class="mhat"><i>x</i></span><sub>1</sub></span>
+    `;
+    eqHint.innerHTML = 'Click any pixel, top path, Euler node &oplus;, or shared velocity net <span class="math"><i>v</i><sub><i>&theta;</i></sub></span> to inspect the math';
+    pathTabs.style.display = 'none';
+  }
+
+  document.querySelectorAll('#modeTabs button').forEach(b => {
+    b.classList.toggle('active', b.dataset.mode === state.mode);
+  });
+  document.querySelectorAll('#pathTabs button').forEach(b => {
+    b.classList.toggle('active', (b.dataset.curved === '1') === state.curved);
+  });
+  document.getElementById('btnPreset').textContent = `Preset: ${PRESETS[state.presetIdx].tag}`;
+  document.getElementById('btnPlay').textContent = state.playing ? 'Pause' : 'Play';
+}
+
+function switchMode(newMode) {
+  const m = normalizeMode(newMode);
+  if (state.mode === m) return;
+  state.mode = m;
+  state.selected = null;
+  state.hover = null;
+  syncHeaderUI(); rebuildLabels(); renderCanvas(); renderPanel();
+}
+
+document.querySelectorAll('#modeTabs button').forEach(b => {
+  b.addEventListener('click', () => switchMode(b.dataset.mode));
+});
+document.querySelectorAll('#pathTabs button').forEach(b => {
+  b.addEventListener('click', () => {
+    state.curved = b.dataset.curved === '1';
+    state.fm = solveFlow(state.presetIdx, state.noiseSeed, state.curved, state.eulerSteps);
+    syncHeaderUI(); rebuildLabels(); renderCanvas(); renderPanel();
+  });
+});
+document.getElementById('btnPreset').addEventListener('click', () => {
+  state.presetIdx = (state.presetIdx + 1) % PRESETS.length;
+  state.fm = solveFlow(state.presetIdx, state.noiseSeed, state.curved, state.eulerSteps);
+  syncHeaderUI(); rebuildLabels(); renderCanvas(); renderPanel();
+});
+document.getElementById('btnPlay').addEventListener('click', () => {
+  state.playing = !state.playing;
+  syncHeaderUI();
+});
+document.getElementById('btnClose').addEventListener('click', () => {
+  state.selected = null;
+  renderCanvas(); renderPanel();
+});
+addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && state.selected) {
+    state.selected = null;
+    renderCanvas(); renderPanel();
+  }
+});
+addEventListener('resize', () => renderCanvas());
+
+let lastT = performance.now();
+function loop(now) {
+  const dt = Math.min(0.08, Math.max(0, (now - lastT) / 1000));
+  lastT = now;
+
+  if (state.playing) {
+    state.clock = (state.clock + dt * 0.78) % 6;
+    renderCanvas();
+  }
+  requestAnimationFrame(loop);
+}
+
+syncHeaderUI();
+rebuildLabels();
+renderCanvas();
+renderPanel();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

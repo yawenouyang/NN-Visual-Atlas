@@ -1,0 +1,2620 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Transformer (2017) · 3Blue1Brown Visual Style</title>
+<style>
+  :root {
+    --bg: #0B0D11;
+    --bg-panel: rgba(16, 20, 28, 0.94);
+    --grid: #141923;
+    --border: rgba(148, 163, 184, 0.18);
+    --ink: #F1F5F9;
+    --ink-dim: #94A3B8;
+    --muted: #64748B;
+
+    /* Authentic 3Blue1Brown (Manim) Semantic Palette */
+    --red: #FC6255;       /* Q (Query) & negative values */
+    --blue: #58C4DD;      /* K (Key), Encoder inputs & Head 1 */
+    --teal: #5CD0B3;      /* V (Value) & contextual hidden states */
+    --yellow: #F4D348;    /* Focal spotlight, Head 2 & Residual highway */
+    --green: #83C167;     /* Softmax output probabilities */
+    --purple: #9A72AC;    /* FFN nonlinear expansion */
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    min-height: 100vh;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Inter", sans-serif;
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
+  }
+
+  /* Computer Modern / LaTeX Math Typography */
+  .math {
+    font-family: "Latin Modern Math", "Computer Modern Serif", "STIX Two Math", "Cambria Math", "Times New Roman", Georgia, serif;
+    letter-spacing: 0.01em;
+  }
+  .math i { font-style: italic; }
+  .math sub { font-size: 0.68em; vertical-align: -0.22em; margin-left: 0.02em; }
+  .math sup { font-size: 0.68em; vertical-align: 0.45em; }
+  .mono {
+    font-family: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .app {
+    min-height: 100vh;
+    max-width: 1220px;
+    margin: 0 auto;
+    padding: 18px 26px 28px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+  }
+
+  /* ---- Top Bar: Master 3b1b Attention Equation + Minimal Controls ---- */
+  .topbar {
+    width: 100%;
+    max-width: 1160px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 10px;
+    flex-wrap: wrap;
+  }
+  .eq-group {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 3px;
+  }
+  .eq-main {
+    font-size: 19px;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    white-space: nowrap;
+  }
+  .mhat {
+    position: relative;
+    display: inline-block;
+  }
+  .mhat::before {
+    content: "\02C6";
+    position: absolute;
+    top: -0.26em;
+    left: 55%;
+    transform: translateX(-50%);
+    font-style: normal;
+    font-size: 0.9em;
+    line-height: 1;
+    pointer-events: none;
+  }
+  .frac {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    vertical-align: middle;
+    margin: 0 2px;
+    line-height: 1.05;
+    font-size: 0.84em;
+  }
+  .frac-num {
+    padding: 0 4px 2px;
+    border-bottom: 1.2px solid var(--ink-dim);
+  }
+  .frac-den {
+    padding: 2px 4px 0;
+  }
+  .eq-hint {
+    font-size: 12.5px;
+    color: var(--muted);
+  }
+
+  .controls {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .pill-group {
+    display: inline-flex;
+    background: rgba(255, 255, 255, 0.045);
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    padding: 2px;
+  }
+  .pill-group button {
+    border: none;
+    background: transparent;
+    color: var(--ink-dim);
+    font-size: 12px;
+    font-weight: 500;
+    padding: 4.5px 10px;
+    border-radius: 7px;
+    cursor: pointer;
+    transition: all 0.16s ease;
+  }
+  .pill-group button:hover { color: var(--ink); }
+  .pill-group button.active {
+    background: rgba(244, 211, 72, 0.15);
+    color: var(--yellow);
+    font-weight: 600;
+  }
+
+  .btn-ghost {
+    border: 1px solid var(--border);
+    background: rgba(255, 255, 255, 0.035);
+    color: var(--ink-dim);
+    font-size: 12px;
+    padding: 4.5px 11px;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: all 0.16s ease;
+  }
+  .btn-ghost:hover {
+    color: var(--ink);
+    border-color: rgba(244, 211, 72, 0.45);
+  }
+
+  /* ---- THE SINGLE 3BLUE1BROWN TRANSFORMER CANVAS ---- */
+  .stage-wrap {
+    position: relative;
+    width: 100%;
+    max-width: 1160px;
+    aspect-ratio: 1160 / 590;
+    border-radius: 16px;
+    overflow: hidden;
+    border: 1px solid rgba(148, 163, 184, 0.12);
+    background:
+      linear-gradient(to right, var(--grid) 1px, transparent 1px) 0 0 / 40px 40px,
+      linear-gradient(to bottom, var(--grid) 1px, transparent 1px) 0 0 / 40px 40px,
+      radial-gradient(ellipse at 50% 48%, #111622 0%, #0B0D11 80%);
+    box-shadow: 0 22px 64px rgba(0, 0, 0, 0.58);
+  }
+  canvas#tfCanvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  .overlay-labels {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+  }
+  .m-lbl {
+    position: absolute;
+    transform: translate(-50%, -50%);
+    white-space: nowrap;
+    transition: opacity 0.16s ease;
+  }
+  .m-lbl.interactive {
+    pointer-events: auto;
+    cursor: pointer;
+    padding: 2px 7px;
+    border-radius: 6px;
+  }
+  .m-lbl.interactive:hover {
+    background: rgba(244, 211, 72, 0.13);
+  }
+
+  .top-toast {
+    position: absolute;
+    top: 18px;
+    left: 25.5%;
+    transform: translateX(-50%);
+    padding: 4px 13px;
+    border-radius: 999px;
+    background: rgba(244, 211, 72, 0.11);
+    border: 1px solid rgba(244, 211, 72, 0.38);
+    color: var(--yellow);
+    font-size: 11.5px;
+    white-space: nowrap;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.18s ease;
+  }
+  .top-toast.show { opacity: 1; }
+
+  /* ---- ON-DEMAND MATHEMATICAL INSPECTION PANEL (Closed by default) ---- */
+  .inspect-panel {
+    width: 100%;
+    max-width: 1160px;
+    margin-top: 14px;
+    background: var(--bg-panel);
+    backdrop-filter: blur(14px);
+    border: 1px solid rgba(148, 163, 184, 0.22);
+    border-radius: 14px;
+    padding: 16px 22px 18px;
+    display: none;
+    animation: slideIn 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .inspect-panel.open { display: block; }
+  @keyframes slideIn {
+    from { opacity: 0; transform: translateY(8px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  .panel-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 12px;
+  }
+  .panel-title {
+    font-size: 15px;
+    color: var(--ink);
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .panel-desc {
+    font-size: 12.5px;
+    color: var(--ink-dim);
+  }
+  .btn-close {
+    border: 1px solid var(--border);
+    background: rgba(255,255,255,0.04);
+    color: var(--ink-dim);
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    font-size: 15px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .btn-close:hover { color: var(--ink); border-color: var(--ink-dim); }
+
+  /* Tall Square-Bracket Matrices (Manim Style) */
+  .matrix-eq {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 11px;
+    flex-wrap: wrap;
+    padding: 4px 0;
+  }
+  .mat-col {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 5px;
+  }
+  .mat-cap {
+    font-size: 13px;
+    color: var(--ink-dim);
+  }
+  .bmat {
+    display: inline-grid;
+    gap: 4px 6px;
+    padding: 5px 9px;
+    position: relative;
+  }
+  .bmat::before, .bmat::after {
+    content: "";
+    position: absolute;
+    top: 0; bottom: 0;
+    width: 6px;
+    border-top: 1.5px solid #CBD5E1;
+    border-bottom: 1.5px solid #CBD5E1;
+  }
+  .bmat::before { left: 0; border-left: 1.5px solid #CBD5E1; }
+  .bmat::after  { right: 0; border-right: 1.5px solid #CBD5E1; }
+  .bmat.c-red::before, .bmat.c-red::after       { border-color: var(--red); }
+  .bmat.c-blue::before, .bmat.c-blue::after     { border-color: var(--blue); }
+  .bmat.c-teal::before, .bmat.c-teal::after     { border-color: var(--teal); }
+  .bmat.c-yellow::before, .bmat.c-yellow::after { border-color: var(--yellow); }
+  .bmat.c-purple::before, .bmat.c-purple::after { border-color: var(--purple); }
+
+  .mcell {
+    font-family: "JetBrains Mono", ui-monospace, monospace;
+    font-size: 11.5px;
+    padding: 3px 6px;
+    border-radius: 4px;
+    text-align: center;
+    min-width: 46px;
+    transition: all 0.14s ease;
+  }
+  .mcell.interactive { cursor: pointer; }
+  .mcell.dim { opacity: 0.25; }
+  .mcell.hl { outline: 1.5px solid var(--yellow); }
+  .mcell.masked {
+    background: rgba(15, 23, 42, 0.85) !important;
+    color: #475569 !important;
+    border: 1px dashed rgba(100, 116, 139, 0.38);
+  }
+
+  .op-sym {
+    font-size: 18px;
+    color: var(--ink-dim);
+    padding: 0 1px;
+  }
+  .panel-foot {
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px solid rgba(148, 163, 184, 0.12);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    font-size: 12.5px;
+    color: var(--ink-dim);
+    flex-wrap: wrap;
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <!-- Minimalist 3b1b Equation Header -->
+  <div class="topbar">
+    <div class="eq-group">
+      <div class="eq-main math" id="masterEq">
+        <span>Attention(</span><span style="color:var(--red)"><i>Q</i></span>,&#8202;<span style="color:var(--blue)"><i>K</i></span>,&#8202;<span style="color:var(--teal)"><i>V</i></span><span>)</span>
+        <span style="margin:0 4px">=</span>
+        <span>softmax</span><span style="color:var(--ink-dim)">(</span><span class="frac"><span class="frac-num"><span style="color:var(--red)"><i>Q</i></span><span style="color:var(--blue)"><i>K</i></span><sup>&top;</sup></span><span class="frac-den">&radic;<span style="border-top:1px solid currentColor;padding:0 2px"><i>d</i><sub><i>k</i></sub></span></span></span><span style="color:var(--ink-dim)">)</span><span style="color:var(--teal)"><i>V</i></span>
+      </div>
+      <span class="eq-hint" id="eqHint">Click any module (Attention, Bridge, PE, FFN, Add &amp; Norm, Softmax) to inspect its matrix math</span>
+    </div>
+
+    <div class="controls">
+      <div class="pill-group" id="modeTabs">
+        <button data-mode="arch" class="active" type="button">1. Architecture</button>
+        <button data-mode="train" type="button">2. Training</button>
+        <button data-mode="infer" type="button">3. Inference</button>
+      </div>
+      <div class="pill-group" id="headTabs">
+        <button data-head="all" class="active" type="button">All Heads</button>
+        <button data-head="0" type="button">Head 1 Semantic</button>
+        <button data-head="1" type="button">Head 2 Position</button>
+      </div>
+      <button id="btnPreset" class="btn-ghost mono" type="button">"The cat sat" → "Le chat dort"</button>
+      <button id="btnPlay" class="btn-ghost" type="button">Pause</button>
+    </div>
+  </div>
+
+  <!-- THE SINGLE ORIGINAL TRANSFORMER (2017) NETWORK CANVAS -->
+  <div class="stage-wrap" id="stageWrap">
+    <canvas id="tfCanvas"></canvas>
+    <div class="overlay-labels" id="overlayLabels"></div>
+    <div class="top-toast" id="topToast"></div>
+  </div>
+
+  <!-- ON-DEMAND MATHEMATICAL INSPECTION PANEL (Closed by default) -->
+  <div class="inspect-panel" id="inspectPanel">
+    <div class="panel-head">
+      <div class="panel-title" id="panelTitle"></div>
+      <button class="btn-close" id="btnClose" type="button" title="Close (Esc)">×</button>
+    </div>
+    <div id="panelBody"></div>
+  </div>
+</div>
+
+<script>
+// ============================================================================
+// 1. REAL MINIATURE ORIGINAL TRANSFORMER (2017) FORWARD PASS
+//    d_model = 4, num_heads = 2 (d_k = d_v = 2), d_ff = 6, N_src = 3, N_tgt = 3
+// ============================================================================
+const D_MODEL = 4;
+const D_K = 2;
+const D_FF = 6;
+
+const PRESETS = [
+  {
+    name: '"The cat sat" → "Le chat dort"',
+    srcWords: ['The', 'cat', 'sat'],
+    tgtWords: ['⟨bos⟩', 'Le', 'chat'],
+    targetWords: ['Le', 'chat', 'dort'],
+    targetIdx: [0, 1, 2],
+    vocab: ['Le', 'chat', 'dort', 'la'],
+    // 4-dim token embeddings: [Determiner/Func, Entity(cat/chat), Action(sat/dort), Completion/Object]
+    E_src: [
+      [ 1.10,  0.10, -0.20,  0.05], // The
+      [ 0.15,  1.25,  0.10, -0.10], // cat
+      [-0.10,  0.20,  1.30,  0.40], // sat
+    ],
+    E_tgt: [
+      [ 0.95,  0.30, -0.10, -0.15], // <bos> (expects article "Le")
+      [ 0.05,  1.15,  0.35, -0.10], // Le    (expects subject "chat")
+      [-0.10,  0.10,  1.25,  0.55], // chat  (expects verb "dort")
+    ],
+    // Vocab readout W_vocab: 4 (vocab) x 4 (d_model)
+    W_vocab: [
+      [ 1.55,  0.30, -1.10, -0.70], // Le
+      [-0.45,  1.65,  0.85, -0.60], // chat
+      [-0.70, -0.45,  1.75,  1.50], // dort
+      [ 0.65, -0.40, -0.55, -0.25], // la
+    ]
+  },
+  {
+    name: '"I love AI" → "J\'aime l\'IA"',
+    srcWords: ['I', 'love', 'AI'],
+    tgtWords: ['⟨bos⟩', "J'", 'aime'],
+    targetWords: ["J'", 'aime', "l'IA"],
+    targetIdx: [0, 1, 2],
+    vocab: ["J'", 'aime', "l'IA", '.'],
+    E_src: [
+      [ 1.20,  0.05, -0.15,  0.00], // I
+      [ 0.10,  1.25,  0.25, -0.10], // love
+      [-0.15,  0.15,  1.20,  0.65], // AI
+    ],
+    E_tgt: [
+      [ 1.00,  0.25, -0.10, -0.10], // <bos> -> J'
+      [ 0.10,  1.15,  0.30, -0.05], // J'    -> aime
+      [-0.15,  0.20,  1.25,  0.55], // aime  -> l'IA
+    ],
+    W_vocab: [
+      [ 1.55,  0.25, -1.05, -0.65], // J'
+      [-0.40,  1.65,  0.80, -0.55], // aime
+      [-0.65, -0.40,  1.70,  1.55], // l'IA
+      [ 0.55, -0.45, -0.50, -0.20], // .
+    ]
+  }
+];
+
+// Authentic Vaswani et al. (2017) Sinusoidal Positional Encoding
+function positionalEncoding(seqLen, dModel) {
+  const pe = [];
+  for (let pos = 0; pos < seqLen; pos++) {
+    const row = [];
+    for (let i = 0; i < dModel; i++) {
+      const pair = Math.floor(i / 2);
+      const angle = pos / Math.pow(10000, (2 * pair) / dModel);
+      // Scale gently by 0.35 so tiny 4-dim embeddings stay well-separated while PE still visibly modulates every neuron
+      row.push(0.35 * (i % 2 === 0 ? Math.sin(angle) : Math.cos(angle)));
+    }
+    pe.push(row);
+  }
+  return pe;
+}
+
+// Calibrated 2-head projections (d_model=4 -> d_k=2 per head)
+// Head 0 (Semantic / Entity-Verb Alignment) focuses on dims [1, 2]
+// Head 1 (Syntax / Local Position) focuses on dims [0, 3]
+const ENC_SA = {
+  heads: [
+    {
+      WQ: [[0.10, 1.45, 0.20, -0.10], [-0.10, 0.25, 1.45, 0.20]],
+      WK: [[0.15, 1.40, 0.15, -0.10], [-0.10, 0.20, 1.45, 0.25]],
+      WV: [[0.05, 0.95, 0.15, -0.05], [-0.05, 0.10, 0.95, 0.35]],
+    },
+    {
+      WQ: [[1.40, 0.20, -0.10, 0.15], [0.10, -0.15, 0.35, 1.35]],
+      WK: [[1.35, 0.25, -0.15, 0.10], [0.05, -0.10, 0.40, 1.30]],
+      WV: [[0.90, 0.10, -0.10, 0.05], [-0.05, 0.05, 0.25, 0.90]],
+    }
+  ],
+  WO: [
+    [ 0.15, -0.10,  0.85,  0.10],
+    [ 0.90,  0.15,  0.10, -0.05],
+    [ 0.10,  0.90, -0.05,  0.20],
+    [-0.05,  0.25,  0.05,  0.85],
+  ]
+};
+
+const DEC_SA = {
+  heads: [
+    {
+      WQ: [[0.10, 1.35, 0.25, -0.10], [-0.10, 0.20, 1.40, 0.25]],
+      WK: [[0.10, 1.35, 0.20, -0.10], [-0.10, 0.15, 1.40, 0.30]],
+      WV: [[0.05, 0.90, 0.15, -0.05], [-0.05, 0.10, 0.92, 0.30]],
+    },
+    {
+      WQ: [[1.35, 0.15, -0.10, 0.10], [0.10, -0.10, 0.30, 1.30]],
+      WK: [[1.30, 0.20, -0.10, 0.05], [0.05, -0.10, 0.35, 1.25]],
+      WV: [[0.85, 0.10, -0.05, 0.05], [-0.05, 0.05, 0.20, 0.88]],
+    }
+  ],
+  WO: [
+    [ 0.10, -0.10,  0.82,  0.10],
+    [ 0.88,  0.15,  0.10, -0.05],
+    [ 0.15,  0.88, -0.05,  0.25],
+    [-0.05,  0.25,  0.05,  0.85],
+  ]
+};
+
+// Cross-Attention: Decoder queries Encoder K, V strongly along semantic alignment
+const DEC_CA = {
+  heads: [
+    {
+      WQ: [[0.05, 1.65, 0.15, -0.10], [-0.10, 0.15, 1.70, 0.30]],
+      WK: [[0.05, 1.65, 0.10, -0.10], [-0.10, 0.10, 1.70, 0.35]],
+      WV: [[0.05, 0.95, 0.10, -0.05], [-0.05, 0.05, 0.98, 0.45]],
+    },
+    {
+      WQ: [[1.55, 0.25, -0.15, 0.10], [0.05, -0.15, 0.45, 1.50]],
+      WK: [[1.55, 0.20, -0.15, 0.10], [0.05, -0.15, 0.45, 1.45]],
+      WV: [[0.88, 0.10, -0.05, 0.05], [-0.05, 0.05, 0.25, 0.92]],
+    }
+  ],
+  WO: [
+    [ 0.10, -0.10,  0.82,  0.05],
+    [ 0.92,  0.10,  0.05, -0.05],
+    [ 0.10,  0.94, -0.05,  0.25],
+    [-0.05,  0.30,  0.05,  0.90],
+  ]
+};
+
+// Position-wise FFN: 4 -> 6 (ReLU) -> 4
+const FFN_W1 = [
+  [ 0.95,  0.20, -0.25,  0.05],
+  [-0.20,  1.05,  0.15, -0.15],
+  [-0.15,  0.15,  1.10,  0.35],
+  [ 0.10, -0.30,  0.30,  1.05],
+  [ 0.55, -0.65,  0.20, -0.20],
+  [-0.35,  0.40, -0.50,  0.65],
+];
+const FFN_B1 = [-0.08, -0.05, -0.05, -0.06, -0.15, -0.18];
+const FFN_W2 = [
+  [ 0.62, -0.10, -0.08,  0.05,  0.28, -0.15],
+  [ 0.10,  0.68,  0.12, -0.10, -0.22,  0.18],
+  [-0.08,  0.12,  0.72,  0.22,  0.10, -0.18],
+  [ 0.05, -0.10,  0.28,  0.68, -0.10,  0.25],
+];
+
+// Matrix helpers
+const dot = (a, b) => a.reduce((s, v, i) => s + v * b[i], 0);
+const matVec = (M, v) => M.map(row => dot(row, v));
+const matMulT = (A, B) => A.map(ra => B.map(rb => dot(ra, rb))); // A * B^T
+const addMat = (A, B) => A.map((r, i) => r.map((v, j) => v + B[i][j]));
+
+function softmaxRow(row, temp = 1.0) {
+  const scaled = row.map(v => (v === -Infinity ? -Infinity : v / temp));
+  const m = Math.max(...scaled);
+  const ex = scaled.map(v => (v === -Infinity ? 0 : Math.exp(v - m)));
+  const s = ex.reduce((a, b) => a + b, 0) || 1;
+  return ex.map(v => v / s);
+}
+
+function layerNormMat(M) {
+  const stats = [];
+  const out = M.map(row => {
+    const mu = row.reduce((a, b) => a + b, 0) / row.length;
+    const varr = row.reduce((a, b) => a + (b - mu) ** 2, 0) / row.length;
+    const std = Math.sqrt(varr + 1e-5);
+    stats.push({ mu, std });
+    return row.map(v => (v - mu) / std);
+  });
+  return { out, stats };
+}
+
+function runMHA(Qsrc, KVsrc, cfg, causalMask = false) {
+  const headResults = cfg.heads.map(h => {
+    const Q = Qsrc.map(v => matVec(h.WQ, v));
+    const K = KVsrc.map(v => matVec(h.WK, v));
+    const V = KVsrc.map(v => matVec(h.WV, v));
+    const scale = Math.sqrt(D_K);
+    const scores = matMulT(Q, K).map((row, i) =>
+      row.map((val, j) => (causalMask && j > i ? -Infinity : val / scale))
+    );
+    const weights = scores.map(row => softmaxRow(row, 1.0));
+    const out = weights.map(wRow => {
+      const acc = new Array(D_K).fill(0);
+      for (let j = 0; j < V.length; j++) {
+        for (let d = 0; d < D_K; d++) acc[d] += wRow[j] * V[j][d];
+      }
+      return acc;
+    });
+    return { Q, K, V, scores, weights, out };
+  });
+
+  // Concat heads (3 x 4) and project with WO
+  const concat = Qsrc.map((_, i) => [...headResults[0].out[i], ...headResults[1].out[i]]);
+  const projected = concat.map(v => matVec(cfg.WO, v));
+  // Average attention matrix across heads for "All Heads" summary
+  const avgWeights = headResults[0].weights.map((r, i) =>
+    r.map((v, j) => 0.5 * (v + headResults[1].weights[i][j]))
+  );
+  return { heads: headResults, concat, out: projected, avgWeights, causalMask };
+}
+
+function runFFN(X) {
+  const preRelu = X.map(v => matVec(FFN_W1, v).map((z, k) => z + FFN_B1[k]));
+  const postRelu = preRelu.map(r => r.map(z => Math.max(0, z)));
+  const out = postRelu.map(r => matVec(FFN_W2, r));
+  return { preRelu, postRelu, out };
+}
+
+function solveTransformer(presetIdx, temp = 1.0) {
+  const P = PRESETS[presetIdx];
+  const PE_src = positionalEncoding(3, D_MODEL);
+  const PE_tgt = positionalEncoding(3, D_MODEL);
+  const X0 = addMat(P.E_src, PE_src);
+  const Y0 = addMat(P.E_tgt, PE_tgt);
+
+  // --- ENCODER ---
+  const encSA = runMHA(X0, X0, ENC_SA, false);
+  const encAdd1 = addMat(X0, encSA.out);
+  const encLN1 = layerNormMat(encAdd1);
+  const encFFN = runFFN(encLN1.out);
+  const encAdd2 = addMat(encLN1.out, encFFN.out);
+  const encLN2 = layerNormMat(encAdd2);
+  const H_enc = encLN2.out;
+
+  // --- DECODER ---
+  const decSA = runMHA(Y0, Y0, DEC_SA, true);
+  const decAdd1 = addMat(Y0, decSA.out);
+  const decLN1 = layerNormMat(decAdd1);
+  const decCA = runMHA(decLN1.out, H_enc, DEC_CA, false);
+  const decAdd2 = addMat(decLN1.out, decCA.out);
+  const decLN2 = layerNormMat(decAdd2);
+  const decFFN = runFFN(decLN2.out);
+  const decAdd3 = addMat(decLN2.out, decFFN.out);
+  const decLN3 = layerNormMat(decAdd3);
+  const H_dec = decLN3.out;
+
+  // --- LINEAR + SOFTMAX OUTPUT HEAD ---
+  const logitsAll = H_dec.map(v => matVec(P.W_vocab, v));
+  const probsAll = logitsAll.map(r => softmaxRow(r, temp));
+
+  // --- TRAINING: PARALLEL CROSS-ENTROPY LOSS & 3x3 CAUSAL MASK ---
+  const causalMaskMat = [
+    [0, -Infinity, -Infinity],
+    [0, 0, -Infinity],
+    [0, 0, 0]
+  ];
+  const tokenTargetProbs = P.targetIdx.map((ti, pos) => probsAll[pos][ti]);
+  const tokenLosses = tokenTargetProbs.map(p => -Math.log(Math.max(1e-9, p)));
+  const totalLoss = tokenLosses.reduce((a, b) => a + b, 0);
+  const avgLoss = totalLoss / tokenLosses.length;
+
+  // --- INFERENCE: AUTOREGRESSIVE STEP PREDICTIONS ---
+  const predIdx = probsAll.map(r => r.indexOf(Math.max(...r)));
+  const predWords = predIdx.map(idx => P.vocab[idx]);
+  const predProbs = probsAll.map((r, pos) => r[predIdx[pos]]);
+
+  return {
+    preset: P,
+    PE_src, PE_tgt, X0, Y0,
+    encSA, encAdd1, encLN1, encFFN, encAdd2, encLN2, H_enc,
+    decSA, decAdd1, decLN1, decCA, decAdd2, decLN2, decFFN, decAdd3, decLN3, H_dec,
+    logitsAll, probsAll, temp,
+    causalMaskMat, tokenTargetProbs, tokenLosses, totalLoss, avgLoss,
+    predIdx, predWords, predProbs
+  };
+}
+
+// ============================================================================
+// 2. COLOR & STATE MANAGEMENT
+// ============================================================================
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+const lerp  = (a, b, k) => a + (b - a) * k;
+
+function manimRGB(v, maxAbs = 1.4, pos = [88, 196, 221], neg = [252, 98, 85]) {
+  const u = clamp(v / maxAbs, -1, 1);
+  const k = Math.pow(Math.abs(u), 0.78);
+  const tgt = u >= 0 ? pos : neg;
+  const base = [18, 23, 33];
+  return [
+    Math.round(lerp(base[0], tgt[0], k)),
+    Math.round(lerp(base[1], tgt[1], k)),
+    Math.round(lerp(base[2], tgt[2], k))
+  ];
+}
+const rgbA = (c, a = 1) => a >= 0.999 ? `rgb(${c[0]},${c[1]},${c[2]})` : `rgba(${c[0]},${c[1]},${c[2]},${a.toFixed(3)})`;
+const fmt  = v => (v === -Infinity ? '−∞' : v >= 0 ? `+${v.toFixed(2)}` : v.toFixed(2));
+
+const state = {
+  mode: 'arch',        // 'arch' | 'train' | 'infer'
+  presetIdx: 0,
+  headView: 'all',     // 'all' | '0' | '1'
+  temp: 1.0,
+  playing: true,
+  clock: 3.15,         // [0, 6) causal flow cycle
+  hoverMod: null,      // module id string
+  selectedMod: null,   // arch / train / infer module id
+  hoverAttnCell: null, // { i, j } hovered inside Attention matrix inspector
+  inspectHead: 0,      // 0 or 1 inside Attention inspector
+  inspectToken: 2,     // 0, 1, or 2 inside PE / FFN / LN inspector
+  tf: solveTransformer(0, 1.0)
+};
+
+window.setAppState = (opts = {}) => {
+  if (opts.mode !== undefined && opts.mode !== state.mode) {
+    state.mode = opts.mode;
+    state.selectedMod = null;
+    state.hoverMod = null;
+    state.hoverAttnCell = null;
+  }
+  if (opts.presetIdx !== undefined) state.presetIdx = opts.presetIdx;
+  if (opts.temp !== undefined) state.temp = opts.temp;
+  state.tf = solveTransformer(state.presetIdx, state.temp);
+  if (opts.headView !== undefined) state.headView = opts.headView;
+  if (opts.playing !== undefined) state.playing = opts.playing;
+  if (opts.clock !== undefined) state.clock = opts.clock;
+  if (opts.selectedMod !== undefined) state.selectedMod = opts.selectedMod;
+  if (opts.hoverMod !== undefined) state.hoverMod = opts.hoverMod;
+  if (opts.hoverAttnCell !== undefined) state.hoverAttnCell = opts.hoverAttnCell;
+  if (opts.inspectHead !== undefined) state.inspectHead = opts.inspectHead;
+  if (opts.inspectToken !== undefined) state.inspectToken = opts.inspectToken;
+  syncHeaderUI();
+  rebuildLabels();
+  renderCanvas();
+  renderPanel();
+};
+
+// ============================================================================
+// 3. GEOMETRY LAYOUT (Logical 1160 x 590 Manim Blackboard)
+// ============================================================================
+const W = 1160;
+const H = 590;
+
+// Left Encoder tower centered at X=295; Right Decoder tower centered at X=855
+// Generous 200px central channel (X=475..675) for the iconic K, V Cross-Attention Bridge!
+const ENC_X = 295;
+const DEC_X = 855;
+const ENC_COLS = [195, 295, 395];
+const DEC_COLS = [755, 855, 955];
+
+// Interactive module hit-boxes (matching authentic Vaswani Fig. 1 vertical stack!)
+const MODS = {
+  // Encoder (bottom -> top)
+  'enc-pe':   { x: ENC_X, y: 518, w: 326, h: 52, col: '#58C4DD', title: 'Encoder Input + PE' },
+  'enc-sa':   { x: ENC_X, y: 382, w: 326, h: 78, col: '#58C4DD', title: 'Multi-Head Self-Attention' },
+  'enc-ln1':  { x: ENC_X, y: 306, w: 294, h: 32, col: '#F4D348', title: 'Add & Norm (Encoder 1)' },
+  'enc-ffn':  { x: ENC_X, y: 218, w: 316, h: 66, col: '#9A72AC', title: 'Feed-Forward (Encoder)' },
+  'enc-ln2':  { x: ENC_X, y: 144, w: 294, h: 32, col: '#5CD0B3', title: 'Add & Norm (Encoder Out)' },
+
+  // Central K, V Bridge
+  'kv-bridge':{ x: 575,   y: 238, w: 158, h: 98, col: '#5CD0B3', title: 'Encoder → Decoder K, V Bridge' },
+
+  // Decoder (bottom -> top)
+  'dec-pe':   { x: DEC_X, y: 518, w: 326, h: 52, col: '#FC6255', title: 'Decoder Input + PE' },
+  'dec-sa':   { x: DEC_X, y: 422, w: 326, h: 68, col: '#FC6255', title: 'Masked Multi-Head Self-Attention' },
+  'dec-ln1':  { x: DEC_X, y: 356, w: 294, h: 28, col: '#F4D348', title: 'Add & Norm (Decoder 1)' },
+  'dec-ca':   { x: DEC_X, y: 284, w: 326, h: 72, col: '#5CD0B3', title: 'Encoder–Decoder Cross-Attention' },
+  'dec-ln2':  { x: DEC_X, y: 216, w: 294, h: 28, col: '#F4D348', title: 'Add & Norm (Decoder 2)' },
+  'dec-ffn':  { x: DEC_X, y: 148, w: 316, h: 56, col: '#9A72AC', title: 'Feed-Forward (Decoder)' },
+  'dec-ln3':  { x: DEC_X, y: 94,  w: 294, h: 26, col: '#5CD0B3', title: 'Add & Norm (Decoder Out)' },
+  'output':   { x: DEC_X, y: 42,  w: 326, h: 42, col: '#83C167', title: 'Linear & Softmax' }
+};
+
+const TRAIN_MODS = {
+  'train-enc':  { x: 165, y: 270, w: 236, h: 316, col: '#58C4DD', title: 'Parallel Encoder' },
+  'train-mask': { x: 580, y: 182, w: 330, h: 166, col: '#FC6255', title: '3×3 Causal Mask' },
+  'train-dec':  { x: 580, y: 374, w: 330, h: 136, col: '#F4D348', title: 'Parallel Teacher Forcing Decoder' },
+  'train-loss': { x: 995, y: 270, w: 254, h: 316, col: '#83C167', title: 'Parallel Cross-Entropy Loss' }
+};
+
+const INFER_MODS = {
+  'infer-enc':    { x: 265, y: 84,  w: 430, h: 92,  col: '#58C4DD', title: 'Encoder (Run Once)' },
+  'infer-kv':     { x: 825, y: 84,  w: 550, h: 92,  col: '#5CD0B3', title: 'Decoder Self-Attn KV Cache' },
+  'infer-step-0': { x: 205, y: 343, w: 290, h: 262, col: '#F4D348', title: 'Step 1 Autoregressive Decode' },
+  'infer-step-1': { x: 580, y: 343, w: 290, h: 262, col: '#F4D348', title: 'Step 2 Autoregressive Decode' },
+  'infer-step-2': { x: 955, y: 343, w: 290, h: 262, col: '#F4D348', title: 'Step 3 Autoregressive Decode' }
+};
+
+function activeMods() {
+  if (state.mode === 'train') return TRAIN_MODS;
+  if (state.mode === 'infer') return INFER_MODS;
+  return MODS;
+}
+
+// ============================================================================
+// 4. HIDPI CANVAS RENDERER (Manim Vectors, Attention Arcs & ShowPassingFlash!)
+// ============================================================================
+const canvas = document.getElementById('tfCanvas');
+const ctx = canvas.getContext('2d');
+
+function syncSize() {
+  const r = canvas.getBoundingClientRect();
+  const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+  const pw = Math.round(r.width * dpr);
+  const ph = Math.round(r.height * dpr);
+  if (canvas.width !== pw || canvas.height !== ph) {
+    canvas.width = pw;
+    canvas.height = ph;
+  }
+  return { sx: pw / W, sy: ph / H };
+}
+
+function roundRect(x, y, w, h, rad) {
+  ctx.beginPath();
+  ctx.roundRect(x - w / 2, y - h / 2, w, h, rad);
+}
+
+// Draw a horizontal 4-neuron glowing vector strip [ o o o o ] at (cx, cy)
+function drawMiniVec(cx, cy, vec, posRGB, alpha = 1, r = 5.4, gap = 14) {
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  const halfW = (vec.length - 1) * gap * 0.5 + r + 4;
+  const halfH = r + 3.5;
+  // Crisp thin brackets [ ... ]
+  ctx.strokeStyle = 'rgba(203, 213, 225, 0.36)';
+  ctx.lineWidth = 1.1;
+  ctx.beginPath();
+  ctx.moveTo(cx - halfW + 3.5, cy - halfH);
+  ctx.lineTo(cx - halfW, cy - halfH);
+  ctx.lineTo(cx - halfW, cy + halfH);
+  ctx.lineTo(cx - halfW + 3.5, cy + halfH);
+  ctx.moveTo(cx + halfW - 3.5, cy - halfH);
+  ctx.lineTo(cx + halfW, cy - halfH);
+  ctx.lineTo(cx + halfW, cy + halfH);
+  ctx.lineTo(cx + halfW - 3.5, cy + halfH);
+  ctx.stroke();
+
+  for (let d = 0; d < vec.length; d++) {
+    const nx = cx + (d - (vec.length - 1) / 2) * gap;
+    const rgb = manimRGB(vec[d], 1.35, posRGB, [252, 98, 85]);
+    ctx.fillStyle = rgbA(rgb, 1);
+    ctx.beginPath();
+    ctx.arc(nx, cy, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(226, 232, 240, 0.72)';
+    ctx.lineWidth = 1.05;
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+// Draw a straight or curved path with Manim `ShowPassingFlash` tapered glow streak
+function drawFlashLine(x1, y1, x2, y2, rgb, alpha, lw, flashProg = -1) {
+  ctx.strokeStyle = rgbA(rgb, alpha);
+  ctx.lineWidth = lw;
+  ctx.beginPath();
+  ctx.moveTo(x1, y1);
+  ctx.lineTo(x2, y2);
+  ctx.stroke();
+
+  if (flashProg >= 0 && flashProg <= 1 && alpha > 0.14) {
+    const t0 = Math.max(0, flashProg - 0.36);
+    const t1 = Math.min(1, flashProg + 0.06);
+    if (t1 > t0 + 0.01) {
+      const gx1 = lerp(x1, x2, t0), gy1 = lerp(y1, y2, t0);
+      const gx2 = lerp(x1, x2, t1), gy2 = lerp(y1, y2, t1);
+      const g = ctx.createLinearGradient(gx1, gy1, gx2, gy2);
+      g.addColorStop(0, rgbA(rgb, 0));
+      g.addColorStop(0.68, rgbA(rgb, 0.85));
+      g.addColorStop(1, 'rgba(255,255,255,0.96)');
+      ctx.strokeStyle = g;
+      ctx.lineWidth = lw + 1.4;
+      ctx.beginPath();
+      ctx.moveTo(gx1, gy1);
+      ctx.lineTo(gx2, gy2);
+      ctx.stroke();
+    }
+  }
+}
+
+function drawBezierFlash(pts, rgb, alpha, lw, flashProg = -1, dashed = false) {
+  const [x0, y0, c1x, c1y, c2x, c2y, x3, y3] = pts;
+  ctx.save();
+  if (dashed) ctx.setLineDash([4, 4]);
+  ctx.strokeStyle = rgbA(rgb, alpha);
+  ctx.lineWidth = lw;
+  ctx.beginPath();
+  ctx.moveTo(x0, y0);
+  ctx.bezierCurveTo(c1x, c1y, c2x, c2y, x3, y3);
+  ctx.stroke();
+  ctx.restore();
+
+  if (flashProg >= 0 && flashProg <= 1 && alpha > 0.14) {
+    // Draw a 6-segment bright comet streak along cubic Bezier
+    const steps = 10;
+    const tStart = Math.max(0, flashProg - 0.28);
+    const tEnd = Math.min(1, flashProg + 0.02);
+    for (let k = 0; k < steps; k++) {
+      const ta = lerp(tStart, tEnd, k / steps);
+      const tb = lerp(tStart, tEnd, (k + 1) / steps);
+      const pt = t => {
+        const mt = 1 - t;
+        return [
+          mt*mt*mt*x0 + 3*mt*mt*t*c1x + 3*mt*t*t*c2x + t*t*t*x3,
+          mt*mt*mt*y0 + 3*mt*mt*t*c1y + 3*mt*t*t*c2y + t*t*t*y3
+        ];
+      };
+      const [ax, ay] = pt(ta), [bx, by] = pt(tb);
+      const frac = (k + 1) / steps;
+      ctx.strokeStyle = frac > 0.82 ? 'rgba(255,255,255,0.95)' : rgbA(rgb, frac * 0.9);
+      ctx.lineWidth = lw + 1.3 * frac;
+      ctx.beginPath();
+      ctx.moveTo(ax, ay);
+      ctx.lineTo(bx, by);
+      ctx.stroke();
+    }
+  }
+}
+
+// Draw an Attention Web inside a Multi-Head Attention block (bottom tokens j -> top tokens i)
+function drawAttentionWeb(colsX, yBot, yTop, mha, baseAlpha, flashProg, isModFocus, hoverCell) {
+  const hv = state.headView;
+  const headsToDraw = hv === 'all' ? [0, 1] : [Number(hv)];
+  const headColors = [[88, 196, 221], [244, 211, 72]]; // Head 1 Cyan, Head 2 Gold
+
+  for (const hIdx of headsToDraw) {
+    const Wmat = mha.heads[hIdx].weights;
+    const rgb = headColors[hIdx];
+    const xOff = hv === 'all' ? (hIdx === 0 ? -5 : 5) : 0;
+
+    for (let i = 0; i < 3; i++) {
+      for (let j = 0; j < 3; j++) {
+        // Masked future tokens in Decoder Masked Self-Attention
+        if (mha.causalMask && j > i) {
+          if (hIdx === headsToDraw[0] && baseAlpha > 0.25) {
+            ctx.save();
+            ctx.setLineDash([2.5, 4]);
+            ctx.strokeStyle = 'rgba(100, 116, 139, 0.16)';
+            ctx.lineWidth = 0.8;
+            ctx.beginPath();
+            ctx.moveTo(colsX[j], yBot);
+            ctx.lineTo(colsX[i], yTop);
+            ctx.stroke();
+            ctx.restore();
+          }
+          continue;
+        }
+        const w = Wmat[i][j];
+        const cellSpot = isModFocus && hoverCell && hoverCell.i === i && hoverCell.j === j;
+        const cellDim  = isModFocus && hoverCell && !cellSpot;
+        const a = cellSpot ? 0.98 : (cellDim ? 0.04 : baseAlpha * (0.14 + 0.86 * w));
+        const lw = cellSpot ? 2.8 : (0.65 + 2.35 * w);
+        const col = cellSpot ? [244, 211, 72] : rgb;
+
+        const x1 = colsX[j] + xOff;
+        const x2 = colsX[i] + xOff;
+        const cy = (yBot + yTop) * 0.5;
+        const bend = (i - j) * 14;
+        drawBezierFlash([x1, yBot, x1 + bend, cy + 6, x2 - bend, cy - 6, x2, yTop], col, a, lw, cellDim ? -1 : flashProg);
+      }
+    }
+  }
+}
+
+// Draw a crisp miniature 4 -> 6 -> 4 FFN expansion diamond lattice at each token column
+function drawFFNLattice(colsX, yBot, yTop, baseAlpha, flashProg) {
+  const yMid = (yBot + yTop) * 0.5;
+  for (let t = 0; t < 3; t++) {
+    const cx = colsX[t];
+    // 4 bottom dots -> 6 middle dots -> 4 top dots
+    for (let a = 0; a < 4; a++) {
+      const bx = cx + (a - 1.5) * 11;
+      for (let m = 0; m < 6; m++) {
+        const mx = cx + (m - 2.5) * 9.5;
+        const w = Math.abs(FFN_W1[m][a]);
+        if (w < 0.22) continue;
+        drawFlashLine(bx, yBot, mx, yMid, [154, 114, 172], baseAlpha * (0.18 + 0.55 * clamp(w, 0, 1)), 0.8, flashProg >= 0 && flashProg < 0.5 ? flashProg * 2 : -1);
+      }
+    }
+    for (let m = 0; m < 6; m++) {
+      const mx = cx + (m - 2.5) * 9.5;
+      for (let b = 0; b < 4; b++) {
+        const tx = cx + (b - 1.5) * 11;
+        const w = Math.abs(FFN_W2[b][m]);
+        if (w < 0.16) continue;
+        drawFlashLine(mx, yMid, tx, yTop, [154, 114, 172], baseAlpha * (0.18 + 0.55 * clamp(w, 0, 1)), 0.8, flashProg >= 0.5 ? (flashProg - 0.5) * 2 : -1);
+      }
+    }
+    // 6 middle ReLU nodes
+    ctx.fillStyle = `rgba(192, 132, 252, ${(0.82 * baseAlpha).toFixed(2)})`;
+    for (let m = 0; m < 6; m++) {
+      ctx.beginPath();
+      ctx.arc(cx + (m - 2.5) * 9.5, yMid, 2.3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+}
+
+function drawResidualArc(side, xEdge, yFrom, yTo, alpha, flashProg) {
+  const dx = side === 'left' ? -34 : 34;
+  const pts = [xEdge, yFrom, xEdge + dx, yFrom - 8, xEdge + dx, yTo + 8, xEdge, yTo];
+  drawBezierFlash(pts, [244, 211, 72], alpha * 0.72, 1.5, flashProg, false);
+  // Small plus-circle symbol ⊕ on the arc entry
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = '#0B0D11';
+  ctx.strokeStyle = '#F4D348';
+  ctx.lineWidth = 1.3;
+  ctx.beginPath();
+  ctx.arc(xEdge, yTo, 6.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(xEdge - 3.2, yTo); ctx.lineTo(xEdge + 3.2, yTo);
+  ctx.moveTo(xEdge, yTo - 3.2); ctx.lineTo(xEdge, yTo + 3.2);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawArrowHead(x, y, angle, rgb, size = 7, alpha = 0.9) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(angle);
+  ctx.fillStyle = rgbA(rgb, alpha);
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.lineTo(-size, -size * 0.56);
+  ctx.lineTo(-size * 0.72, 0);
+  ctx.lineTo(-size, size * 0.56);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+function renderCanvas() {
+  const { sx, sy } = syncSize();
+  ctx.save();
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.scale(sx, sy);
+
+  if (state.mode === 'train') {
+    renderTrainCanvas();
+  } else if (state.mode === 'infer') {
+    renderInferCanvas();
+  } else {
+    renderArchCanvas();
+  }
+
+  ctx.restore();
+  updateToast();
+}
+
+function renderArchCanvas() {
+  const { tf, clock, hoverMod, selectedMod, hoverAttnCell } = state;
+  const focus = selectedMod || hoverMod;
+  const modAlpha = (id) => (!focus ? 1 : (focus === id ? 1 : 0.2));
+  const isFoc = (id) => focus === id;
+
+  // Causal phase clock in [0, 6)
+  const c = ((clock % 6) + 6) % 6;
+  const seg = (a, b) => (c >= a && c <= b ? (c - a) / (b - a) : -1);
+
+  const pEncIn    = seg(0.0, 0.75);
+  const pEncSA    = seg(0.75, 1.75);
+  const pEncFFN   = seg(1.75, 2.7);
+  const pBridge   = seg(2.7, 3.85);
+  const pDecSA    = seg(2.6, 3.6);
+  const pDecCA    = seg(3.6, 4.65);
+  const pDecFFN   = seg(4.65, 5.4);
+  const pOut      = seg(5.4, 6.0);
+
+  // --------------------------------------------------------------------------
+  // 1. Subtle Dashed Encoder (Left) & Decoder (Right) Architectural Frames
+  // --------------------------------------------------------------------------
+  ctx.save();
+  ctx.setLineDash([5, 5]);
+  ctx.lineWidth = 1.1;
+  ctx.strokeStyle = 'rgba(88, 196, 221, 0.22)';
+  roundRect(ENC_X, 278, 376, 344, 14);
+  ctx.stroke();
+
+  ctx.strokeStyle = 'rgba(92, 208, 179, 0.22)';
+  roundRect(DEC_X, 272, 376, 404, 14);
+  ctx.stroke();
+  ctx.restore();
+
+  // --------------------------------------------------------------------------
+  // 2. Module Glass Plates (Minimal dark outlines; yellow halo when focused)
+  // --------------------------------------------------------------------------
+  for (const [id, m] of Object.entries(MODS)) {
+    if (id === 'kv-bridge') continue;
+    const foc = isFoc(id);
+    const a = modAlpha(id);
+    ctx.save();
+    ctx.globalAlpha = a;
+    roundRect(m.x, m.y, m.w, m.h, 9);
+    ctx.fillStyle = foc ? 'rgba(244, 211, 72, 0.08)' : 'rgba(18, 24, 36, 0.62)';
+    ctx.fill();
+    ctx.lineWidth = foc ? 2.0 : 1.05;
+    ctx.strokeStyle = foc ? '#F4D348' : 'rgba(148, 163, 184, 0.22)';
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // --------------------------------------------------------------------------
+  // 3. Vertical Signal Conduits between Sub-Layers
+  // --------------------------------------------------------------------------
+  const pipeCol = (cols, y1, y2, rgb, a, p) => {
+    for (const x of cols) drawFlashLine(x, y1, x, y2, rgb, a * 0.45, 1.3, p);
+  };
+  // Encoder pipes
+  pipeCol(ENC_COLS, 492, 421, [88, 196, 221], Math.max(modAlpha('enc-pe'), modAlpha('enc-sa')), pEncIn);
+  pipeCol(ENC_COLS, 343, 322, [88, 196, 221], Math.max(modAlpha('enc-sa'), modAlpha('enc-ln1')), pEncSA);
+  pipeCol(ENC_COLS, 290, 251, [154, 114, 172], Math.max(modAlpha('enc-ln1'), modAlpha('enc-ffn')), pEncFFN);
+  pipeCol(ENC_COLS, 185, 160, [92, 208, 179], Math.max(modAlpha('enc-ffn'), modAlpha('enc-ln2')), pEncFFN);
+  // Decoder pipes
+  pipeCol(DEC_COLS, 492, 456, [252, 98, 85], Math.max(modAlpha('dec-pe'), modAlpha('dec-sa')), pDecSA);
+  pipeCol(DEC_COLS, 388, 370, [252, 98, 85], Math.max(modAlpha('dec-sa'), modAlpha('dec-ln1')), pDecSA);
+  pipeCol(DEC_COLS, 342, 320, [252, 98, 85], Math.max(modAlpha('dec-ln1'), modAlpha('dec-ca')), pDecCA);
+  pipeCol(DEC_COLS, 248, 230, [92, 208, 179], Math.max(modAlpha('dec-ca'), modAlpha('dec-ln2')), pDecCA);
+  pipeCol(DEC_COLS, 202, 176, [154, 114, 172], Math.max(modAlpha('dec-ln2'), modAlpha('dec-ffn')), pDecFFN);
+  pipeCol(DEC_COLS, 120, 107, [92, 208, 179], Math.max(modAlpha('dec-ffn'), modAlpha('dec-ln3')), pDecFFN);
+  pipeCol(DEC_COLS, 81,  63,  [131, 193, 103], Math.max(modAlpha('dec-ln3'), modAlpha('output')), pOut);
+
+  // --------------------------------------------------------------------------
+  // 4. Residual Skip Highways (Authentic Post-LN Bypass Arcs!)
+  // --------------------------------------------------------------------------
+  drawResidualArc('left',  ENC_X - 150, 446, 306, Math.max(modAlpha('enc-ln1'), modAlpha('enc-sa') * 0.6), pEncSA);
+  drawResidualArc('left',  ENC_X - 150, 290, 144, Math.max(modAlpha('enc-ln2'), modAlpha('enc-ffn') * 0.6), pEncFFN);
+  drawResidualArc('right', DEC_X + 150, 472, 356, Math.max(modAlpha('dec-ln1'), modAlpha('dec-sa') * 0.6), pDecSA);
+  drawResidualArc('right', DEC_X + 150, 342, 216, Math.max(modAlpha('dec-ln2'), modAlpha('dec-ca') * 0.6), pDecCA);
+  drawResidualArc('right', DEC_X + 150, 202, 94,  Math.max(modAlpha('dec-ln3'), modAlpha('dec-ffn') * 0.6), pDecFFN);
+
+  // --------------------------------------------------------------------------
+  // 5. ICONIC ENCODER -> DECODER CROSS-ATTENTION BRIDGE (K & V Highways!)
+  // --------------------------------------------------------------------------
+  const brAlpha = Math.max(modAlpha('kv-bridge'), isFoc('dec-ca') ? 0.95 : 0);
+  const brSpot  = isFoc('kv-bridge') || isFoc('dec-ca');
+  const kPts = [ENC_X + 148, 140, 565, 140, 565, 272, DEC_X - 163, 272];
+  const vPts = [ENC_X + 148, 152, 545, 152, 545, 294, DEC_X - 163, 294];
+  drawBezierFlash(kPts, [88, 196, 221],  brAlpha * (brSpot ? 0.95 : 0.78), brSpot ? 2.6 : 1.9, pBridge);
+  drawBezierFlash(vPts, [92, 208, 179],  brAlpha * (brSpot ? 0.95 : 0.78), brSpot ? 2.6 : 1.9, pBridge);
+
+  // Subtle Query Q indicator entering Cross-Attention from Decoder bottom
+  if (isFoc('dec-ca') || isFoc('kv-bridge')) {
+    drawFlashLine(DEC_X, 342, DEC_X, 320, [252, 98, 85], 0.95, 2.5, pDecCA);
+  }
+
+  // --------------------------------------------------------------------------
+  // 6. Live Attention Webs & FFN Lattices Inside Sub-Layers
+  // --------------------------------------------------------------------------
+  drawAttentionWeb(ENC_COLS, 415, 349, tf.encSA, modAlpha('enc-sa'), pEncSA, isFoc('enc-sa'), isFoc('enc-sa') ? hoverAttnCell : null);
+  drawFFNLattice(ENC_COLS, 245, 191, modAlpha('enc-ffn'), pEncFFN);
+
+  drawAttentionWeb(DEC_COLS, 450, 394, tf.decSA, modAlpha('dec-sa'), pDecSA, isFoc('dec-sa'), isFoc('dec-sa') ? hoverAttnCell : null);
+  drawAttentionWeb(DEC_COLS, 314, 254, tf.decCA, modAlpha('dec-ca'), pDecCA, isFoc('dec-ca'), isFoc('dec-ca') ? hoverAttnCell : null);
+  drawFFNLattice(DEC_COLS, 171, 125, modAlpha('dec-ffn'), pDecFFN);
+
+  // --------------------------------------------------------------------------
+  // 7. Live 4-Neuron Vector Strips at Inputs, Encoder Output & Softmax Crown
+  // --------------------------------------------------------------------------
+  for (let i = 0; i < 3; i++) {
+    drawMiniVec(ENC_COLS[i], 516, tf.X0[i],    [88, 196, 221], modAlpha('enc-pe'));
+    drawMiniVec(ENC_COLS[i], 144, tf.H_enc[i], [92, 208, 179], modAlpha('enc-ln2'), 4.4, 11.5);
+    drawMiniVec(DEC_COLS[i], 516, tf.Y0[i],    [252, 98, 85],  modAlpha('dec-pe'));
+    drawMiniVec(DEC_COLS[i], 94,  tf.H_dec[i], [92, 208, 179], modAlpha('dec-ln3'), 4.2, 11);
+  }
+
+  // Top-Right Output Softmax Probability Neurons (for next token after final decoder step!)
+  const finalProbs = tf.probsAll[2];
+  const outAlpha = modAlpha('output');
+  for (let v = 0; v < 4; v++) {
+    const ox = DEC_X + (v - 1.5) * 72;
+    const oy = 42;
+    const p = finalProbs[v];
+    const isBest = p === Math.max(...finalProbs);
+    const rgb = manimRGB(p, 1.0, [131, 193, 103], [252, 98, 85]);
+    ctx.save();
+    ctx.globalAlpha = outAlpha;
+    if (isBest) {
+      ctx.shadowColor = 'rgba(131, 193, 103, 0.8)';
+      ctx.shadowBlur = 12;
+    }
+    ctx.fillStyle = rgbA(rgb, 1);
+    ctx.beginPath();
+    ctx.arc(ox, oy, isBest ? 14 : 11.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = isBest ? '#83C167' : 'rgba(203, 213, 225, 0.6)';
+    ctx.lineWidth = isBest ? 2.0 : 1.2;
+    ctx.stroke();
+
+    ctx.fillStyle = p > 0.45 ? '#07120A' : '#E2E8F0';
+    ctx.font = '600 9.5px "JetBrains Mono", monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(`${Math.round(p * 100)}%`, ox, oy + 0.5);
+    ctx.restore();
+  }
+}
+
+// ============================================================================
+// 4B. MODE 2: TRAINING (PARALLEL TEACHER FORCING + CAUSAL MASK + BACKPROP)
+// ============================================================================
+function renderTrainCanvas() {
+  const { tf, clock, hoverMod, selectedMod } = state;
+  const focus = selectedMod || hoverMod;
+  const modAlpha = (id) => (!focus ? 1 : (focus === id ? 1 : 0.22));
+  const isFoc = (id) => focus === id;
+
+  // 6-second cycle: Forward [0..3.6], Backprop [3.6..6.0]
+  const c = ((clock % 6) + 6) % 6;
+  const seg = (a, b) => (c >= a && c <= b ? (c - a) / (b - a) : -1);
+  const pEnc   = seg(0.0, 1.1);
+  const pBr    = seg(0.9, 1.9);
+  const pDec   = seg(1.3, 2.5);
+  const pLoss  = seg(2.3, 3.5);
+  const pBack1 = seg(3.6, 4.9);
+  const pBack2 = seg(4.5, 5.85);
+
+  // Module glass plates
+  for (const [id, m] of Object.entries(TRAIN_MODS)) {
+    const foc = isFoc(id);
+    const a = modAlpha(id);
+    ctx.save();
+    ctx.globalAlpha = a;
+    roundRect(m.x, m.y, m.w, m.h, 12);
+    ctx.fillStyle = foc ? 'rgba(244, 211, 72, 0.08)' : 'rgba(18, 24, 36, 0.68)';
+    ctx.fill();
+    ctx.lineWidth = foc ? 2.1 : 1.15;
+    ctx.strokeStyle = foc ? '#F4D348' : 'rgba(148, 163, 184, 0.24)';
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // --- 1. LEFT: ENCODER PARALLEL ENCODING ---
+  const encA = modAlpha('train-enc');
+  const rowYs = [192, 268, 344];
+  for (let i = 0; i < 3; i++) {
+    drawMiniVec(196, rowYs[i], tf.X0[i], [88, 196, 221], encA, 4.8, 12.5);
+    // Subtle parallel flow arrow inside encoder
+    drawFlashLine(238, rowYs[i], 266, rowYs[i], [92, 208, 179], encA * 0.55, 1.4, pEnc);
+  }
+  // H_enc -> Decoder K_enc, V_enc parallel bridge
+  const brA = Math.max(encA, modAlpha('train-dec'));
+  drawBezierFlash([283, 250, 345, 250, 355, 355, 415, 355], [88, 196, 221], brA * 0.8, 2.0, pBr);
+  drawBezierFlash([283, 272, 340, 272, 350, 377, 415, 377], [92, 208, 179], brA * 0.8, 2.0, pBr);
+  drawArrowHead(415, 355, 0, [88, 196, 221], 6.5, brA * 0.85);
+  drawArrowHead(415, 377, 0, [92, 208, 179], 6.5, brA * 0.85);
+
+  // --- 2A. CENTER TOP: 3x3 LOWER-TRIANGULAR CAUSAL MASK GRID ---
+  const maskA = modAlpha('train-mask');
+  const cellW = 38, cellH = 30, gapX = 5, gapY = 5;
+  const gridX0 = 468, gridY0 = 144;
+  ctx.save();
+  ctx.globalAlpha = maskA;
+  // Bracket lines around 3x3 matrix
+  const gw = 3 * cellW + 2 * gapX;
+  const gh = 3 * cellH + 2 * gapY;
+  ctx.strokeStyle = 'rgba(203, 213, 225, 0.55)';
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.moveTo(gridX0 - 3, gridY0 - 5); ctx.lineTo(gridX0 - 9, gridY0 - 5);
+  ctx.lineTo(gridX0 - 9, gridY0 + gh + 5); ctx.lineTo(gridX0 - 3, gridY0 + gh + 5);
+  ctx.moveTo(gridX0 + gw + 3, gridY0 - 5); ctx.lineTo(gridX0 + gw + 9, gridY0 - 5);
+  ctx.lineTo(gridX0 + gw + 9, gridY0 + gh + 5); ctx.lineTo(gridX0 + gw + 3, gridY0 + gh + 5);
+  ctx.stroke();
+
+  for (let i = 0; i < 3; i++) {
+    for (let j = 0; j < 3; j++) {
+      const cx = gridX0 + j * (cellW + gapX) + cellW / 2;
+      const cy = gridY0 + i * (cellH + gapY) + cellH / 2;
+      const masked = j > i;
+      roundRect(cx, cy, cellW, cellH, 5);
+      if (masked) {
+        ctx.fillStyle = 'rgba(252, 98, 85, 0.14)';
+        ctx.fill();
+        ctx.setLineDash([3, 2.5]);
+        ctx.strokeStyle = 'rgba(252, 98, 85, 0.65)';
+        ctx.lineWidth = 1.1;
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = '#FC6255';
+        ctx.font = '600 12px "JetBrains Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('−∞', cx, cy + 0.5);
+      } else {
+        ctx.fillStyle = 'rgba(92, 208, 179, 0.24)';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(92, 208, 179, 0.72)';
+        ctx.lineWidth = 1.1;
+        ctx.stroke();
+        ctx.fillStyle = '#5CD0B3';
+        ctx.font = '600 12px "JetBrains Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('0', cx, cy + 0.5);
+      }
+    }
+  }
+  ctx.restore();
+
+  // Dashed yellow vertical link from Causal Mask -> Parallel Decoder
+  const linkA = Math.max(maskA, modAlpha('train-dec'));
+  ctx.save();
+  ctx.setLineDash([4, 3.5]);
+  drawFlashLine(580, 265, 580, 306, [244, 211, 72], linkA * 0.85, 1.8, pDec);
+  ctx.restore();
+  drawArrowHead(580, 306, Math.PI / 2, [244, 211, 72], 6.5, linkA * 0.9);
+
+  // --- 2B. CENTER BOTTOM: PARALLEL TEACHER FORCING DECODER ---
+  const decA = modAlpha('train-dec');
+  const decCols = [485, 580, 675];
+  // 3 parallel upward input arrows from [⟨bos⟩, y_1, y_2]
+  for (let i = 0; i < 3; i++) {
+    drawFlashLine(decCols[i], 460, decCols[i], 442, [252, 98, 85], decA * 0.85, 1.8, pDec);
+    drawArrowHead(decCols[i], 442, -Math.PI / 2, [252, 98, 85], 6, decA * 0.9);
+  }
+  // Live Causal Self-Attention web inside Parallel Decoder
+  drawAttentionWeb(decCols, 422, 326, tf.decSA, decA, pDec, isFoc('train-dec'), null);
+
+  // --- 3. RIGHT: PARALLEL CROSS-ENTROPY LOSS ---
+  const lossA = modAlpha('train-loss');
+  const outYs = [342, 374, 406];
+  for (let i = 0; i < 3; i++) {
+    drawBezierFlash([745, outYs[i], 805, outYs[i], 805, rowYs[i], 868, rowYs[i]], [131, 193, 103], Math.max(decA, lossA) * 0.78, 1.9, pLoss);
+    drawArrowHead(868, rowYs[i], 0, [131, 193, 103], 6.5, Math.max(decA, lossA) * 0.85);
+  }
+
+  // Draw 3 simultaneous per-token loss rows inside train-loss
+  const P = tf.preset;
+  ctx.save();
+  ctx.globalAlpha = lossA;
+  for (let t = 0; t < 3; t++) {
+    const ry = rowYs[t];
+    const prob = tf.tokenTargetProbs[t];
+    const loss = tf.tokenLosses[t];
+    roundRect(995, ry, 224, 54, 8);
+    ctx.fillStyle = 'rgba(11, 15, 22, 0.78)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(131, 193, 103, 0.28)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    // Target label
+    ctx.fillStyle = '#E2E8F0';
+    ctx.font = '600 11.5px "JetBrains Mono", monospace';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(`t=${t + 1}: "${P.targetWords[t]}"`, 894, ry - 11);
+
+    // Loss readout on right
+    ctx.fillStyle = '#FC6255';
+    ctx.textAlign = 'right';
+    ctx.fillText(`ℓ=${loss.toFixed(2)}`, 1096, ry - 11);
+
+    // Probability bar
+    const bx = 894, by = ry + 9, bw = 148, bh = 8;
+    ctx.fillStyle = 'rgba(255,255,255,0.08)';
+    ctx.beginPath();
+    ctx.roundRect(bx, by - bh / 2, bw, bh, 4);
+    ctx.fill();
+    ctx.fillStyle = '#83C167';
+    ctx.beginPath();
+    ctx.roundRect(bx, by - bh / 2, Math.max(4, bw * prob), bh, 4);
+    ctx.fill();
+
+    ctx.fillStyle = '#83C167';
+    ctx.font = '600 10.5px "JetBrains Mono", monospace';
+    ctx.textAlign = 'right';
+    ctx.fillText(`${Math.round(prob * 100)}%`, 1096, ry + 10);
+  }
+  ctx.restore();
+
+  // --- 4. RED DASHED BACKPROPAGATION ARC (∇_θ ℒ) ---
+  const bpA = focus ? (focus === 'train-loss' ? 1 : 0.45) : 0.92;
+  // Loss bottom (995, 428) -> bottom highway Y=538 -> Encoder bottom (165, 428)
+  const bpMain1 = [995, 428, 995, 538, 860, 538, 768, 538];
+  const bpToDec = [768, 538, 768, 490, 768, 422, 745, 422];
+  const bpToEnc = [768, 538, 440, 538, 165, 538, 165, 428];
+
+  drawBezierFlash(bpMain1, [252, 98, 85], bpA, 2.2, pBack1, true);
+  drawBezierFlash(bpToDec, [252, 98, 85], bpA, 2.0, pBack2, true);
+  drawBezierFlash(bpToEnc, [252, 98, 85], bpA, 2.2, pBack2, true);
+  drawArrowHead(745, 422, Math.PI, [252, 98, 85], 7, bpA);
+  drawArrowHead(165, 428, -Math.PI / 2, [252, 98, 85], 7, bpA);
+}
+
+// ============================================================================
+// 4C. MODE 3: INFERENCE (AUTOREGRESSIVE DECODING + KV CACHE)
+// ============================================================================
+function renderInferCanvas() {
+  const { tf, clock, hoverMod, selectedMod } = state;
+  const focus = selectedMod || hoverMod;
+  const modAlpha = (id) => (!focus ? 1 : (focus === id ? 1 : 0.22));
+  const isFoc = (id) => focus === id;
+
+  // 6-second sequential autoregressive cycle:
+  // Enc [0..0.9], Step 1 [0.9..2.2], Arc 1 [2.0..2.7], Step 2 [2.6..3.9], Arc 2 [3.7..4.4], Step 3 [4.3..5.7]
+  const c = ((clock % 6) + 6) % 6;
+  const seg = (a, b) => (c >= a && c <= b ? (c - a) / (b - a) : -1);
+  const pEnc  = seg(0.0, 0.95);
+  const pS0   = seg(0.95, 2.15);
+  const pArc1 = seg(2.0, 2.75);
+  const pS1   = seg(2.65, 3.85);
+  const pArc2 = seg(3.7, 4.45);
+  const pS2   = seg(4.35, 5.75);
+  const activeStep = c < 2.65 ? 0 : (c < 4.35 ? 1 : 2);
+
+  // Module glass plates
+  for (const [id, m] of Object.entries(INFER_MODS)) {
+    const foc = isFoc(id);
+    const a = modAlpha(id);
+    const isLiveStep = !focus && id === `infer-step-${activeStep}`;
+    ctx.save();
+    ctx.globalAlpha = a;
+    roundRect(m.x, m.y, m.w, m.h, 12);
+    ctx.fillStyle = foc ? 'rgba(244, 211, 72, 0.08)' : (isLiveStep ? 'rgba(244, 211, 72, 0.04)' : 'rgba(18, 24, 36, 0.68)');
+    ctx.fill();
+    ctx.lineWidth = foc ? 2.1 : (isLiveStep ? 1.5 : 1.1);
+    ctx.strokeStyle = foc ? '#F4D348' : (isLiveStep ? 'rgba(244, 211, 72, 0.55)' : 'rgba(148, 163, 184, 0.24)');
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // --- 1. TOP LEFT: ENCODER (RUN ONCE) ---
+  const encA = modAlpha('infer-enc');
+  for (let i = 0; i < 3; i++) {
+    drawMiniVec(132, 66 + i * 20, tf.X0[i], [88, 196, 221], encA, 3.6, 10);
+  }
+  drawFlashLine(196, 86, 266, 86, [88, 196, 221], encA * 0.85, 2.0, pEnc);
+  drawArrowHead(266, 86, 0, [88, 196, 221], 6.5, encA * 0.9);
+  // Cached K_enc, V_enc glowing pill inside infer-enc
+  ctx.save();
+  ctx.globalAlpha = encA;
+  roundRect(370, 86, 180, 44, 8);
+  ctx.fillStyle = 'rgba(88, 196, 221, 0.14)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(92, 208, 179, 0.65)';
+  ctx.lineWidth = 1.3;
+  ctx.stroke();
+  ctx.restore();
+
+  // --- 2. TOP RIGHT: KV CACHE BANK ---
+  const kvA = modAlpha('infer-kv');
+  ctx.save();
+  ctx.globalAlpha = kvA;
+  for (let slot = 0; slot < 3; slot++) {
+    const sx = 640 + slot * 136;
+    const filled = slot <= activeStep || !state.playing;
+    roundRect(sx, 93, 118, 42, 8);
+    ctx.fillStyle = filled ? 'rgba(88, 196, 221, 0.15)' : 'rgba(15, 23, 42, 0.55)';
+    ctx.fill();
+    ctx.strokeStyle = filled ? (slot === activeStep ? '#F4D348' : 'rgba(92, 208, 179, 0.72)') : 'rgba(100, 116, 139, 0.28)';
+    ctx.lineWidth = slot === activeStep ? 1.8 : 1.1;
+    if (!filled) ctx.setLineDash([3, 3]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    // Mini K (blue) and V (teal) bars inside slot
+    if (filled) {
+      roundRect(sx - 25, 93, 44, 22, 4);
+      ctx.fillStyle = 'rgba(88, 196, 221, 0.28)';
+      ctx.fill();
+      roundRect(sx + 25, 93, 44, 22, 4);
+      ctx.fillStyle = 'rgba(92, 208, 179, 0.28)';
+      ctx.fill();
+    }
+    ctx.fillStyle = filled ? '#E2E8F0' : '#64748B';
+    ctx.font = '600 11px "JetBrains Mono", monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(`K${slot + 1}`, sx - 25, 93.5);
+    ctx.fillText(`V${slot + 1}`, sx + 25, 93.5);
+  }
+  ctx.restore();
+
+  // --- 3. CACHED K_enc, V_enc FAN-OUT TO ALL 3 DECODING STEPS ---
+  const stepXs = [205, 580, 955];
+  const stepProgs = [pS0, pS1, pS2];
+  for (let s = 0; s < 3; s++) {
+    const a = Math.max(encA * 0.55, modAlpha(`infer-step-${s}`) * 0.65);
+    drawBezierFlash([370, 130, 370, 175, stepXs[s], 165, stepXs[s], 212], [92, 208, 179], a, 1.4, stepProgs[s], true);
+    drawArrowHead(stepXs[s], 212, Math.PI / 2, [92, 208, 179], 5.5, a);
+  }
+
+  // --- 4. STEP-BY-STEP AUTOREGRESSIVE DECODING CARDS ---
+  const P = tf.preset;
+  for (let s = 0; s < 3; s++) {
+    const sx = stepXs[s];
+    const sa = modAlpha(`infer-step-${s}`);
+    const prog = stepProgs[s];
+    const weights = tf.decSA.avgWeights[s]; // row s attends to 0..s
+
+    // Predicted output pill at Y=276
+    const predWord = tf.predWords[s];
+    const predPct = Math.round(tf.predProbs[s] * 100);
+    ctx.save();
+    ctx.globalAlpha = sa;
+    roundRect(sx, 276, 178, 34, 17);
+    ctx.fillStyle = 'rgba(131, 193, 103, 0.16)';
+    ctx.fill();
+    ctx.strokeStyle = '#83C167';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.fillStyle = '#83C167';
+    ctx.font = '700 12.5px "JetBrains Mono", monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(`ŷ${s + 1} = "${predWord}" (${predPct}%)`, sx, 276.5);
+
+    // Growing KV Cache slots inside step card (s+1 blocks at Y=342)
+    const count = s + 1;
+    const bw = 62, bh = 30, bgap = 10;
+    const startX = sx - ((count - 1) * (bw + bgap)) / 2;
+    const qX = sx, qY = 404;
+
+    for (let k = 0; k < count; k++) {
+      const kx = startX + k * (bw + bgap);
+      const ky = 342;
+      const isNew = k === s;
+      // Attention ray from single q_t (qX, qY-12) up to cached K_k (kx, ky+15)
+      const w = weights[k];
+      drawBezierFlash([qX, qY - 12, qX, (qY + ky) / 2, kx, (qY + ky) / 2, kx, ky + 16], isNew ? [244, 211, 72] : [88, 196, 221], sa * (0.28 + 0.72 * w), 1.0 + 2.2 * w, prog);
+
+      roundRect(kx, ky, bw, bh, 6);
+      ctx.fillStyle = isNew ? 'rgba(244, 211, 72, 0.14)' : 'rgba(88, 196, 221, 0.16)';
+      ctx.fill();
+      ctx.strokeStyle = isNew ? '#F4D348' : 'rgba(92, 208, 179, 0.75)';
+      ctx.lineWidth = isNew ? 1.6 : 1.15;
+      if (isNew) ctx.setLineDash([3, 2]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.fillStyle = isNew ? '#F4D348' : '#5CD0B3';
+      ctx.font = '600 10.5px "JetBrains Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(`K${k + 1},V${k + 1}`, kx, ky + 0.5);
+    }
+
+    // Arrow from KV attention summary up to predicted output pill
+    drawFlashLine(sx, 326, sx, 294, [131, 193, 103], sa * 0.78, 1.7, prog);
+    drawArrowHead(sx, 294, -Math.PI / 2, [131, 193, 103], 5.5, sa * 0.85);
+
+    // Single new query q_{s+1} node at (qX, qY)
+    roundRect(qX, qY, 82, 24, 6);
+    ctx.fillStyle = 'rgba(252, 98, 85, 0.18)';
+    ctx.fill();
+    ctx.strokeStyle = '#FC6255';
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+    ctx.fillStyle = '#FC6255';
+    ctx.font = '600 11.5px "JetBrains Mono", monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(`q${s + 1} (1×d)`, qX, qY + 0.5);
+
+    // Input arrow from bottom token -> q_{s+1}
+    drawFlashLine(sx, 434, sx, 417, [252, 98, 85], sa * 0.8, 1.5, prog);
+    drawArrowHead(sx, 417, -Math.PI / 2, [252, 98, 85], 5, sa * 0.85);
+
+    // Bottom input token pill at Y=448
+    const inTok = s === 0 ? P.tgtWords[0] : tf.predWords[s - 1];
+    roundRect(sx, 448, 148, 26, 6);
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+    ctx.fill();
+    ctx.strokeStyle = s === 0 ? 'rgba(148, 163, 184, 0.35)' : 'rgba(244, 211, 72, 0.55)';
+    ctx.lineWidth = 1.1;
+    ctx.stroke();
+    ctx.fillStyle = s === 0 ? '#E2E8F0' : '#F4D348';
+    ctx.font = '600 11.5px "JetBrains Mono", monospace';
+    ctx.fillText(s === 0 ? `In: ${inTok}` : `In: ŷ${s} "${inTok}"`, sx, 448.5);
+    ctx.restore();
+  }
+
+  // --- 5. YELLOW AUTOREGRESSIVE FEEDBACK ARCS (Step 1 -> Step 2 -> Step 3) ---
+  const arc1A = Math.max(modAlpha('infer-step-0'), modAlpha('infer-step-1'));
+  const arc2A = Math.max(modAlpha('infer-step-1'), modAlpha('infer-step-2'));
+  const arc1Pts = [350, 276, 408, 276, 376, 448, 435, 448];
+  const arc2Pts = [725, 276, 783, 276, 751, 448, 810, 448];
+
+  drawBezierFlash(arc1Pts, [244, 211, 72], arc1A * 0.92, 2.3, pArc1);
+  drawArrowHead(435, 448, 0, [244, 211, 72], 7.5, arc1A);
+  drawBezierFlash(arc2Pts, [244, 211, 72], arc2A * 0.92, 2.3, pArc2);
+  drawArrowHead(810, 448, 0, [244, 211, 72], 7.5, arc2A);
+}
+
+// ============================================================================
+// 5. CRISP LATEX OVERLAY LABELS (Zero ASCII Underscores!)
+// ============================================================================
+const overlayEl = document.getElementById('overlayLabels');
+const topToast  = document.getElementById('topToast');
+
+function rebuildLabels() {
+  overlayEl.innerHTML = '';
+  if (state.mode === 'train') {
+    rebuildTrainLabels();
+  } else if (state.mode === 'infer') {
+    rebuildInferLabels();
+  } else {
+    rebuildArchLabels();
+  }
+}
+
+function makeLabelPlacer() {
+  return (x, y, html, modId = null, styleStr = '') => {
+    const d = document.createElement('div');
+    d.className = `m-lbl ${modId ? 'interactive' : ''}`;
+    d.style.left = `${(x / W) * 100}%`;
+    d.style.top  = `${(y / H) * 100}%`;
+    if (styleStr) d.style.cssText += ';' + styleStr;
+    d.innerHTML = html;
+    if (modId) {
+      d.addEventListener('click', (e) => { e.stopPropagation(); toggleMod(modId); });
+      d.addEventListener('mouseenter', () => { state.hoverMod = modId; renderCanvas(); });
+      d.addEventListener('mouseleave', () => { state.hoverMod = null; renderCanvas(); });
+    }
+    overlayEl.appendChild(d);
+  };
+}
+
+function rebuildArchLabels() {
+  const { preset, probsAll } = state.tf;
+  const put = makeLabelPlacer();
+
+  // Tower Titles (cleanly anchored above each dashed frame with generous dark clearance!)
+  put(ENC_X - 132, 92, `<span style="font-size:12.5px;font-weight:600;color:var(--blue);letter-spacing:0.06em">ENCODER</span> <span class="math" style="color:var(--muted);font-size:13px">&times; <i>N</i></span>`);
+  put(DEC_X - 246, 94, `<span style="font-size:12.5px;font-weight:600;color:var(--teal);letter-spacing:0.06em">DECODER</span> <span class="math" style="color:var(--muted);font-size:13px">&times; <i>N</i></span>`);
+
+  // Encoder Input Tokens & Math Subscripts
+  preset.srcWords.forEach((w, i) => {
+    put(ENC_COLS[i], 556, `<span class="math" style="color:var(--blue);font-size:14.5px"><i>x</i><sub>${i + 1}</sub></span> <span class="mono" style="color:var(--ink);font-size:12px">"${w}"</span>`, 'enc-pe');
+  });
+  put(ENC_X - 208, 518, `<span class="math" style="color:var(--blue);font-size:12.5px">Embed + <i>PE</i></span>`, 'enc-pe');
+
+  // Decoder Input Tokens
+  preset.tgtWords.forEach((w, i) => {
+    put(DEC_COLS[i], 556, `<span class="math" style="color:var(--red);font-size:14.5px"><i>y</i><sub>${i}</sub></span> <span class="mono" style="color:var(--ink);font-size:12px">"${w}"</span>`, 'dec-pe');
+  });
+  put(DEC_X + 216, 518, `<span class="math" style="color:var(--red);font-size:12.5px">Shifted + <i>PE</i></span>`, 'dec-pe');
+
+  // Encoder Sub-Layer Labels (positioned cleanly inside/beside each module with zero collision!)
+  put(ENC_X, 382, `<span style="font-size:11.5px;font-weight:600;color:rgba(241,245,249,0.92);background:rgba(11,13,17,0.72);padding:2px 8px;border-radius:5px">Multi-Head Self-Attention</span>`, 'enc-sa');
+  put(ENC_X, 306, `<span style="font-size:11px;color:var(--yellow);font-weight:500">Add &amp; LayerNorm</span>`, 'enc-ln1');
+  put(ENC_X, 218, `<span style="font-size:11.5px;font-weight:600;color:rgba(241,245,249,0.92);background:rgba(11,13,17,0.72);padding:2px 8px;border-radius:5px">Feed-Forward <span class="math" style="color:#C084FC">(4&rarr;6&rarr;4)</span></span>`, 'enc-ffn');
+  put(ENC_X - 188, 144, `<span class="math" style="color:var(--teal);font-size:14.5px"><i>H</i><sub>enc</sub></span>`, 'enc-ln2');
+
+  // Central Bridge Labels (K in Blue, V in Teal!)
+  put(578, 128, `<span class="math" style="color:var(--blue);font-size:15px"><i>K</i></span> <span style="font-size:11px;color:var(--ink-dim)">(Keys)</span>`, 'kv-bridge');
+  put(562, 168, `<span class="math" style="color:var(--teal);font-size:15px"><i>V</i></span> <span style="font-size:11px;color:var(--ink-dim)">(Values)</span>`, 'kv-bridge');
+  put(580, 232, `<span style="font-size:11px;color:var(--ink-dim);background:rgba(11,13,17,0.78);padding:2px 7px;border-radius:5px;border:1px solid rgba(92,208,179,0.28)">Cross-Attn Bridge</span>`, 'kv-bridge');
+  put(DEC_X - 182, 330, `<span class="math" style="color:var(--red);font-size:14.5px"><i>Q</i></span>`, 'dec-ca');
+
+  // Decoder Sub-Layer Labels
+  put(DEC_X, 422, `<span style="font-size:11.5px;font-weight:600;color:rgba(241,245,249,0.92);background:rgba(11,13,17,0.75);padding:2px 8px;border-radius:5px">Masked Self-Attention <span class="math" style="color:var(--red)">(&minus;&infin;)</span></span>`, 'dec-sa');
+  put(DEC_X, 356, `<span style="font-size:11px;color:var(--yellow);font-weight:500">Add &amp; LayerNorm</span>`, 'dec-ln1');
+  put(DEC_X, 284, `<span style="font-size:11.5px;font-weight:600;color:rgba(241,245,249,0.92);background:rgba(11,13,17,0.75);padding:2px 8px;border-radius:5px">Cross-Attention <span class="math">(<span style="color:var(--red)"><i>Q</i></span>,<span style="color:var(--blue)"><i>K</i></span>,<span style="color:var(--teal)"><i>V</i></span>)</span></span>`, 'dec-ca');
+  put(DEC_X, 216, `<span style="font-size:11px;color:var(--yellow);font-weight:500">Add &amp; LayerNorm</span>`, 'dec-ln2');
+  put(DEC_X, 148, `<span style="font-size:11.5px;font-weight:600;color:rgba(241,245,249,0.92);background:rgba(11,13,17,0.72);padding:2px 8px;border-radius:5px">Feed-Forward <span class="math" style="color:#C084FC">(4&rarr;6&rarr;4)</span></span>`, 'dec-ffn');
+  put(DEC_X + 190, 94, `<span class="math" style="color:var(--teal);font-size:14.5px"><i>H</i><sub>dec</sub></span>`, 'dec-ln3');
+
+  // Output Softmax Vocab Labels
+  const finalProbs = probsAll[2];
+  const bestIdx = finalProbs.indexOf(Math.max(...finalProbs));
+  preset.vocab.forEach((tok, v) => {
+    const ox = DEC_X + (v - 1.5) * 72;
+    const isBest = v === bestIdx;
+    put(ox, 16, `<span class="mono" style="font-size:12px;font-weight:${isBest ? 700 : 500};color:${isBest ? 'var(--green)' : 'var(--ink-dim)'}">"${tok}"</span>`, 'output');
+  });
+  put(DEC_X - 226, 42, `<span style="font-size:11.5px;color:var(--green);font-weight:600">Linear + Softmax</span>`, 'output');
+}
+
+function rebuildTrainLabels() {
+  const { tf } = state;
+  const P = tf.preset;
+  const put = makeLabelPlacer();
+
+  // Column Section Titles
+  put(165, 62, `<span style="font-size:12px;font-weight:650;color:var(--blue);letter-spacing:0.05em">1. PARALLEL ENCODER</span>`, 'train-enc');
+  put(580, 62, `<span style="font-size:12px;font-weight:650;color:var(--yellow);letter-spacing:0.05em">2. TEACHER FORCING</span> <span style="font-size:11px;font-weight:600;color:#0B0D11;background:var(--yellow);padding:2px 8px;border-radius:999px;margin-left:6px">O(1) Parallel</span>`, 'train-dec');
+  put(995, 62, `<span style="font-size:12px;font-weight:650;color:var(--green);letter-spacing:0.05em">3. PARALLEL LOSS</span>`, 'train-loss');
+
+  // Left: Encoder Parallel
+  put(165, 134, `<span style="font-size:11.5px;font-weight:600;color:var(--blue)">Encoder (&times;<i>N</i>) · 1 Pass</span>`, 'train-enc');
+  const rowYs = [192, 268, 344];
+  P.srcWords.forEach((w, i) => {
+    put(102, rowYs[i], `<span class="math" style="color:var(--blue);font-size:13.5px"><i>x</i><sub>${i + 1}</sub></span> <span class="mono" style="color:var(--ink);font-size:11.5px">"${w}"</span>`, 'train-enc');
+  });
+  put(165, 404, `<span class="math" style="color:var(--teal);font-size:13px"><i>H</i><sub>enc</sub></span> <span style="font-size:11px;color:var(--ink-dim)">(3&times;4) &rarr; <i>K</i>, <i>V</i></span>`, 'train-enc');
+
+  // Bridge Label
+  put(348, 286, `<span class="math" style="font-size:12.5px;background:rgba(11,13,17,0.82);padding:2px 7px;border-radius:5px;border:1px solid rgba(92,208,179,0.28)"><span style="color:var(--blue)"><i>K</i><sub>enc</sub></span>, <span style="color:var(--teal)"><i>V</i><sub>enc</sub></span></span>`, 'train-enc');
+
+  // Center Top: 3x3 Causal Mask Labels
+  const colXs = [487, 530, 573];
+  const maskRowYs = [159, 194, 229];
+  for (let i = 0; i < 3; i++) {
+    put(colXs[i], 124, `<span class="math" style="color:var(--ink-dim);font-size:12px"><i>y</i><sub>${i}</sub></span>`, 'train-mask');
+    put(442, maskRowYs[i], `<span class="math" style="color:var(--ink-dim);font-size:12px"><i>y</i><sub>${i}</sub></span>`, 'train-mask');
+  }
+  put(666, 134, `<span style="font-size:11.5px;font-weight:650;color:var(--ink)">Causal Mask</span>`, 'train-mask');
+  put(666, 166, `<span class="mono" style="font-size:11px;color:var(--teal)">0 Visible (j&le;i)</span>`, 'train-mask');
+  put(666, 194, `<span class="mono" style="font-size:11px;color:var(--red)">&minus;&infin; Masked (j&gt;i)</span>`, 'train-mask');
+  put(666, 226, `<span style="font-size:10.5px;color:var(--yellow)">Inspect &rarr;</span>`, 'train-mask');
+
+  // Mask -> Decoder link
+  put(618, 284, `<span class="mono" style="font-size:10.5px;color:var(--yellow)">+ Mask</span>`, 'train-mask');
+
+  // Center Bottom: Parallel Decoder & Target Inputs
+  put(580, 374, `<span style="font-size:11.5px;font-weight:650;color:var(--ink);background:rgba(11,13,17,0.82);padding:3px 10px;border-radius:6px;border:1px solid rgba(244,211,72,0.32)">Parallel Decoder (&times;<i>N</i>)</span>`, 'train-dec');
+  const decCols = [485, 580, 675];
+  P.tgtWords.forEach((w, i) => {
+    put(decCols[i], 478, `<span class="math" style="color:var(--red);font-size:13.5px"><i>y</i><sub>${i}</sub></span> <span class="mono" style="color:var(--ink);font-size:11.5px">"${w}"</span>`, 'train-dec');
+  });
+
+  // Gap: Parallel Softmax
+  put(806, 224, `<span style="font-size:10.5px;color:var(--green);background:rgba(11,13,17,0.8);padding:2px 6px;border-radius:4px">Parallel Softmax</span>`, 'train-loss');
+
+  // Right: Parallel Cross-Entropy Loss
+  put(995, 134, `<span style="font-size:11.5px;font-weight:650;color:var(--green)">Cross-Entropy Loss (All t)</span>`, 'train-loss');
+  put(995, 404, `<span class="math" style="color:var(--yellow);font-size:13.5px">&#x2112; = &minus;&Sigma; log <i>P</i> = <b class="mono">${tf.totalLoss.toFixed(2)}</b></span>`, 'train-loss');
+
+  // Bottom Backprop Highway
+  put(580, 540, `<span style="font-size:11.5px;font-weight:600;color:var(--red);background:rgba(11,13,17,0.92);padding:4px 12px;border-radius:999px;border:1px dashed rgba(252,98,85,0.55)">Backprop <span class="math">&nabla;<sub>&theta;</sub>&#x2112;</span> · Updates Encoder &amp; Decoder in 1 Step</span>`, 'train-loss');
+}
+
+function rebuildInferLabels() {
+  const put = makeLabelPlacer();
+
+  // Top Left: Encoder (Run Once)
+  put(158, 49, `<span style="font-size:11.5px;font-weight:650;color:var(--blue)">Encoder · Run Once</span>`, 'infer-enc');
+  put(370, 86, `<span class="math" style="font-size:13.5px"><span style="color:var(--blue)"><i>K</i><sub>enc</sub></span>, <span style="color:var(--teal)"><i>V</i><sub>enc</sub></span></span> <span style="font-size:11px;color:var(--ink-dim)">(Cached)</span>`, 'infer-enc');
+
+  // Top Right: KV Cache Bank
+  put(702, 52, `<span style="font-size:11.5px;font-weight:650;color:var(--teal)">Decoder Self-Attn KV Cache</span>`, 'infer-kv');
+  put(1002, 52, `<span class="mono" style="font-size:10.5px;color:var(--yellow)">Inspect Cache &rarr;</span>`, 'infer-kv');
+
+  // Mid conduit label
+  put(310, 168, `<span style="font-size:10.5px;color:var(--teal);background:rgba(11,13,17,0.82);padding:2px 7px;border-radius:4px">Reuse K<sub>enc</sub>, V<sub>enc</sub></span>`, 'infer-enc');
+
+  // Step Cards
+  const stepXs = [205, 580, 955];
+  for (let s = 0; s < 3; s++) {
+    const sx = stepXs[s];
+    const modId = `infer-step-${s}`;
+    put(sx - 88, 232, `<span style="font-size:12px;font-weight:700;color:var(--ink)">Step ${s + 1}</span>`, modId);
+    put(sx + 74, 232, `<span style="font-size:10.5px;font-weight:600;color:var(--red);background:rgba(252,98,85,0.14);padding:2px 7px;border-radius:5px;border:1px solid rgba(252,98,85,0.35)">Only <span class="math"><i>q</i><sub>${s + 1}</sub></span></span>`, modId);
+    put(sx, 314, `<span class="mono" style="font-size:10px;color:var(--ink-dim)">KV Cache: ${s + 1} step${s > 0 ? 's' : ''} (${s + 1}&times;d<sub>k</sub>)</span>`, modId);
+  }
+
+  // Yellow Feedback Arc Labels
+  put(392, 360, `<span class="math" style="font-size:13px;font-weight:700;color:var(--yellow);background:rgba(11,13,17,0.88);padding:2px 7px;border-radius:999px;border:1px solid rgba(244,211,72,0.45)"><span class="mhat"><i>y</i></span><sub>1</sub></span>`, 'infer-step-0');
+  put(767, 360, `<span class="math" style="font-size:13px;font-weight:700;color:var(--yellow);background:rgba(11,13,17,0.88);padding:2px 7px;border-radius:999px;border:1px solid rgba(244,211,72,0.45)"><span class="mhat"><i>y</i></span><sub>2</sub></span>`, 'infer-step-1');
+
+  // Bottom Complexity Note
+  put(580, 536, `<span style="font-size:11.5px;color:var(--ink-dim);background:rgba(16,20,28,0.88);padding:5px 14px;border-radius:999px;border:1px solid rgba(148,163,184,0.22)">Autoregressive <span class="mono" style="color:var(--yellow)">O(T)</span> steps · <span style="color:var(--teal)">KV Cache</span> reuses past (K, V), computing 1 <span class="math" style="color:var(--red)"><i>q</i><sub><i>t</i></sub></span> and appending (k<sub>t</sub>, v<sub>t</sub>) per step</span>`);
+}
+
+function updateToast() {
+  const m = state.hoverMod || state.selectedMod;
+  const mods = activeMods();
+  topToast.style.left = state.mode === 'arch' ? '25.5%' : '50%';
+  if (m && mods[m]) {
+    const hints = {
+      'enc-pe':    'Input Embeddings + Sinusoidal PE — click to inspect sin/cos waves & vector sum',
+      'enc-sa':    'Encoder Bidirectional Self-Attention — every source token attends to all others',
+      'enc-ln1':   'Residual Skip + LayerNorm — stabilizes activations and preserves gradient flow',
+      'enc-ffn':   'Position-wise FFN (4 → 6 ReLU → 4) — independent nonlinear feature transform',
+      'enc-ln2':   'Encoder Final States H_enc — projected into K, V for the Decoder',
+      'kv-bridge': 'Cross-Attention Bridge — Encoder runs once and supplies K, V to the Decoder',
+      'dec-pe':    'Shifted Target Embeddings + Sinusoidal PE',
+      'dec-sa':    'Decoder Causal Masked Self-Attention — masks future tokens with −∞',
+      'dec-ln1':   'Decoder Residual Skip + LayerNorm',
+      'dec-ca':    'Cross-Attention — Decoder Queries attend to Encoder Keys & Values',
+      'dec-ln2':   'Decoder Residual Skip + LayerNorm',
+      'dec-ffn':   'Decoder Position-wise FFN (4 → 6 ReLU → 4)',
+      'dec-ln3':   'Decoder Final Hidden States H_dec',
+      'output':    'Linear Projection + Softmax — predicts the next target token probabilities',
+      'train-enc':  'Training: Encoder encodes all source tokens in parallel into H_enc',
+      'train-mask': '3×3 Lower-Triangular Causal Mask — sets future positions to −∞ to block leakage',
+      'train-dec':  'Parallel Teacher Forcing — entire target sequence runs in O(1) parallel forward pass',
+      'train-loss': 'Parallel Cross-Entropy Loss — computes −log P(y_t) for all steps & backprops once',
+      'infer-enc':  'Inference: Encoder runs once and caches K_enc, V_enc for all decode steps',
+      'infer-kv':   'KV Cache stores past (K, V) pairs — click to inspect cache shapes & compute savings',
+      'infer-step-0': 'Step 1: Feed ⟨bos⟩, compute only q₁, cache (K₁, V₁), predict ŷ₁',
+      'infer-step-1': 'Step 2: Feed ŷ₁, compute only q₂, reuse K₁, V₁ & append (K₂, V₂), predict ŷ₂',
+      'infer-step-2': 'Step 3: Feed ŷ₂, compute only q₃, reuse K₁..₂, V₁..₂ & append (K₃, V₃), predict ŷ₃'
+    };
+    topToast.textContent = hints[m] || '';
+    topToast.classList.add('show');
+  } else {
+    topToast.classList.remove('show');
+  }
+}
+
+// ============================================================================
+// 6. CANVAS HIT-TESTING
+// ============================================================================
+function hitModule(clientX, clientY) {
+  const r = canvas.getBoundingClientRect();
+  const lx = ((clientX - r.left) / r.width) * W;
+  const ly = ((clientY - r.top) / r.height) * H;
+  const mods = activeMods();
+  for (const [id, m] of Object.entries(mods)) {
+    if (Math.abs(lx - m.x) <= m.w * 0.52 && Math.abs(ly - m.y) <= m.h * 0.56) return id;
+  }
+  return null;
+}
+
+function toggleMod(id) {
+  if (state.selectedMod === id) {
+    state.selectedMod = null;
+    state.hoverAttnCell = null;
+  } else {
+    state.selectedMod = id;
+    state.hoverAttnCell = null;
+    if (state.headView === '0' || state.headView === '1') state.inspectHead = Number(state.headView);
+  }
+  renderCanvas();
+  renderPanel();
+}
+
+canvas.addEventListener('mousemove', (e) => {
+  const id = hitModule(e.clientX, e.clientY);
+  canvas.style.cursor = id ? 'pointer' : 'default';
+  if (id !== state.hoverMod) {
+    state.hoverMod = id;
+    renderCanvas();
+  }
+});
+canvas.addEventListener('mouseleave', () => {
+  if (state.hoverMod) {
+    state.hoverMod = null;
+    renderCanvas();
+  }
+});
+canvas.addEventListener('click', (e) => {
+  const id = hitModule(e.clientX, e.clientY);
+  if (id) toggleMod(id);
+  else if (state.selectedMod) {
+    state.selectedMod = null;
+    state.hoverAttnCell = null;
+    renderCanvas();
+    renderPanel();
+  }
+});
+
+// ============================================================================
+// 7. ON-DEMAND MANIM MATHEMATICAL INSPECTION PANEL
+// ============================================================================
+const inspectPanel = document.getElementById('inspectPanel');
+const panelTitle   = document.getElementById('panelTitle');
+const panelBody    = document.getElementById('panelBody');
+
+function cStyle(v, maxAbs = 1.5, pos = [88, 196, 221]) {
+  const rgb = manimRGB(v, maxAbs, pos, [252, 98, 85]);
+  const bright = Math.abs(v) / maxAbs > 0.56;
+  return `background:${rgbA(rgb, 0.92)};color:${bright ? '#071018' : '#E2E8F0'}`;
+}
+
+function htmlMat(M, cls = '', maxAbs = 1.6, pos = [88, 196, 221], cellFn = null) {
+  const cols = M[0].length;
+  let s = '';
+  for (let i = 0; i < M.length; i++) {
+    for (let j = 0; j < cols; j++) {
+      const v = M[i][j];
+      const extra = cellFn ? cellFn(i, j, v) : {};
+      const masked = v === -Infinity;
+      const st = masked ? '' : cStyle(v, maxAbs, pos);
+      const txt = extra.text ?? (masked ? '−∞' : v.toFixed(2));
+      s += `<div class="mcell ${masked ? 'masked' : ''} ${extra.cls || ''}" ${extra.attrs || ''} style="${st}">${txt}</div>`;
+    }
+  }
+  return `<div class="bmat ${cls}" style="grid-template-columns:repeat(${cols}, auto)">${s}</div>`;
+}
+
+// Manim Sinusoidal Positional Encoding SVG Plot (strictly <tspan font-style="italic">, never HTML <i> inside SVG!)
+function svgSinusoidPlot(peMat, activePos) {
+  const sw = 230, sh = 112;
+  const xOf = p => 22 + (p / 2.2) * (sw - 38);
+  const yOf = v => sh * 0.5 - v * 36;
+  const colors = ['#58C4DD', '#5CD0B3', '#F4D348', '#FC6255'];
+  let paths = '';
+  for (let d = 0; d < 4; d++) {
+    const pair = Math.floor(d / 2);
+    let pathD = '';
+    for (let k = 0; k <= 40; k++) {
+      const pos = (k / 40) * 2.2;
+      const ang = pos / Math.pow(10000, (2 * pair) / D_MODEL);
+      const val = (d % 2 === 0 ? Math.sin(ang) : Math.cos(ang));
+      pathD += `${k === 0 ? 'M' : 'L'}${xOf(pos).toFixed(1)},${yOf(val).toFixed(1)}`;
+    }
+    paths += `<path d="${pathD}" fill="none" stroke="${colors[d]}" stroke-width="1.6" stroke-opacity="0.82"/>`;
+  }
+  const px = xOf(activePos).toFixed(1);
+  return `
+    <svg width="${sw}" height="${sh}" viewBox="0 0 ${sw} ${sh}" style="overflow:visible">
+      <line x1="18" y1="${sh/2}" x2="${sw - 8}" y2="${sh/2}" stroke="#475569" stroke-width="1.1"/>
+      <line x1="22" y1="12" x2="22" y2="${sh - 12}" stroke="#475569" stroke-width="1.1"/>
+      <line x1="${px}" y1="14" x2="${px}" y2="${sh - 14}" stroke="#F4D348" stroke-width="1.4" stroke-dasharray="3,2.5"/>
+      ${paths}
+      <text x="${px}" y="${sh - 1}" text-anchor="middle" font-size="10.5" fill="#F4D348" font-family="Times New Roman, Georgia, serif"><tspan font-style="italic">pos</tspan> = ${activePos}</text>
+      <text x="28" y="14" font-size="10" fill="#94A3B8" font-family="Times New Roman, Georgia, serif">sin / cos(<tspan font-style="italic">pos</tspan> / 10000<tspan font-size="8" dy="-3">2i/d</tspan>)</text>
+    </svg>
+  `;
+}
+
+// Manim ReLU Coordinate Axes Plot (strictly <tspan>)
+function svgReLUAxes(preVec, postVec) {
+  const sw = 160, sh = 110;
+  const xOf = z => 16 + ((clamp(z, -1.8, 1.8) + 1.8) / 3.6) * (sw - 30);
+  const yOf = y => sh - 22 - (clamp(y, 0, 1.8) / 1.8) * (sh - 38);
+  const x0 = xOf(0).toFixed(1), y0 = yOf(0).toFixed(1);
+  const dots = preVec.map((z, idx) => {
+    const cx = xOf(z).toFixed(1), cy = yOf(postVec[idx]).toFixed(1);
+    const active = z > 0;
+    return `<circle cx="${cx}" cy="${cy}" r="3.8" fill="${active ? '#C084FC' : '#FC6255'}" stroke="#0B0D11" stroke-width="1"/>`;
+  }).join('');
+  return `
+    <svg width="${sw}" height="${sh}" viewBox="0 0 ${sw} ${sh}" style="overflow:visible">
+      <line x1="12" y1="${y0}" x2="${sw - 8}" y2="${y0}" stroke="#475569" stroke-width="1.1"/>
+      <line x1="${x0}" y1="12" x2="${x0}" y2="${sh - 12}" stroke="#475569" stroke-width="1.1"/>
+      <polyline points="16,${y0} ${x0},${y0} ${xOf(1.75).toFixed(1)},${yOf(1.75).toFixed(1)}" fill="none" stroke="#C084FC" stroke-width="2.2"/>
+      ${dots}
+      <text x="${Number(x0) + 6}" y="15" font-size="10.5" fill="#C084FC" font-family="Times New Roman, Georgia, serif">ReLU(<tspan font-style="italic">z</tspan>)</text>
+    </svg>
+  `;
+}
+
+function renderPanel() {
+  const mod = state.selectedMod;
+  if (!mod) {
+    inspectPanel.classList.remove('open');
+    return;
+  }
+  inspectPanel.classList.add('open');
+
+  const { tf, inspectHead, inspectToken, hoverAttnCell } = state;
+  const P = tf.preset;
+
+  // ---- 1. ATTENTION MODULES (Encoder SA, Decoder Masked SA, Cross-Attention) ----
+  if (mod === 'enc-sa' || mod === 'dec-sa' || mod === 'dec-ca') {
+    const isEnc = mod === 'enc-sa';
+    const isMask = mod === 'dec-sa';
+    const mha = isEnc ? tf.encSA : isMask ? tf.decSA : tf.decCA;
+    const h = mha.heads[inspectHead];
+    const qWords = isEnc ? P.srcWords : P.tgtWords;
+    const kWords = isMask ? P.tgtWords : P.srcWords;
+
+    const headSwitch = `
+      <span class="pill-group" style="margin-left:8px">
+        <button class="${inspectHead === 0 ? 'active' : ''}" data-ih="0" type="button">Head 1 (Semantic)</button>
+        <button class="${inspectHead === 1 ? 'active' : ''}" data-ih="1" type="button">Head 2 (Position)</button>
+      </span>
+    `;
+    const names = {
+      'enc-sa': ['Encoder Multi-Head Self-Attention', 'Each source token computes Q·Kᵀ with every other token to aggregate global context'],
+      'dec-sa': ['Decoder Masked Self-Attention', 'Upper-right future positions are set to −∞ so Softmax assigns strictly 0 weight'],
+      'dec-ca': ['Encoder–Decoder Cross-Attention', 'Decoder issues Queries to retrieve matching source tokens from Encoder Keys & Values']
+    }[mod];
+
+    panelTitle.innerHTML = `<span style="font-weight:650">${names[0]}</span>${headSwitch}<span class="panel-desc">${names[1]}</span>`;
+
+    // Transpose K (3x2) -> K^T (2x3)
+    const KT = [0, 1].map(d => [0, 1, 2].map(j => h.K[j][d]));
+    const hc = hoverAttnCell;
+
+    panelBody.innerHTML = `
+      <div class="matrix-eq">
+        <div class="mat-col">
+          <span class="mat-cap math" style="color:var(--red)"><i>Q</i> <span style="font-size:11px;color:var(--muted)">(${qWords.join(', ')})</span></span>
+          ${htmlMat(h.Q, 'c-red', 1.8, [252, 98, 85], (i) => ({ cls: hc && hc.i !== i ? 'dim' : (hc ? 'hl' : '') }))}
+        </div>
+        <span class="op-sym math">&times;</span>
+        <div class="mat-col">
+          <span class="mat-cap math" style="color:var(--blue)"><i>K</i><sup>&top;</sup> <span style="font-size:11px;color:var(--muted)">(${kWords.join(', ')})</span></span>
+          ${htmlMat(KT, 'c-blue', 1.8, [88, 196, 221], (_, j) => ({ cls: hc && hc.j !== j ? 'dim' : (hc ? 'hl' : '') }))}
+        </div>
+        <span class="op-sym math" style="font-size:14px">&divide;&radic;2 =</span>
+        <div class="mat-col">
+          <span class="mat-cap">Scaled Scores${isMask ? ' (+Mask)' : ''}</span>
+          ${htmlMat(h.scores, '', 2.4, [244, 211, 72], (i, j) => ({ cls: hc && (hc.i !== i || hc.j !== j) ? 'dim' : (hc ? 'hl' : '') }))}
+        </div>
+        <span class="op-sym math">&rarr;</span>
+        <div class="mat-col">
+          <span class="mat-cap math" style="color:var(--yellow)">softmax (&alpha;)</span>
+          ${htmlMat(h.weights, 'c-yellow', 1.0, [244, 211, 72], (i, j, v) => ({
+            cls: `interactive ${hc && (hc.i !== i || hc.j !== j) ? 'dim' : (hc ? 'hl' : '')}`,
+            attrs: `data-ai="${i}" data-aj="${j}"`,
+            text: `${Math.round(v * 100)}%`
+          }))}
+        </div>
+        <span class="op-sym math">&times;</span>
+        <div class="mat-col">
+          <span class="mat-cap math" style="color:var(--teal)"><i>V</i></span>
+          ${htmlMat(h.V, 'c-teal', 1.5, [92, 208, 179], (j) => ({ cls: hc && hc.j !== j ? 'dim' : (hc ? 'hl' : '') }))}
+        </div>
+        <span class="op-sym math">=</span>
+        <div class="mat-col">
+          <span class="mat-cap math" style="color:var(--teal)">Head<sub>${inspectHead + 1}</sub> Out</span>
+          ${htmlMat(h.out, 'c-teal', 1.5, [92, 208, 179], (i) => ({ cls: hc && hc.i !== i ? 'dim' : (hc ? 'hl' : '') }))}
+        </div>
+      </div>
+      <div class="panel-foot">
+        <span class="mono" style="font-size:12px;color:var(--ink)">
+          ${hc
+            ? `Query "${qWords[hc.i]}" → Key "${kWords[hc.j]}": dot/√2 = ${fmt(h.scores[hc.i][hc.j])} → weight α = ${Math.round(h.weights[hc.i][hc.j] * 100)}%`
+            : `Tip: Hover any cell in the yellow softmax (α) matrix to spotlight its attention arc above`}
+        </span>
+        <span style="color:var(--muted)">Concat both heads (3×4), then multiply by W<sub>O</sub></span>
+      </div>
+    `;
+
+    panelTitle.querySelectorAll('[data-ih]').forEach(b => {
+      b.addEventListener('click', () => {
+        state.inspectHead = Number(b.dataset.ih);
+        state.headView = String(state.inspectHead);
+        state.hoverAttnCell = null;
+        syncHeaderUI();
+        renderCanvas();
+        renderPanel();
+      });
+    });
+    panelBody.querySelectorAll('[data-ai]').forEach(el => {
+      el.addEventListener('mouseenter', () => {
+        state.hoverAttnCell = { i: Number(el.dataset.ai), j: Number(el.dataset.aj) };
+        renderCanvas();
+        renderPanel();
+      });
+      el.addEventListener('mouseleave', () => {
+        state.hoverAttnCell = null;
+        renderCanvas();
+        renderPanel();
+      });
+    });
+    return;
+  }
+
+  // ---- 2. CENTRAL K, V BRIDGE ----
+  if (mod === 'kv-bridge') {
+    const h = tf.decCA.heads[0];
+    panelTitle.innerHTML = `
+      <span style="font-weight:650">Encoder &rarr; Decoder Bridge (<span class="math" style="color:var(--blue)"><i>K</i></span>, <span class="math" style="color:var(--teal)"><i>V</i></span>)</span>
+      <span class="panel-desc">Core of the original Transformer: Encoder encodes the source once and feeds the same K, V to every Decoder layer</span>
+    `;
+    panelBody.innerHTML = `
+      <div class="matrix-eq" style="gap:20px">
+        <div class="mat-col">
+          <span class="mat-cap math" style="color:var(--teal)"><i>H</i><sub>enc</sub> (3&times;4)</span>
+          ${htmlMat(tf.H_enc, 'c-teal', 1.6, [92, 208, 179])}
+        </div>
+        <span class="op-sym math">&rarr;</span>
+        <div class="mat-col">
+          <span class="mat-cap math" style="color:var(--blue)"><i>K</i> = <i>H</i><sub>enc</sub><i>W</i><sub><i>K</i></sub></span>
+          ${htmlMat(h.K, 'c-blue', 1.8, [88, 196, 221])}
+        </div>
+        <div class="mat-col">
+          <span class="mat-cap math" style="color:var(--teal)"><i>V</i> = <i>H</i><sub>enc</sub><i>W</i><sub><i>V</i></sub></span>
+          ${htmlMat(h.V, 'c-teal', 1.5, [92, 208, 179])}
+        </div>
+        <div style="max-width:340px;font-size:12.5px;line-height:1.7;color:var(--ink-dim)">
+          <div>• <span class="math" style="color:var(--blue)"><i>K</i></span> acts as an index for Decoder <span class="math" style="color:var(--red)"><i>Q</i></span> to match relevant source tokens (e.g. <span class="mono">"${P.tgtWords[2]}"</span> matching <span class="mono">"${P.srcWords[1]}"</span>).</div>
+          <div>• <span class="math" style="color:var(--teal)"><i>V</i></span> holds the content, summed by attention weights and injected into the Decoder.</div>
+        </div>
+      </div>
+    `;
+    return;
+  }
+
+  // ---- 3. EMBEDDING + POSITIONAL ENCODING ----
+  if (mod === 'enc-pe' || mod === 'dec-pe') {
+    const isEnc = mod === 'enc-pe';
+    const words = isEnc ? P.srcWords : P.tgtWords;
+    const E = isEnc ? P.E_src : P.E_tgt;
+    const PE = isEnc ? tf.PE_src : tf.PE_tgt;
+    const Out = isEnc ? tf.X0 : tf.Y0;
+    const pos = clamp(inspectToken, 0, 2);
+
+    const tokTabs = `
+      <span class="pill-group" style="margin-left:8px">
+        ${words.map((w, i) => `<button class="${pos === i ? 'active' : ''}" data-tk="${i}" type="button">pos ${i} "${w}"</button>`).join('')}
+      </span>
+    `;
+    panelTitle.innerHTML = `<span style="font-weight:650">${isEnc ? 'Encoder' : 'Decoder'} Embedding + Sinusoidal PE</span>${tokTabs}<span class="panel-desc">Attention is order-agnostic; adding multi-frequency sin/cos waves injects token position</span>`;
+    panelBody.innerHTML = `
+      <div class="matrix-eq" style="gap:16px">
+        <div class="mat-col">
+          <span class="mat-cap">Embed <span class="math"><i>E</i>("${words[pos]}")</span></span>
+          ${htmlMat([E[pos]], isEnc ? 'c-blue' : 'c-red', 1.4, isEnc ? [88, 196, 221] : [252, 98, 85])}
+        </div>
+        <span class="op-sym math">+</span>
+        <div class="mat-col">
+          <span class="mat-cap math" style="color:var(--yellow)"><i>PE</i>(pos=${pos})</span>
+          ${htmlMat([PE[pos]], 'c-yellow', 0.5, [244, 211, 72])}
+        </div>
+        <span class="op-sym math">=</span>
+        <div class="mat-col">
+          <span class="mat-cap math" style="color:var(--teal)">Input Vector</span>
+          ${htmlMat([Out[pos]], 'c-teal', 1.5, [92, 208, 179])}
+        </div>
+        <div class="mat-col" style="margin-left:10px">
+          ${svgSinusoidPlot(PE, pos)}
+        </div>
+      </div>
+    `;
+    panelTitle.querySelectorAll('[data-tk]').forEach(b => {
+      b.addEventListener('click', () => { state.inspectToken = Number(b.dataset.tk); renderPanel(); });
+    });
+    return;
+  }
+
+  // ---- 4. FEED-FORWARD NETWORK (4 -> 6 ReLU -> 4) ----
+  if (mod === 'enc-ffn' || mod === 'dec-ffn') {
+    const isEnc = mod === 'enc-ffn';
+    const words = isEnc ? P.srcWords : P.tgtWords;
+    const X = isEnc ? tf.encLN1.out : tf.decLN2.out;
+    const ffn = isEnc ? tf.encFFN : tf.decFFN;
+    const pos = clamp(inspectToken, 0, 2);
+
+    const tokTabs = `
+      <span class="pill-group" style="margin-left:8px">
+        ${words.map((w, i) => `<button class="${pos === i ? 'active' : ''}" data-tk="${i}" type="button">"${w}"</button>`).join('')}
+      </span>
+    `;
+    panelTitle.innerHTML = `<span style="font-weight:650">Position-wise Feed-Forward Network</span>${tokTabs}<span class="panel-desc">Expands each token independently (4 &rarr; 6) through ReLU and projects back to 4 dims</span>`;
+    panelBody.innerHTML = `
+      <div class="matrix-eq" style="gap:14px">
+        <div class="mat-col">
+          <span class="mat-cap">Input (1&times;4)</span>
+          ${htmlMat([X[pos]], 'c-teal', 1.6, [92, 208, 179])}
+        </div>
+        <span class="op-sym math" style="font-size:14px">&rarr; <i>W</i><sub>1</sub></span>
+        <div class="mat-col">
+          <span class="mat-cap">Hidden (1&times;6)</span>
+          ${htmlMat([ffn.preRelu[pos]], 'c-purple', 1.8, [192, 132, 252])}
+        </div>
+        <div class="mat-col">
+          ${svgReLUAxes(ffn.preRelu[pos], ffn.postRelu[pos])}
+        </div>
+        <span class="op-sym math" style="font-size:14px">&rarr; <i>W</i><sub>2</sub></span>
+        <div class="mat-col">
+          <span class="mat-cap">FFN Out (1&times;4)</span>
+          ${htmlMat([ffn.out[pos]], 'c-purple', 1.4, [192, 132, 252])}
+        </div>
+      </div>
+    `;
+    panelTitle.querySelectorAll('[data-tk]').forEach(b => {
+      b.addEventListener('click', () => { state.inspectToken = Number(b.dataset.tk); renderPanel(); });
+    });
+    return;
+  }
+
+  // ---- 5. RESIDUAL ADD & LAYERNORM ----
+  if (mod.includes('-ln')) {
+    const map = {
+      'enc-ln1': { words: P.srcWords, x: tf.X0,         sub: tf.encSA.out,  add: tf.encAdd1, ln: tf.encLN1, name: 'Encoder Add & Norm 1' },
+      'enc-ln2': { words: P.srcWords, x: tf.encLN1.out, sub: tf.encFFN.out, add: tf.encAdd2, ln: tf.encLN2, name: 'Encoder Add & Norm 2 (H_enc)' },
+      'dec-ln1': { words: P.tgtWords, x: tf.Y0,         sub: tf.decSA.out,  add: tf.decAdd1, ln: tf.decLN1, name: 'Decoder Add & Norm 1' },
+      'dec-ln2': { words: P.tgtWords, x: tf.decLN1.out, sub: tf.decCA.out,  add: tf.decAdd2, ln: tf.decLN2, name: 'Decoder Add & Norm 2' },
+      'dec-ln3': { words: P.tgtWords, x: tf.decLN2.out, sub: tf.decFFN.out, add: tf.decAdd3, ln: tf.decLN3, name: 'Decoder Add & Norm 3 (H_dec)' },
+    }[mod];
+    const pos = clamp(inspectToken, 0, 2);
+    const st = map.ln.stats[pos];
+    const tokTabs = `
+      <span class="pill-group" style="margin-left:8px">
+        ${map.words.map((w, i) => `<button class="${pos === i ? 'active' : ''}" data-tk="${i}" type="button">"${w}"</button>`).join('')}
+      </span>
+    `;
+    panelTitle.innerHTML = `<span style="font-weight:650">${map.name}</span>${tokTabs}<span class="panel-desc">Residual skip preserves input signal, then LayerNorm normalizes across feature dims</span>`;
+    panelBody.innerHTML = `
+      <div class="matrix-eq" style="gap:12px">
+        <div class="mat-col">
+          <span class="mat-cap math" style="color:var(--yellow)">Residual <i>x</i></span>
+          ${htmlMat([map.x[pos]], 'c-yellow', 1.6, [244, 211, 72])}
+        </div>
+        <span class="op-sym math">+</span>
+        <div class="mat-col">
+          <span class="mat-cap">Sub-layer Out</span>
+          ${htmlMat([map.sub[pos]], 'c-blue', 1.6, [88, 196, 221])}
+        </div>
+        <span class="op-sym math">=</span>
+        <div class="mat-col">
+          <span class="mat-cap">Sum <span class="math" style="font-size:11px">(&mu;=${st.mu.toFixed(2)}, &sigma;=${st.std.toFixed(2)})</span></span>
+          ${htmlMat([map.add[pos]], '', 2.2, [148, 163, 184])}
+        </div>
+        <span class="op-sym math" style="font-size:14px">&rarr; LN</span>
+        <div class="mat-col">
+          <span class="mat-cap math" style="color:var(--teal)">Normalized Out</span>
+          ${htmlMat([map.ln.out[pos]], 'c-teal', 1.6, [92, 208, 179])}
+        </div>
+      </div>
+    `;
+    panelTitle.querySelectorAll('[data-tk]').forEach(b => {
+      b.addEventListener('click', () => { state.inspectToken = Number(b.dataset.tk); renderPanel(); });
+    });
+    return;
+  }
+
+  // ---- 6. LINEAR + SOFTMAX OUTPUT HEAD ----
+  if (mod === 'output') {
+    const pos = clamp(inspectToken, 0, 2);
+    const logits = tf.logitsAll[pos];
+    const probs  = tf.probsAll[pos];
+    const tokTabs = `
+      <span class="pill-group" style="margin-left:8px">
+        ${P.tgtWords.map((w, i) => `<button class="${pos === i ? 'active' : ''}" data-tk="${i}" type="button">After "${w}"</button>`).join('')}
+      </span>
+    `;
+    panelTitle.innerHTML = `<span style="font-weight:650">Linear &amp; Softmax Head</span>${tokTabs}<span class="panel-desc">Projects Decoder hidden state to vocab logits, then Softmax yields next-token probabilities</span>`;
+    panelBody.innerHTML = `
+      <div class="matrix-eq" style="gap:18px">
+        <div class="mat-col">
+          <span class="mat-cap math" style="color:var(--teal)"><i>H</i><sub>dec</sub>[${pos + 1}]</span>
+          ${htmlMat([tf.H_dec[pos]], 'c-teal', 1.6, [92, 208, 179])}
+        </div>
+        <span class="op-sym math" style="font-size:14px">&rarr; <i>W</i><sub>vocab</sub></span>
+        <div class="mat-col">
+          <span class="mat-cap">Logits</span>
+          ${htmlMat([logits], '', 2.8, [148, 163, 184])}
+        </div>
+        <span class="op-sym math">&rarr;</span>
+        <div style="display:flex;flex-direction:column;gap:7px;min-width:250px">
+          ${P.vocab.map((tok, v) => {
+            const pct = (probs[v] * 100).toFixed(1);
+            const best = probs[v] === Math.max(...probs);
+            const col = best ? 'var(--green)' : 'var(--blue)';
+            return `
+              <div style="display:flex;align-items:center;gap:8px;font-size:12.5px">
+                <span class="mono" style="width:52px;color:${best ? 'var(--green)' : 'var(--ink-dim)'};font-weight:${best ? 700 : 500}">"${tok}"</span>
+                <div style="flex:1;height:9px;background:rgba(255,255,255,0.06);border-radius:5px;overflow:hidden">
+                  <div style="width:${pct}%;height:100%;background:${col}"></div>
+                </div>
+                <span class="mono" style="width:46px;text-align:right;color:${col};font-weight:600">${pct}%</span>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      </div>
+      <div class="panel-foot">
+        <span>Temperature <span class="math" style="color:var(--yellow)"><i>&tau;</i></span> = <b class="mono" style="color:var(--ink)">${state.temp.toFixed(2)}</b> (lower = sharper, higher = flatter):</span>
+        <input id="tempSlider" type="range" min="0.35" max="2.40" step="0.05" value="${state.temp}" style="width:200px;accent-color:#83C167">
+      </div>
+    `;
+    panelTitle.querySelectorAll('[data-tk]').forEach(b => {
+      b.addEventListener('click', () => { state.inspectToken = Number(b.dataset.tk); renderPanel(); });
+    });
+    document.getElementById('tempSlider').addEventListener('input', (e) => {
+      state.temp = Number(e.target.value);
+      state.tf = solveTransformer(state.presetIdx, state.temp);
+      rebuildLabels();
+      renderCanvas();
+      renderPanel();
+    });
+    return;
+  }
+
+  // ---- 7. TRAINING MODE: 3x3 CAUSAL MASK INSPECTOR ----
+  if (mod === 'train-mask' || mod === 'train-dec') {
+    const h = tf.decSA.heads[inspectHead];
+    const headSwitch = `
+      <span class="pill-group" style="margin-left:8px">
+        <button class="${inspectHead === 0 ? 'active' : ''}" data-ih="0" type="button">Head 1 (Semantic)</button>
+        <button class="${inspectHead === 1 ? 'active' : ''}" data-ih="1" type="button">Head 2 (Position)</button>
+      </span>
+    `;
+    const isMask = mod === 'train-mask';
+    panelTitle.innerHTML = `
+      <span style="font-weight:650">${isMask ? '3×3 Lower-Triangular Causal Mask' : 'Parallel Teacher Forcing · O(1) Decode'}</span>
+      ${headSwitch}
+      <span class="panel-desc">Feeds the full target sequence [${P.tgtWords.join(', ')}] in one matmul; upper-right −∞ blocks future tokens</span>
+    `;
+    panelBody.innerHTML = `
+      <div class="matrix-eq" style="gap:14px">
+        <div class="mat-col">
+          <span class="mat-cap math" style="color:var(--red)">Causal Mask <i>M</i> (3&times;3)</span>
+          ${htmlMat(tf.causalMaskMat, 'c-red', 1.0, [92, 208, 179], (i, j, v) => ({ text: v === -Infinity ? '−∞' : '0' }))}
+        </div>
+        <span class="op-sym math">+</span>
+        <div class="mat-col">
+          <span class="mat-cap math"><i>Q</i><i>K</i><sup>&top;</sup>/&radic;2 + <i>M</i></span>
+          ${htmlMat(h.scores, '', 2.4, [244, 211, 72])}
+        </div>
+        <span class="op-sym math">&rarr;</span>
+        <div class="mat-col">
+          <span class="mat-cap math" style="color:var(--yellow)">softmax (&alpha;)</span>
+          ${htmlMat(h.weights, 'c-yellow', 1.0, [244, 211, 72], (i, j, v) => ({ text: j > i ? '0%' : `${Math.round(v * 100)}%` }))}
+        </div>
+        <div style="max-width:300px;font-size:12.5px;line-height:1.7;color:var(--ink-dim)">
+          <div>• <b style="color:var(--teal)">Parallelism</b>: Unlike RNNs, all 3 time steps compute simultaneously in <b>1 matmul O(1)</b>.</div>
+          <div>• <b style="color:var(--red)">No Leakage</b>: <span class="mono">exp(−∞) = 0</span> guarantees token <i>i</i> only attends to <span class="math"><i>y</i><sub>0..<i>i</i></sub></span>.</div>
+        </div>
+      </div>
+    `;
+    panelTitle.querySelectorAll('[data-ih]').forEach(b => {
+      b.addEventListener('click', () => { state.inspectHead = Number(b.dataset.ih); renderPanel(); });
+    });
+    return;
+  }
+
+  // ---- 8. TRAINING MODE: PARALLEL ENCODER INSPECTOR ----
+  if (mod === 'train-enc') {
+    panelTitle.innerHTML = `
+      <span style="font-weight:650">Parallel Encoder (<span class="math" style="color:var(--teal)"><i>H</i><sub>enc</sub></span>)</span>
+      <span class="panel-desc">Source sequence [${P.srcWords.join(', ')}] attends bidirectionally in a single parallel pass</span>
+    `;
+    panelBody.innerHTML = `
+      <div class="matrix-eq" style="gap:18px">
+        <div class="mat-col">
+          <span class="mat-cap math" style="color:var(--blue)"><i>X</i><sub>0</sub> = Embed + PE (3&times;4)</span>
+          ${htmlMat(tf.X0, 'c-blue', 1.5, [88, 196, 221])}
+        </div>
+        <span class="op-sym math">&rarr;</span>
+        <div class="mat-col">
+          <span class="mat-cap math" style="color:var(--teal)"><i>H</i><sub>enc</sub> (3&times;4)</span>
+          ${htmlMat(tf.H_enc, 'c-teal', 1.6, [92, 208, 179])}
+        </div>
+        <div style="max-width:320px;font-size:12.5px;line-height:1.7;color:var(--ink-dim)">
+          <div>• During training, Encoder and Decoder run in parallel in a single forward pass.</div>
+          <div>• Gradients <span class="math" style="color:var(--red)">&nabla;<sub>&theta;</sub>&#x2112;</span> flow back into the Encoder through the Cross-Attention <span class="math"><i>K</i><sub>enc</sub>, <i>V</i><sub>enc</sub></span> bridge.</div>
+        </div>
+      </div>
+    `;
+    return;
+  }
+
+  // ---- 9. TRAINING MODE: PARALLEL CROSS-ENTROPY LOSS INSPECTOR ----
+  if (mod === 'train-loss') {
+    panelTitle.innerHTML = `
+      <span style="font-weight:650">Parallel Cross-Entropy Loss</span>
+      <span class="panel-desc">Computes negative log-likelihood for all 3 target positions simultaneously and backpropagates in one pass</span>
+    `;
+    panelBody.innerHTML = `
+      <div class="matrix-eq" style="gap:20px">
+        <div style="display:flex;flex-direction:column;gap:8px;min-width:440px">
+          ${P.targetWords.map((tw, t) => {
+            const p = tf.tokenTargetProbs[t];
+            const loss = tf.tokenLosses[t];
+            const ctxStr = P.tgtWords.slice(0, t + 1).join(', ');
+            return `
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:7px 12px;border-radius:8px;background:rgba(255,255,255,0.035);border:1px solid rgba(148,163,184,0.14);font-size:12.5px">
+                <span class="mono" style="color:var(--ink)">t=${t + 1}: P("<b style="color:var(--green)">${tw}</b>" | [${ctxStr}])</span>
+                <span class="mono" style="color:var(--green)">${(p * 100).toFixed(1)}%</span>
+                <span class="mono" style="color:var(--red);font-weight:600">&minus;log(${p.toFixed(3)}) = ${loss.toFixed(3)}</span>
+              </div>
+            `;
+          }).join('')}
+        </div>
+        <div style="display:flex;flex-direction:column;gap:8px;max-width:340px;font-size:12.5px;line-height:1.65;color:var(--ink-dim)">
+          <div style="padding:10px 14px;border-radius:9px;background:rgba(252,98,85,0.1);border:1px solid rgba(252,98,85,0.35)">
+            <div class="math" style="font-size:14.5px;color:var(--ink)">
+              &#x2112; = &minus;&Sigma;<sub><i>t</i>=1</sub><sup>3</sup> log <i>P</i>(<i>y</i><sub><i>t</i></sub> | <i>y</i><sub>&lt;<i>t</i></sub>, <i>x</i>) = <b class="mono" style="color:var(--yellow)">${tf.totalLoss.toFixed(3)}</b>
+            </div>
+            <div class="mono" style="font-size:11.5px;color:var(--ink-dim);margin-top:4px">
+              Mean token loss = ${tf.avgLoss.toFixed(3)} · Perplexity PPL = ${Math.exp(tf.avgLoss).toFixed(2)}
+            </div>
+          </div>
+          <div>• Red dashed gradients <span class="math" style="color:var(--red)">&nabla;<sub>&theta;</sub>&#x2112;</span> flow back to both Decoder and Encoder in 1 update step.</div>
+        </div>
+      </div>
+    `;
+    return;
+  }
+
+  // ---- 10. INFERENCE MODE: ENCODER (RUN ONCE) INSPECTOR ----
+  if (mod === 'infer-enc') {
+    const h0 = tf.decCA.heads[0];
+    panelTitle.innerHTML = `
+      <span style="font-weight:650">Encoder Runs Once · Cached Cross-Attention <span class="math" style="color:var(--blue)"><i>K</i><sub>enc</sub></span>, <span class="math" style="color:var(--teal)"><i>V</i><sub>enc</sub></span></span>
+      <span class="panel-desc">Source encoding runs once and stays cached in memory across all autoregressive decode steps</span>
+    `;
+    panelBody.innerHTML = `
+      <div class="matrix-eq" style="gap:18px">
+        <div class="mat-col">
+          <span class="mat-cap math" style="color:var(--blue)">Cached <i>K</i><sub>enc</sub> (Head 1: 3&times;2)</span>
+          ${htmlMat(h0.K, 'c-blue', 1.8, [88, 196, 221])}
+        </div>
+        <div class="mat-col">
+          <span class="mat-cap math" style="color:var(--teal)">Cached <i>V</i><sub>enc</sub> (Head 1: 3&times;2)</span>
+          ${htmlMat(h0.V, 'c-teal', 1.5, [92, 208, 179])}
+        </div>
+        <div style="max-width:340px;font-size:12.5px;line-height:1.7;color:var(--ink-dim)">
+          <div>• Source <span class="mono">[${P.srcWords.join(', ')}]</span> is encoded once before decoding starts.</div>
+          <div>• Steps 1, 2, 3 reuse cached <span class="math"><i>K</i><sub>enc</sub>, <i>V</i><sub>enc</sub></span> in Cross-Attention with zero recomputation.</div>
+        </div>
+      </div>
+    `;
+    return;
+  }
+
+  // ---- 11. INFERENCE MODE: KV CACHE BANK INSPECTOR ----
+  if (mod === 'infer-kv') {
+    const h = tf.decSA.heads[inspectHead];
+    const headSwitch = `
+      <span class="pill-group" style="margin-left:8px">
+        <button class="${inspectHead === 0 ? 'active' : ''}" data-ih="0" type="button">Head 1</button>
+        <button class="${inspectHead === 1 ? 'active' : ''}" data-ih="1" type="button">Head 2</button>
+      </span>
+    `;
+    panelTitle.innerHTML = `
+      <span style="font-weight:650">Decoder Self-Attn KV Cache Growth</span>
+      ${headSwitch}
+      <span class="panel-desc">Each generated token appends only its new (k_t, v_t) to the cache instead of recomputing past tokens</span>
+    `;
+    panelBody.innerHTML = `
+      <div class="matrix-eq" style="gap:18px">
+        <div class="mat-col">
+          <span class="mat-cap math" style="color:var(--blue)">Cached <i>K</i><sub>1:3</sub> (3&times;2)</span>
+          ${htmlMat(h.K, 'c-blue', 1.8, [88, 196, 221])}
+        </div>
+        <div class="mat-col">
+          <span class="mat-cap math" style="color:var(--teal)">Cached <i>V</i><sub>1:3</sub> (3&times;2)</span>
+          ${htmlMat(h.V, 'c-teal', 1.5, [92, 208, 179])}
+        </div>
+        <div style="display:flex;flex-direction:column;gap:7px;max-width:360px;font-size:12.5px;line-height:1.65;color:var(--ink-dim)">
+          <div>• <b style="color:var(--yellow)">Step 1</b>: Cache shape <span class="mono">1×2</span> / head (2 heads: <span class="mono">1×4</span>)</div>
+          <div>• <b style="color:var(--yellow)">Step 2</b>: Append <span class="mono">(k₂, v₂)</span> → Cache shape <span class="mono">2×2</span> / head</div>
+          <div>• <b style="color:var(--yellow)">Step 3</b>: Append <span class="mono">(k₃, v₃)</span> → Cache shape <span class="mono">3×2</span> / head</div>
+          <div>• Per-step self-attention drops from <span class="mono" style="color:var(--red)">O(t²·d)</span> to <span class="mono" style="color:var(--green)">O(t·d)</span>!</div>
+        </div>
+      </div>
+    `;
+    panelTitle.querySelectorAll('[data-ih]').forEach(b => {
+      b.addEventListener('click', () => { state.inspectHead = Number(b.dataset.ih); renderPanel(); });
+    });
+    return;
+  }
+
+  // ---- 12. INFERENCE MODE: DECODING STEP INSPECTOR ----
+  if (mod.startsWith('infer-step-')) {
+    const s = Number(mod.split('-')[2]); // 0, 1, 2
+    const h = tf.decSA.heads[0];
+    const qRow = [h.Q[s]]; // 1 x 2
+    const kCache = h.K.slice(0, s + 1); // (s+1) x 2
+    const vCache = h.V.slice(0, s + 1); // (s+1) x 2
+    const probs = tf.probsAll[s];
+    const inWord = s === 0 ? P.tgtWords[0] : tf.predWords[s - 1];
+    panelTitle.innerHTML = `
+      <span style="font-weight:650">Step ${s + 1} Autoregressive Decode (In "${inWord}" &rarr; Pred "${tf.predWords[s]}")</span>
+      <span class="panel-desc">Computes 1 new Query, attends over ${s + 1} cached KV slot${s > 0 ? 's' : ''}, and outputs next-token Softmax probabilities</span>
+    `;
+    panelBody.innerHTML = `
+      <div class="matrix-eq" style="gap:16px">
+        <div class="mat-col">
+          <span class="mat-cap math" style="color:var(--red)"><i>q</i><sub>${s + 1}</sub> (1&times;2)</span>
+          ${htmlMat(qRow, 'c-red', 1.8, [252, 98, 85])}
+        </div>
+        <span class="op-sym math">&times;</span>
+        <div class="mat-col">
+          <span class="mat-cap math" style="color:var(--blue)">KV Cache <i>K</i><sub>1:${s + 1}</sub> (${s + 1}&times;2)</span>
+          ${htmlMat(kCache, 'c-blue', 1.8, [88, 196, 221])}
+        </div>
+        <div class="mat-col">
+          <span class="mat-cap math" style="color:var(--teal)"><i>V</i><sub>1:${s + 1}</sub> (${s + 1}&times;2)</span>
+          ${htmlMat(vCache, 'c-teal', 1.5, [92, 208, 179])}
+        </div>
+        <span class="op-sym math">&rarr;</span>
+        <div style="display:flex;flex-direction:column;gap:6px;min-width:235px">
+          ${P.vocab.map((tok, v) => {
+            const pct = (probs[v] * 100).toFixed(1);
+            const best = probs[v] === Math.max(...probs);
+            const col = best ? 'var(--green)' : 'var(--blue)';
+            return `
+              <div style="display:flex;align-items:center;gap:8px;font-size:12px">
+                <span class="mono" style="width:50px;color:${best ? 'var(--green)' : 'var(--ink-dim)'};font-weight:${best ? 700 : 500}">"${tok}"</span>
+                <div style="flex:1;height:8px;background:rgba(255,255,255,0.06);border-radius:4px;overflow:hidden">
+                  <div style="width:${pct}%;height:100%;background:${col}"></div>
+                </div>
+                <span class="mono" style="width:44px;text-align:right;color:${col};font-weight:600">${pct}%</span>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      </div>
+      <div class="panel-foot">
+        <span>KV Cache shape: <b class="mono" style="color:var(--teal)">(${s + 1} × 2) × 2 heads = ${s + 1} × 4</b> · Temperature <span class="math" style="color:var(--yellow)"><i>&tau;</i></span> = <b class="mono" style="color:var(--ink)">${state.temp.toFixed(2)}</b></span>
+        <input id="tempSlider" type="range" min="0.35" max="2.40" step="0.05" value="${state.temp}" style="width:180px;accent-color:#83C167">
+      </div>
+    `;
+    document.getElementById('tempSlider').addEventListener('input', (e) => {
+      state.temp = Number(e.target.value);
+      state.tf = solveTransformer(state.presetIdx, state.temp);
+      rebuildLabels();
+      renderCanvas();
+      renderPanel();
+    });
+  }
+}
+
+// ============================================================================
+// 8. TOPBAR CONTROLS & 60FPS ANIMATION LOOP
+// ============================================================================
+function updateTopEquation() {
+  const eqEl = document.getElementById('masterEq');
+  const hintEl = document.getElementById('eqHint');
+  if (state.mode === 'train') {
+    eqEl.innerHTML = `
+      <span style="color:var(--yellow)">&#x2112;</span><span>(&theta;)</span>
+      <span style="margin:0 4px">=</span>
+      <span>&minus;</span><span style="font-size:1.1em">&Sigma;</span><sub><i>t</i>=1</sub><sup><i>T</i></sup>
+      <span style="margin-left:3px">log <i>P</i><sub>&theta;</sub>(</span><span style="color:var(--green)"><i>y</i><sub><i>t</i></sub></span><span> | </span><span style="color:var(--red)"><i>y</i><sub>&lt;<i>t</i></sub></span>,&#8202;<span style="color:var(--blue)"><i>x</i></span><span>)</span>
+    `;
+    hintEl.textContent = 'Parallel Teacher Forcing + 3×3 Causal Mask: click the mask or Loss box to inspect matrices & per-token loss';
+  } else if (state.mode === 'infer') {
+    eqEl.innerHTML = `
+      <span style="color:var(--green)"><span class="mhat"><i>y</i></span><sub><i>t</i></sub></span>
+      <span style="margin:0 4px">=</span>
+      <span>argmax <i>P</i><sub>&theta;</sub>(<i>y</i> | </span><span style="color:var(--yellow)"><span class="mhat"><i>y</i></span><sub>&lt;<i>t</i></sub></span>,&#8202;<span style="color:var(--blue)"><i>x</i></span><span>),</span>
+      <span style="margin-left:8px;color:var(--teal);font-size:0.92em">KV Cache</span>
+    `;
+    hintEl.textContent = 'Autoregressive decoding + KV Cache: click KV Cache or any step to inspect cache shape & next-token probs';
+  } else {
+    eqEl.innerHTML = `
+      <span>Attention(</span><span style="color:var(--red)"><i>Q</i></span>,&#8202;<span style="color:var(--blue)"><i>K</i></span>,&#8202;<span style="color:var(--teal)"><i>V</i></span><span>)</span>
+      <span style="margin:0 4px">=</span>
+      <span>softmax</span><span style="color:var(--ink-dim)">(</span><span class="frac"><span class="frac-num"><span style="color:var(--red)"><i>Q</i></span><span style="color:var(--blue)"><i>K</i></span><sup>&top;</sup></span><span class="frac-den">&radic;<span style="border-top:1px solid currentColor;padding:0 2px"><i>d</i><sub><i>k</i></sub></span></span></span><span style="color:var(--ink-dim)">)</span><span style="color:var(--teal)"><i>V</i></span>
+    `;
+    hintEl.textContent = 'Click any module (Attention, Bridge, PE, FFN, Add & Norm, Softmax) to inspect its matrix math';
+  }
+}
+
+function syncHeaderUI() {
+  document.querySelectorAll('#modeTabs button').forEach(b => {
+    b.classList.toggle('active', b.dataset.mode === state.mode);
+  });
+  const headTabs = document.getElementById('headTabs');
+  headTabs.style.display = state.mode === 'arch' ? 'inline-flex' : 'none';
+  document.querySelectorAll('#headTabs button').forEach(b => {
+    b.classList.toggle('active', b.dataset.head === state.headView);
+  });
+  document.getElementById('btnPreset').textContent = PRESETS[state.presetIdx].name;
+  document.getElementById('btnPlay').textContent = state.playing ? 'Pause' : 'Play';
+  updateTopEquation();
+}
+
+document.querySelectorAll('#modeTabs button').forEach(b => {
+  b.addEventListener('click', () => {
+    if (b.dataset.mode === state.mode) return;
+    state.mode = b.dataset.mode;
+    state.selectedMod = null;
+    state.hoverMod = null;
+    state.hoverAttnCell = null;
+    syncHeaderUI();
+    rebuildLabels();
+    renderCanvas();
+    renderPanel();
+  });
+});
+
+document.querySelectorAll('#headTabs button').forEach(b => {
+  b.addEventListener('click', () => {
+    state.headView = b.dataset.head;
+    if (state.headView === '0' || state.headView === '1') state.inspectHead = Number(state.headView);
+    syncHeaderUI();
+    renderCanvas();
+    renderPanel();
+  });
+});
+
+document.getElementById('btnPreset').addEventListener('click', () => {
+  state.presetIdx = (state.presetIdx + 1) % PRESETS.length;
+  state.tf = solveTransformer(state.presetIdx, state.temp);
+  syncHeaderUI();
+  rebuildLabels();
+  renderCanvas();
+  renderPanel();
+});
+
+document.getElementById('btnPlay').addEventListener('click', () => {
+  state.playing = !state.playing;
+  syncHeaderUI();
+});
+
+document.getElementById('btnClose').addEventListener('click', () => {
+  state.selectedMod = null;
+  state.hoverAttnCell = null;
+  renderCanvas();
+  renderPanel();
+});
+
+addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && state.selectedMod) {
+    state.selectedMod = null;
+    state.hoverAttnCell = null;
+    renderCanvas();
+    renderPanel();
+  }
+});
+addEventListener('resize', () => renderCanvas());
+
+let lastT = performance.now();
+function loop(now) {
+  const dt = Math.min(0.08, Math.max(0, (now - lastT) / 1000));
+  lastT = now;
+  if (state.playing) {
+    state.clock = (state.clock + dt * 0.72) % 6;
+    renderCanvas();
+  }
+  requestAnimationFrame(loop);
+}
+
+syncHeaderUI();
+rebuildLabels();
+renderCanvas();
+renderPanel();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

@@ -1,0 +1,2428 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Text Diffusion (MDLM / LLaDA) · 3Blue1Brown Visual Style</title>
+<style>
+  :root {
+    --bg: #0B0D11;
+    --bg-panel: rgba(16, 20, 28, 0.94);
+    --grid: #141923;
+    --border: rgba(148, 163, 184, 0.18);
+    --ink: #F1F5F9;
+    --ink-dim: #94A3B8;
+    --muted: #64748B;
+
+    /* Authentic 3Blue1Brown (Manim) Semantic Palette */
+    --blue: #58C4DD;     /* Clean tokens x_0 & Key K */
+    --teal: #5CD0B3;     /* Partially masked states x_t & Value V */
+    --yellow: #F4D348;   /* Weight-shared Bidirectional Transformer p_θ, α_t & Spotlight */
+    --red: #FC6255;      /* Absorbing [M] mask state & Query Q */
+    --green: #83C167;    /* Unmasked / final generated tokens x̂_0 */
+    --purple: #9A72AC;   /* Timestep t / mask ratio conditioning */
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    min-height: 100vh;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Inter", "PingFang SC", "Hiragino Sans GB", sans-serif;
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
+  }
+
+  /* Computer Modern / LaTeX Math Typography */
+  .math {
+    font-family: "Latin Modern Math", "Computer Modern Serif", "STIX Two Math", "Cambria Math", "Times New Roman", Georgia, serif;
+    letter-spacing: 0.01em;
+  }
+  .math i { font-style: italic; }
+  .math sub { font-size: 0.68em; vertical-align: -0.24em; margin-left: 0.02em; }
+  .math sup { font-size: 0.68em; vertical-align: 0.44em; }
+  .mhat {
+    position: relative;
+    display: inline-block;
+  }
+  .mhat::before {
+    content: "\02C6";
+    position: absolute;
+    top: -0.26em;
+    left: 58%;
+    transform: translateX(-50%);
+    font-style: normal;
+    font-size: 0.9em;
+    line-height: 1;
+    pointer-events: none;
+  }
+  .frac {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    vertical-align: middle;
+    margin: 0 3px;
+    line-height: 1.08;
+    font-size: 0.82em;
+  }
+  .frac-num { padding: 0 4px 2px; border-bottom: 1.2px solid var(--ink-dim); }
+  .frac-den { padding: 2px 4px 0; }
+  .mono {
+    font-family: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .app {
+    min-height: 100vh;
+    max-width: 1220px;
+    margin: 0 auto;
+    padding: 18px 26px 32px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+  }
+
+  /* ---- Top Bar: Master 3b1b Equation + Minimal Controls ---- */
+  .topbar {
+    width: 100%;
+    max-width: 1160px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    margin-bottom: 10px;
+    flex-wrap: wrap;
+  }
+  .eq-group {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 3px;
+  }
+  .eq-main {
+    font-size: 19px;
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    white-space: nowrap;
+  }
+  .eq-hint {
+    font-size: 12px;
+    color: var(--muted);
+  }
+
+  .controls {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .pill-group {
+    display: inline-flex;
+    background: rgba(255, 255, 255, 0.045);
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    padding: 2px;
+  }
+  .pill-group button {
+    border: none;
+    background: transparent;
+    color: var(--ink-dim);
+    font-size: 12px;
+    font-weight: 500;
+    padding: 4.5px 11px;
+    border-radius: 7px;
+    cursor: pointer;
+    transition: all 0.16s ease;
+  }
+  .pill-group button:hover { color: var(--ink); }
+  .pill-group button.active {
+    background: rgba(244, 211, 72, 0.15);
+    color: var(--yellow);
+    font-weight: 600;
+  }
+  .pill-group.purple button.active {
+    background: rgba(154, 114, 172, 0.22);
+    color: #D2A8FF;
+  }
+
+  .btn-ghost {
+    border: 1px solid var(--border);
+    background: rgba(255, 255, 255, 0.035);
+    color: var(--ink-dim);
+    font-size: 12px;
+    padding: 4.5px 11px;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: all 0.16s ease;
+  }
+  .btn-ghost:hover { color: var(--ink); border-color: rgba(244, 211, 72, 0.45); }
+  .btn-ghost.accent {
+    border-color: rgba(244, 211, 72, 0.42);
+    color: var(--yellow);
+    background: rgba(244, 211, 72, 0.09);
+  }
+  .btn-ghost.accent:hover { background: rgba(244, 211, 72, 0.18); }
+  .btn-ghost.ok {
+    border-color: rgba(131, 193, 103, 0.45);
+    color: var(--green);
+    background: rgba(131, 193, 103, 0.10);
+  }
+  .btn-ghost.danger {
+    border-color: rgba(252, 98, 85, 0.45);
+    color: var(--red);
+    background: rgba(252, 98, 85, 0.10);
+  }
+
+  /* ---- Main Manim Blackboard Stage ---- */
+  .stage-wrap {
+    position: relative;
+    width: 100%;
+    max-width: 1160px;
+    aspect-ratio: 1160 / 580;
+    border-radius: 16px;
+    overflow: hidden;
+    border: 1px solid rgba(148, 163, 184, 0.12);
+    background:
+      linear-gradient(to right, var(--grid) 1px, transparent 1px) 0 0 / 40px 40px,
+      linear-gradient(to bottom, var(--grid) 1px, transparent 1px) 0 0 / 40px 40px,
+      radial-gradient(ellipse at 50% 48%, #111622 0%, #0B0D11 80%);
+    box-shadow: 0 22px 64px rgba(0, 0, 0, 0.58);
+  }
+  canvas#tdCanvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  .overlay-labels {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+  }
+  .m-lbl {
+    position: absolute;
+    transform: translate(-50%, -50%);
+    white-space: nowrap;
+    transition: opacity 0.16s ease;
+  }
+  .m-lbl.interactive {
+    pointer-events: auto;
+    cursor: pointer;
+    padding: 2px 7px;
+    border-radius: 6px;
+  }
+  .m-lbl.interactive:hover {
+    background: rgba(244, 211, 72, 0.13);
+  }
+
+  .top-toast {
+    position: absolute;
+    top: 14px;
+    left: 50%;
+    transform: translateX(-50%);
+    padding: 4px 14px;
+    border-radius: 999px;
+    background: rgba(244, 211, 72, 0.12);
+    border: 1px solid rgba(244, 211, 72, 0.42);
+    color: var(--yellow);
+    font-size: 12px;
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.18s ease;
+    z-index: 4;
+  }
+  .top-toast.show { opacity: 1; }
+
+  /* ---- ON-DEMAND MATHEMATICAL INSPECTION PANEL (Closed by default) ---- */
+  .inspect-panel {
+    width: 100%;
+    max-width: 1160px;
+    margin-top: 14px;
+    background: var(--bg-panel);
+    backdrop-filter: blur(14px);
+    border: 1px solid rgba(148, 163, 184, 0.22);
+    border-radius: 14px;
+    padding: 16px 22px 18px;
+    display: none;
+    animation: slideIn 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .inspect-panel.open { display: block; }
+  @keyframes slideIn {
+    from { opacity: 0; transform: translateY(8px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  .panel-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 12px;
+  }
+  .panel-title {
+    font-size: 15px;
+    color: var(--ink);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .panel-desc {
+    font-size: 12.5px;
+    color: var(--ink-dim);
+  }
+  .btn-close {
+    border: 1px solid var(--border);
+    background: rgba(255, 255, 255, 0.04);
+    color: var(--ink-dim);
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    font-size: 15px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+  .btn-close:hover { color: var(--ink); border-color: var(--ink-dim); }
+
+  /* Tall Square-Bracket Matrices (Manim Style) */
+  .matrix-eq {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding: 4px 0;
+  }
+  .mat-col {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+  }
+  .mat-cap {
+    font-size: 13px;
+    color: var(--ink-dim);
+  }
+  .bmat {
+    display: inline-grid;
+    gap: 4px 6px;
+    padding: 5px 9px;
+    position: relative;
+  }
+  .bmat::before, .bmat::after {
+    content: "";
+    position: absolute;
+    top: 0; bottom: 0;
+    width: 6px;
+    border-top: 1.5px solid #CBD5E1;
+    border-bottom: 1.5px solid #CBD5E1;
+  }
+  .bmat::before { left: 0; border-left: 1.5px solid #CBD5E1; }
+  .bmat::after  { right: 0; border-right: 1.5px solid #CBD5E1; }
+  .bmat.c-red::before, .bmat.c-red::after       { border-color: var(--red); }
+  .bmat.c-blue::before, .bmat.c-blue::after     { border-color: var(--blue); }
+  .bmat.c-teal::before, .bmat.c-teal::after     { border-color: var(--teal); }
+  .bmat.c-yellow::before, .bmat.c-yellow::after { border-color: var(--yellow); }
+  .bmat.c-green::before, .bmat.c-green::after   { border-color: var(--green); }
+  .bmat.c-purple::before, .bmat.c-purple::after { border-color: var(--purple); }
+
+  .mcell {
+    font-family: "JetBrains Mono", ui-monospace, monospace;
+    font-size: 11.5px;
+    padding: 3px 6px;
+    border-radius: 4px;
+    text-align: center;
+    min-width: 46px;
+    transition: all 0.14s ease;
+  }
+  .mcell.interactive { cursor: pointer; }
+  .mcell.dim { opacity: 0.24; }
+  .mcell.hl { outline: 1.5px solid var(--yellow); }
+  .mcell.masked {
+    background: rgba(15, 23, 42, 0.85) !important;
+    color: #475569 !important;
+    border: 1px dashed rgba(100, 116, 139, 0.38);
+  }
+
+  .op-sym {
+    font-size: 18px;
+    color: var(--ink-dim);
+    padding: 0 2px;
+  }
+  .metric-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: 7px;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid var(--border);
+    font-size: 12px;
+    color: var(--ink-dim);
+  }
+  .panel-foot {
+    margin-top: 11px;
+    padding-top: 10px;
+    border-top: 1px solid rgba(148, 163, 184, 0.12);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    font-size: 12.5px;
+    color: var(--ink-dim);
+    flex-wrap: wrap;
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <!-- Minimalist 3b1b Equation Header -->
+  <div class="topbar">
+    <div class="eq-group">
+      <div class="eq-main math" id="eqMain"></div>
+      <span class="eq-hint" id="eqHint"></span>
+    </div>
+
+    <div class="controls">
+      <div class="pill-group" id="modeTabs">
+        <button data-mode="arch" class="active" type="button">1. Architecture</button>
+        <button data-mode="train" type="button">2. Training</button>
+        <button data-mode="infer" type="button">3. Inference</button>
+      </div>
+      <div class="pill-group purple" id="stepTabs">
+        <button data-step="3" type="button">t = 3</button>
+        <button data-step="2" type="button">t = 2</button>
+        <button data-step="1" class="active" type="button">t = 1</button>
+      </div>
+      <button id="btnPreset" class="btn-ghost mono" type="button">"The cat sat down"</button>
+      <button id="btnPlay" class="btn-ghost" type="button">Pause</button>
+    </div>
+  </div>
+
+  <!-- THE SINGLE 3BLUE1BROWN TEXT DIFFUSION CANVAS -->
+  <div class="stage-wrap" id="stageWrap">
+    <canvas id="tdCanvas"></canvas>
+    <div class="overlay-labels" id="overlayLabels"></div>
+    <div class="top-toast" id="topToast"></div>
+  </div>
+
+  <!-- ON-DEMAND MATHEMATICAL INSPECTION PANEL (Closed by default) -->
+  <div class="inspect-panel" id="inspectPanel">
+    <div class="panel-head">
+      <div class="panel-title" id="panelTitle"></div>
+      <button class="btn-close" id="btnClose" type="button" title="Close (Esc)">×</button>
+    </div>
+    <div id="panelBody"></div>
+  </div>
+</div>
+
+<script>
+// ============================================================================
+// 1. REAL MINIATURE DISCRETE MASKED TEXT DIFFUSION (MDLM / LLaDA) ENGINE
+//    L = 4 tokens, d_model = 4, d_k = 2, |V| = 6 + absorbing [M]
+// ============================================================================
+const L = 4;
+const MASK_TOK = '[M]';
+
+// Discrete Masking Schedule: unmasked ratio α_t for t = 0, 1, 2, 3
+// Unmasked token counts along reverse path: 0 -> 1 -> 3 -> 4 (parallel unmasking!)
+const ALPHA_T = [1.00, 0.75, 0.25, 0.00];
+const TARGET_UNMASKED = [4, 3, 1, 0];
+
+const PRESETS = [
+  {
+    label: '"The cat sat down"',
+    target: ['The', 'cat', 'sat', 'down'],
+    vocab:  ['The', 'cat', 'sat', 'down', 'ran', 'up'],
+    // 4-dim token embeddings: [Determiner, Subject, Verb, Direction/Complement]
+    emb: {
+      'The':  [ 1.30,  0.10, -0.10, -0.10],
+      'cat':  [ 0.15,  1.35,  0.10, -0.05],
+      'sat':  [-0.10,  0.15,  1.35,  0.30],
+      'down': [-0.10, -0.05,  0.20,  1.45],
+      'ran':  [-0.10,  0.10,  1.30, -0.45],
+      'up':   [-0.10, -0.05,  0.15, -1.25],
+      '[M]':  [ 0.05,  0.05,  0.05,  0.05]
+    }
+  },
+  {
+    label: '"A bird flew high"',
+    target: ['A', 'bird', 'flew', 'high'],
+    vocab:  ['A', 'bird', 'flew', 'high', 'fell', 'low'],
+    emb: {
+      'A':    [ 1.30,  0.10, -0.10, -0.10],
+      'bird': [ 0.15,  1.35,  0.10, -0.05],
+      'flew': [-0.10,  0.15,  1.35,  0.30],
+      'high': [-0.10, -0.05,  0.20,  1.45],
+      'fell': [-0.10,  0.10,  1.30, -0.45],
+      'low':  [-0.10, -0.05,  0.15, -1.25],
+      '[M]':  [ 0.05,  0.05,  0.05,  0.05]
+    }
+  }
+];
+
+// Positional embeddings for pos 0, 1, 2, 3
+const PE = [
+  [ 0.56, -0.20, -0.25, -0.20],
+  [-0.15,  0.55, -0.15, -0.20],
+  [-0.20, -0.15,  0.58, -0.10],
+  [-0.20, -0.20, -0.10,  0.60],
+];
+
+// Weight-Shared Bidirectional Transformer Parameters (θ)
+const WQ = [
+  [ 0.25,  1.15,  0.90,  0.20],
+  [-0.10,  0.15,  0.95,  1.25],
+];
+const WK = [
+  [ 0.20,  1.25,  0.30,  0.15],
+  [-0.10,  0.15,  0.35,  1.35],
+];
+const WV = [
+  [ 0.85,  0.95,  0.15,  0.05],
+  [-0.05,  0.10,  0.20,  1.18],
+];
+const WO = [
+  [ 0.65, -0.10],
+  [ 0.80, -0.05],
+  [ 0.30,  0.48],
+  [-0.10,  0.98],
+];
+
+// Vocab readout W_vocab (6 x 4)
+// Notice row 2 ("sat"/"flew") strongly combines Subject + VerbPos + RIGHT Complement ("down"/"high")!
+// Row 4 ("ran"/"fell") competes when RIGHT Complement is hidden (causal mask or un-revealed)!
+const W_VOCAB = [
+  [ 2.45, -0.40, -0.80, -0.70], // pos 0 target ("The" / "A")
+  [-0.40,  2.35, -0.50, -0.60], // pos 1 target ("cat" / "bird")
+  [-0.50,  0.65,  1.75,  2.05], // pos 2 target ("sat" / "flew") — needs RIGHT context!
+  [-0.60, -0.45, -0.35,  2.65], // pos 3 target ("down" / "high")
+  [-0.50,  0.65,  1.80, -0.15], // competitor verb ("ran" / "fell")
+  [-0.60, -0.45, -0.35, -1.60], // competitor complement ("up" / "low")
+];
+
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+const lerp  = (a, b, k) => a + (b - a) * k;
+const dot   = (a, b) => a.reduce((s, v, i) => s + v * b[i], 0);
+const matVec = (M, v) => M.map(r => dot(r, v));
+
+function softmaxRow(row) {
+  const m = Math.max(...row);
+  const ex = row.map(v => (v === -Infinity ? 0 : Math.exp(v - m)));
+  const s = ex.reduce((a, b) => a + b, 0) || 1;
+  return ex.map(v => v / s);
+}
+
+function layerNormVec(v) {
+  const mu = v.reduce((a, b) => a + b, 0) / v.length;
+  const vr = v.reduce((a, b) => a + (b - mu) ** 2, 0) / v.length;
+  const sd = Math.sqrt(vr + 1e-5);
+  return v.map(x => (x - mu) / sd);
+}
+
+function entropyBits(probs) {
+  let h = 0;
+  for (const p of probs) if (p > 1e-9) h -= p * Math.log2(p);
+  return h;
+}
+
+// Single forward pass of the Weight-Shared Bidirectional Denoiser p_θ(x_0 | x_t)
+function runDenoiser(tokens, presetIdx, causalMask = false) {
+  const P = PRESETS[presetIdx];
+  const X = tokens.map((tok, i) => {
+    const e = P.emb[tok] || P.emb[MASK_TOK];
+    return e.map((v, d) => v + PE[i][d]);
+  });
+
+  const Q = X.map(x => matVec(WQ, x));
+  const K = X.map(x => matVec(WK, x));
+  const V = X.map(x => matVec(WV, x));
+
+  const scores = Q.map((q, i) =>
+    K.map((k, j) => (causalMask && j > i ? -Infinity : dot(q, k) / Math.SQRT2))
+  );
+  const attn = scores.map(row => softmaxRow(row));
+  const ctx = attn.map(wRow => {
+    const acc = [0, 0];
+    for (let j = 0; j < L; j++) {
+      acc[0] += wRow[j] * V[j][0];
+      acc[1] += wRow[j] * V[j][1];
+    }
+    return acc;
+  });
+  const proj = ctx.map(c => matVec(WO, c));
+  const H = X.map((x, i) => x.map((v, d) => v + proj[i][d]));
+  const Hnorm = H.map(layerNormVec);
+
+  const logits = H.map(h => matVec(W_VOCAB, h));
+  const probs  = logits.map(row => softmaxRow(row));
+  const preds  = probs.map(p => {
+    let best = 0;
+    for (let v = 1; v < p.length; v++) if (p[v] > p[best]) best = v;
+    return { word: P.vocab[best], idx: best, conf: p[best], ent: entropyBits(p) };
+  });
+
+  // Masked Cross-Entropy Loss on [M] positions vs ground-truth x_0
+  let lossSum = 0, maskCount = 0;
+  const tokenLosses = [];
+  for (let i = 0; i < L; i++) {
+    const targetVocabIdx = P.vocab.indexOf(P.target[i]);
+    const targetProb = probs[i][targetVocabIdx];
+    const rawCE = -Math.log(Math.max(targetProb, 1e-6));
+    const isMasked = tokens[i] === MASK_TOK;
+    const effLoss = isMasked ? rawCE : 0;
+    tokenLosses.push({ pos: i, target: P.target[i], input: tokens[i], isMasked, targetProb, rawCE, effLoss });
+    if (isMasked) {
+      lossSum += rawCE;
+      maskCount++;
+    }
+  }
+  const maskedLoss = maskCount > 0 ? lossSum / maskCount : 0;
+
+  return { tokens, X, Q, K, V, scores, attn, ctx, H, Hnorm, logits, probs, preds, tokenLosses, lossSum, maskCount, maskedLoss, causalMask };
+}
+
+function solveTextDiffusion(presetIdx, strategy = 'confidence', causalMask = false) {
+  const P = PRESETS[presetIdx];
+  const seqs = new Array(4); // seqs[3] = all [M] ... seqs[0] = generated x̂_0
+  const steps = new Array(4); // steps[t] = denoiser output given seqs[t]
+  const newlyUnmasked = new Array(4); // positions unmasked going t -> t-1
+
+  seqs[3] = [MASK_TOK, MASK_TOK, MASK_TOK, MASK_TOK];
+
+  for (let t = 3; t >= 1; t--) {
+    const out = runDenoiser(seqs[t], presetIdx, causalMask);
+    steps[t] = out;
+
+    const nextSeq = seqs[t].slice();
+    const wantUnmasked = TARGET_UNMASKED[t - 1];
+    const currentlyUnmasked = nextSeq.filter(tok => tok !== MASK_TOK).length;
+    const toReveal = Math.max(0, wantUnmasked - currentlyUnmasked);
+
+    // Collect candidate masked positions
+    const maskedPos = [];
+    for (let i = 0; i < L; i++) if (nextSeq[i] === MASK_TOK) maskedPos.push(i);
+
+    if (strategy === 'confidence') {
+      // LLaDA / MDLM Confidence-First Parallel Unmasking!
+      maskedPos.sort((a, b) => out.preds[b].conf - out.preds[a].conf);
+    } else if (strategy === 'ar') {
+      // Forced Left-to-Right Autoregressive order for comparison
+      maskedPos.sort((a, b) => a - b);
+    } else {
+      // Deterministic pseudo-random MDLM order (pos 3, 0, 2, 1)
+      const order = [3, 0, 2, 1];
+      maskedPos.sort((a, b) => order.indexOf(a) - order.indexOf(b));
+    }
+
+    const picked = maskedPos.slice(0, toReveal);
+    newlyUnmasked[t] = picked;
+    for (const pos of picked) {
+      nextSeq[pos] = out.preds[pos].word;
+    }
+    seqs[t - 1] = nextSeq;
+  }
+
+  steps[0] = runDenoiser(seqs[0], presetIdx, causalMask);
+  newlyUnmasked[0] = [];
+
+  return { preset: P, seqs, steps, newlyUnmasked, strategy, causalMask };
+}
+
+// ============================================================================
+// 2. COLOR & STATE MANAGEMENT
+// ============================================================================
+function manimRGB(v, maxAbs = 1.5, pos = [88, 196, 221], neg = [252, 98, 85]) {
+  const u = clamp(v / maxAbs, -1, 1);
+  const k = Math.pow(Math.abs(u), 0.78);
+  const tgt = u >= 0 ? pos : neg;
+  const base = [16, 21, 31];
+  return [
+    Math.round(lerp(base[0], tgt[0], k)),
+    Math.round(lerp(base[1], tgt[1], k)),
+    Math.round(lerp(base[2], tgt[2], k))
+  ];
+}
+const rgbA = (c, a = 1) => a >= 0.999 ? `rgb(${c[0]},${c[1]},${c[2]})` : `rgba(${c[0]},${c[1]},${c[2]},${a.toFixed(3)})`;
+const fmt  = v => (v === -Infinity ? '−∞' : v >= 0 ? `+${v.toFixed(2)}` : v.toFixed(2));
+
+const state = {
+  mode: 'arch',           // 'arch' | 'train' | 'infer'
+  presetIdx: 0,
+  strategy: 'confidence', // 'confidence' | 'ar' | 'random'
+  causalMask: false,      // false = Bidirectional Diffusion, true = Causal GPT Ablation
+  denStep: 1,             // 3 | 2 | 1 (default t=1: "The cat [M] down" — best bidirectional demo!)
+  playing: true,
+  clock: 3.4,             // [0, 6) causal flow cycle
+  hover: null,
+  selected: null,         // { type: 'tok'|'shared'|'forward'|'unmask'|'dmod'|'tmod', ... }
+  inspectPos: 2,          // pos 2 ("sat" / "flew") default for deep inspection
+  hoverAttnCell: null,    // { i, j } inside bidirectional attention inspector
+  td: solveTextDiffusion(0, 'confidence', false)
+};
+
+function normalizeMode(m) {
+  if (m === 'denoiser') return 'arch';
+  if (m === 'chain') return 'infer';
+  return (m === 'arch' || m === 'train' || m === 'infer') ? m : 'arch';
+}
+
+window.setAppState = (opts = {}) => {
+  if (opts.presetIdx !== undefined) state.presetIdx = opts.presetIdx;
+  if (opts.strategy !== undefined) state.strategy = opts.strategy;
+  if (opts.causalMask !== undefined) state.causalMask = opts.causalMask;
+  state.td = solveTextDiffusion(state.presetIdx, state.strategy, state.causalMask);
+
+  if (opts.mode !== undefined) {
+    state.mode = normalizeMode(opts.mode);
+  }
+  if (opts.denStep !== undefined) state.denStep = opts.denStep;
+  if (opts.playing !== undefined) state.playing = opts.playing;
+  if (opts.clock !== undefined) state.clock = opts.clock;
+  if (opts.selected !== undefined) state.selected = opts.selected;
+  if (opts.hover !== undefined) state.hover = opts.hover;
+  if (opts.inspectPos !== undefined) state.inspectPos = opts.inspectPos;
+  if (opts.hoverAttnCell !== undefined) state.hoverAttnCell = opts.hoverAttnCell;
+
+  syncHeaderUI();
+  rebuildLabels();
+  renderCanvas();
+  renderPanel();
+};
+
+// ============================================================================
+// 3. GEOMETRY LAYOUT (Logical 1160 x 580 Manim Blackboard)
+// ============================================================================
+const W = 1160;
+const H = 580;
+
+// ---- Chain View Coordinates ----
+const SEQ_X = [148, 436, 724, 1012]; // x_0, x_1, x_2, x_T
+const SEQ_Y = 230;
+const SLOT_W = 86;
+const SLOT_H = 26;
+const SLOT_GAP = 32; // 4 slots span ~122px tall (y = 169..291)
+const MID_X = [292, 580, 868];
+const DEN_CHAIN_Y = 426;
+const DEN_CHAIN_W = 152;
+const DEN_CHAIN_H = 84;
+const TIME_CHAIN_Y = 508;
+
+// ---- Single-Step Bidirectional Denoiser View Coordinates ----
+const DMODS = {
+  'input':  { x: 108,  y: 288, w: 124, h: 256, title: 'Partially Masked Input x_t' },
+  'attn':   { x: 356,  y: 288, w: 214, h: 256, title: 'Bidirectional Self-Attention' },
+  'ffn':    { x: 590,  y: 288, w: 146, h: 256, title: 'Add & Norm + FFN Context' },
+  'probs':  { x: 822,  y: 288, w: 186, h: 256, title: 'Parallel Vocab Distribution p_θ(x_0 | x_t)' },
+  'gate':   { x: 966,  y: 288, w: 42,  h: 42,  title: 'Confidence Unmasking Gate' },
+  'output': { x: 1068, y: 288, w: 120, h: 256, title: 'Unmasked Sequence x_{t-1}' }
+};
+const ROW_Y = [194, 256, 318, 380]; // 4 token lanes in Denoiser View
+
+// ---- Masked Discrete Diffusion Training View Coordinates ----
+const TMODS = {
+  'clean': { x: 104, y: 268, w: 120, h: 236, title: 'Clean Training Text x_0' },
+  'mask':  { x: 248, y: 268, w: 98,  h: 118, title: 'Forward Masking q(x_t | x_0)' },
+  'xt':    { x: 392, y: 268, w: 120, h: 236, title: 'Masked Sequence x_t' },
+  'model': { x: 616, y: 268, w: 224, h: 236, title: 'Trainable Bidirectional Transformer p_θ' },
+  'loss':  { x: 946, y: 268, w: 310, h: 236, title: 'Masked Cross-Entropy Loss ℒ_mask' }
+};
+const TROW_Y = [184, 240, 296, 352]; // 4 token lanes in Training View
+
+// ============================================================================
+// 4. HIDPI CANVAS RENDERER (Manim Token Slots, Attention Webs & ShowPassingFlash!)
+// ============================================================================
+const canvas = document.getElementById('tdCanvas');
+const ctx = canvas.getContext('2d');
+let hitTargets = [];
+
+function syncSize() {
+  const r = canvas.getBoundingClientRect();
+  const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+  const pw = Math.round(r.width * dpr);
+  const ph = Math.round(r.height * dpr);
+  if (canvas.width !== pw || canvas.height !== ph) {
+    canvas.width = pw;
+    canvas.height = ph;
+  }
+  return { sx: pw / W, sy: ph / H };
+}
+
+function roundRect(x, y, w, h, rad) {
+  ctx.beginPath();
+  ctx.roundRect(x - w / 2, y - h / 2, w, h, rad);
+}
+
+function drawBrackets(cx, cy, halfW, halfH, color = 'rgba(203, 213, 225, 0.42)', lw = 1.45) {
+  const tick = 6;
+  ctx.strokeStyle = color;
+  ctx.lineWidth = lw;
+  ctx.beginPath();
+  ctx.moveTo(cx - halfW + tick, cy - halfH);
+  ctx.lineTo(cx - halfW, cy - halfH);
+  ctx.lineTo(cx - halfW, cy + halfH);
+  ctx.lineTo(cx - halfW + tick, cy + halfH);
+  ctx.moveTo(cx + halfW - tick, cy - halfH);
+  ctx.lineTo(cx + halfW, cy - halfH);
+  ctx.lineTo(cx + halfW, cy + halfH);
+  ctx.lineTo(cx + halfW - tick, cy + halfH);
+  ctx.stroke();
+}
+
+function drawArrowHead(x, y, ang, size, rgb, alpha) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(ang);
+  ctx.fillStyle = rgbA(rgb, alpha);
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.lineTo(-size, -size * 0.56);
+  ctx.lineTo(-size * 0.72, 0);
+  ctx.lineTo(-size, size * 0.56);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawFlashLine(x1, y1, x2, y2, rgb, alpha, lw, flashProg = -1, arrow = false, dashed = false) {
+  ctx.save();
+  if (dashed) ctx.setLineDash([4.5, 4]);
+  ctx.strokeStyle = rgbA(rgb, alpha);
+  ctx.lineWidth = lw;
+  ctx.beginPath();
+  ctx.moveTo(x1, y1);
+  ctx.lineTo(x2, y2);
+  ctx.stroke();
+  ctx.restore();
+
+  if (arrow) {
+    drawArrowHead(x2, y2, Math.atan2(y2 - y1, x2 - x1), 6.8, rgb, Math.min(1, alpha + 0.12));
+  }
+
+  if (flashProg >= 0 && flashProg <= 1 && alpha > 0.14) {
+    const t0 = Math.max(0, flashProg - 0.34);
+    const t1 = Math.min(1, flashProg + 0.05);
+    if (t1 > t0 + 0.01) {
+      const gx1 = lerp(x1, x2, t0), gy1 = lerp(y1, y2, t0);
+      const gx2 = lerp(x1, x2, t1), gy2 = lerp(y1, y2, t1);
+      const g = ctx.createLinearGradient(gx1, gy1, gx2, gy2);
+      g.addColorStop(0, rgbA(rgb, 0));
+      g.addColorStop(0.7, rgbA(rgb, 0.88));
+      g.addColorStop(1, 'rgba(255,255,255,0.96)');
+      ctx.strokeStyle = g;
+      ctx.lineWidth = lw + 1.4;
+      ctx.beginPath();
+      ctx.moveTo(gx1, gy1);
+      ctx.lineTo(gx2, gy2);
+      ctx.stroke();
+    }
+  }
+}
+
+function drawBezierFlash(pts, rgb, alpha, lw, flashProg = -1, dashed = false, arrow = false) {
+  const [x0, y0, c1x, c1y, c2x, c2y, x3, y3] = pts;
+  ctx.save();
+  if (dashed) ctx.setLineDash([4.5, 4]);
+  ctx.strokeStyle = rgbA(rgb, alpha);
+  ctx.lineWidth = lw;
+  ctx.beginPath();
+  ctx.moveTo(x0, y0);
+  ctx.bezierCurveTo(c1x, c1y, c2x, c2y, x3, y3);
+  ctx.stroke();
+  ctx.restore();
+
+  if (arrow) {
+    drawArrowHead(x3, y3, Math.atan2(y3 - c2y, x3 - c2x), 7.2, rgb, Math.min(1, alpha + 0.15));
+  }
+
+  if (flashProg >= 0 && flashProg <= 1 && alpha > 0.14) {
+    const steps = 10;
+    const tStart = Math.max(0, flashProg - 0.28);
+    const tEnd = Math.min(1, flashProg + 0.03);
+    const pt = t => {
+      const mt = 1 - t;
+      return [
+        mt*mt*mt*x0 + 3*mt*mt*t*c1x + 3*mt*t*t*c2x + t*t*t*x3,
+        mt*mt*mt*y0 + 3*mt*mt*t*c1y + 3*mt*t*t*c2y + t*t*t*y3
+      ];
+    };
+    for (let k = 0; k < steps; k++) {
+      const [ax, ay] = pt(lerp(tStart, tEnd, k / steps));
+      const [bx, by] = pt(lerp(tStart, tEnd, (k + 1) / steps));
+      const frac = (k + 1) / steps;
+      ctx.strokeStyle = frac > 0.82 ? 'rgba(255,255,255,0.96)' : rgbA(rgb, frac * 0.9);
+      ctx.lineWidth = lw + 1.4 * frac;
+      ctx.beginPath();
+      ctx.moveTo(ax, ay);
+      ctx.lineTo(bx, by);
+      ctx.stroke();
+    }
+  }
+}
+
+// Draw a crisp Manim Token Pill (Unmasked word in Cyan/Green, Masked [M] in Crimson)
+function drawTokenPill(cx, cy, w, h, word, opts = {}) {
+  const { alpha = 1, focused = false, isFinal = false, justRevealed = false, conf = null } = opts;
+  const isMask = word === MASK_TOK;
+
+  ctx.save();
+  ctx.globalAlpha = alpha;
+
+  if (focused || justRevealed) {
+    ctx.shadowColor = focused ? '#F4D348' : 'rgba(131, 193, 103, 0.72)';
+    ctx.shadowBlur = focused ? 14 : 9;
+  }
+
+  roundRect(cx, cy, w, h, 6);
+  if (isMask) {
+    ctx.fillStyle = 'rgba(252, 98, 85, 0.13)';
+  } else if (isFinal) {
+    ctx.fillStyle = 'rgba(131, 193, 103, 0.17)';
+  } else {
+    ctx.fillStyle = 'rgba(88, 196, 221, 0.16)';
+  }
+  ctx.fill();
+  ctx.shadowBlur = 0;
+
+  if (isMask && !focused) ctx.setLineDash([3.5, 3]);
+  ctx.lineWidth = focused ? 2.0 : 1.25;
+  ctx.strokeStyle = focused ? '#F4D348'
+                  : isMask ? 'rgba(252, 98, 85, 0.72)'
+                  : isFinal ? 'rgba(131, 193, 103, 0.82)'
+                  : 'rgba(88, 196, 221, 0.75)';
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  ctx.fillStyle = isMask ? '#FC6255' : (isFinal ? '#C8F7B5' : '#E2F5FA');
+  ctx.font = isMask
+    ? '600 11.5px "JetBrains Mono", ui-monospace, monospace'
+    : '600 12.5px "JetBrains Mono", "PingFang SC", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(word, cx, cy + 0.5);
+
+  if (conf !== null && !isMask) {
+    // Subtle bottom confidence bar
+    const bw = (w - 14) * clamp(conf, 0, 1);
+    ctx.fillStyle = isFinal ? 'rgba(131,193,103,0.55)' : 'rgba(88,196,221,0.45)';
+    ctx.fillRect(cx - (w - 14) / 2, cy + h / 2 - 3, bw, 2);
+  }
+  ctx.restore();
+}
+
+// Draw a 4-neuron glowing vector strip [ o o o o ]
+function drawMiniVec(cx, cy, vec, posRGB, alpha = 1, r = 4.6, gap = 12.5) {
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  const halfW = (vec.length - 1) * gap * 0.5 + r + 3.5;
+  const halfH = r + 3.2;
+  drawBrackets(cx, cy, halfW, halfH, 'rgba(203, 213, 225, 0.34)', 1.05);
+  for (let d = 0; d < vec.length; d++) {
+    const nx = cx + (d - (vec.length - 1) / 2) * gap;
+    const rgb = manimRGB(vec[d], 1.4, posRGB, [252, 98, 85]);
+    ctx.fillStyle = rgbA(rgb, 1);
+    ctx.beginPath();
+    ctx.arc(nx, cy, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(226, 232, 240, 0.72)';
+    ctx.lineWidth = 1.0;
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+// Draw glowing circular Unmask Sampler Node (↻)
+function drawUnmaskNode(cx, cy, r, alpha, focused, pulse = false) {
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  if (focused || pulse) {
+    ctx.shadowColor = focused ? '#F4D348' : 'rgba(92, 208, 179, 0.85)';
+    ctx.shadowBlur = focused ? 16 : 11;
+  }
+  ctx.fillStyle = '#0D121B';
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.shadowBlur = 0;
+
+  ctx.strokeStyle = focused ? '#F4D348' : '#5CD0B3';
+  ctx.lineWidth = focused ? 2.2 : 1.65;
+  ctx.stroke();
+
+  // Crisp parallel-unmask glyph (two tiny reveal arrows / spark)
+  ctx.fillStyle = focused ? '#F4D348' : '#F1F5F9';
+  ctx.font = '700 13px -apple-system, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('⊕', cx, cy + 0.5);
+  ctx.restore();
+}
+
+// Draw miniature Bidirectional Transformer Glyph inside each shared p_θ block!
+function drawMiniBiTransformerGlyph(cx, cy, w, h, alpha, focused, causalMask, flashProg = -1) {
+  ctx.save();
+  ctx.globalAlpha = alpha;
+
+  roundRect(cx, cy, w, h, 10);
+  ctx.fillStyle = focused ? 'rgba(244, 211, 72, 0.11)' : 'rgba(18, 24, 36, 0.74)';
+  ctx.fill();
+  ctx.lineWidth = focused ? 2.2 : 1.25;
+  ctx.strokeStyle = focused ? '#F4D348' : 'rgba(244, 211, 72, 0.36)';
+  ctx.stroke();
+
+  // 4 bottom token dots <-> 4 top token dots with ALL-TO-ALL bidirectional web!
+  const xs = [cx - 42, cx - 14, cx + 14, cx + 42];
+  const yBot = cy + 20, yTop = cy - 8;
+
+  for (let i = 0; i < 4; i++) {
+    for (let j = 0; j < 4; j++) {
+      if (causalMask && j > i) continue;
+      const col = (i === j) ? [244, 211, 72] : [88, 196, 221];
+      const a = focused ? 0.72 : 0.48;
+      drawFlashLine(xs[j], yBot, xs[i], yTop, col, a, 1.05, flashProg);
+    }
+  }
+  for (let k = 0; k < 4; k++) {
+    for (const y of [yBot, yTop]) {
+      ctx.fillStyle = y === yTop ? '#5CD0B3' : '#58C4DD';
+      ctx.beginPath();
+      ctx.arc(xs[k], y, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  ctx.restore();
+}
+
+// ============================================================================
+// 5A. RENDER CHAIN VIEW (Forward Absorbing Mask q + Weight-Shared Bidirectional p_θ)
+// ============================================================================
+function renderChainView(viewAlpha) {
+  const { td, clock, hover, selected } = state;
+  const focus = selected || hover;
+
+  const c = ((clock % 6) + 6) % 6;
+  const seg = (a, b) => (c >= a && c <= b ? (c - a) / (b - a) : -1);
+
+  const isTokSpot    = focus && focus.type === 'tok';
+  const isSharedSpot = focus && focus.type === 'shared';
+  const isFwdSpot    = focus && focus.type === 'forward';
+  const isUnmaskSpot = (t) => focus && focus.type === 'unmask' && focus.t === t;
+  const hasFocus = !!focus;
+
+  const alphaFor = (cond, base = 1) => (!hasFocus ? base : (cond ? 1 : 0.16)) * viewAlpha;
+
+  ctx.save();
+
+  // --------------------------------------------------------------------------
+  // 1. FORWARD ABSORBING MASKING q(x_t | x_{t-1}) TOP ARCHES (Left -> Right)
+  // --------------------------------------------------------------------------
+  for (let t = 1; t <= 3; t++) {
+    const x1 = SEQ_X[t - 1] + 20;
+    const x2 = SEQ_X[t] - 20;
+    const yBase = SEQ_Y - 72;
+    const mx = MID_X[t - 1];
+    const pts = [x1, yBase, x1 + 42, 98, x2 - 42, 98, x2, yBase];
+    const a = alphaFor(isFwdSpot || isTokSpot, 0.72);
+    const pFwd = seg((t - 1) * 0.6, t * 0.6);
+    drawBezierFlash(pts, isFwdSpot ? [244, 211, 72] : [252, 98, 85], a, isFwdSpot ? 2.4 : 1.55, pFwd, true, true);
+
+    if (viewAlpha > 0.5) {
+      hitTargets.push({ type: 'forward', t, x: mx, y: 108, rx: 68, ry: 26 });
+    }
+  }
+
+  // --------------------------------------------------------------------------
+  // 2. REVERSE PARALLEL UNMASKING p_θ & WEIGHT-SHARED BIDIRECTIONAL TRANSFORMERS
+  // --------------------------------------------------------------------------
+  for (let t = 3; t >= 1; t--) {
+    const idx = t - 1;
+    const mx = MID_X[idx];
+    const xFrom = SEQ_X[t] - 58;
+    const xTo   = SEQ_X[t - 1] + 58;
+
+    const slotStart = 1.8 + (3 - t) * 1.4;
+    const pTap = seg(slotStart, slotStart + 0.42);
+    const pNet = seg(slotStart + 0.36, slotStart + 0.88);
+    const pUp  = seg(slotStart + 0.78, slotStart + 1.12);
+    const pOut = seg(slotStart + 1.05, slotStart + 1.40);
+
+    const stepFocused = isSharedSpot || isUnmaskSpot(t) || isTokSpot;
+    const lineA = alphaFor(stepFocused, 0.82);
+
+    // Horizontal reverse unmask flow: x_t -> ⊕ -> x_{t-1}
+    drawFlashLine(xFrom, SEQ_Y, mx + 17, SEQ_Y, [92, 208, 179], lineA, isUnmaskSpot(t) ? 2.4 : 1.8, pTap, true);
+    drawFlashLine(mx - 17, SEQ_Y, xTo, SEQ_Y, t === 1 ? [131, 193, 103] : [92, 208, 179], lineA, isUnmaskSpot(t) ? 2.5 : 1.9, pOut, true);
+
+    // Branch tapping x_t down into right side of Bidirectional Transformer p_θ
+    const tapX = mx + 64;
+    const tapPts = [tapX, SEQ_Y, tapX + 26, SEQ_Y + 72, mx + DEN_CHAIN_W / 2 + 28, DEN_CHAIN_Y, mx + DEN_CHAIN_W / 2 + 2, DEN_CHAIN_Y];
+    drawBezierFlash(tapPts, [92, 208, 179], alphaFor(isSharedSpot || isUnmaskSpot(t), 0.72), isSharedSpot ? 2.2 : 1.55, pTap, false, true);
+
+    ctx.fillStyle = rgbA([92, 208, 179], alphaFor(isSharedSpot || isUnmaskSpot(t), 0.9));
+    ctx.beginPath();
+    ctx.arc(tapX, SEQ_Y, 3.2, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Parallel probability prediction p_θ shooting UP into ⊕
+    drawFlashLine(mx, DEN_CHAIN_Y - DEN_CHAIN_H / 2 - 2, mx, SEQ_Y + 18, [131, 193, 103], alphaFor(isSharedSpot || isUnmaskSpot(t), 0.88), isSharedSpot || isUnmaskSpot(t) ? 2.5 : 1.9, pUp, true);
+
+    // Purple timestep / mask-ratio badge arrow
+    drawFlashLine(mx, TIME_CHAIN_Y - 14, mx, DEN_CHAIN_Y + DEN_CHAIN_H / 2 + 2, [154, 114, 172], alphaFor(isSharedSpot, 0.85), 1.6, pNet, true);
+
+    // Weight-Shared Bidirectional Transformer p_θ
+    drawMiniBiTransformerGlyph(mx, DEN_CHAIN_Y, DEN_CHAIN_W, DEN_CHAIN_H, alphaFor(isSharedSpot || isUnmaskSpot(t), 1), isSharedSpot, td.causalMask, pNet);
+
+    // Unmask Sampler Node ⊕
+    drawUnmaskNode(mx, SEQ_Y, 15, alphaFor(isUnmaskSpot(t) || isSharedSpot || isTokSpot, 1), isUnmaskSpot(t), pUp >= 0 || pOut >= 0);
+
+    if (viewAlpha > 0.5) {
+      hitTargets.push({ type: 'shared', t, x: mx, y: DEN_CHAIN_Y, rx: DEN_CHAIN_W * 0.52, ry: DEN_CHAIN_H * 0.54 });
+      hitTargets.push({ type: 'unmask', t, x: mx, y: SEQ_Y, rx: 20, ry: 20 });
+    }
+  }
+
+  // --------------------------------------------------------------------------
+  // 3. FOUR DISCRETE TOKEN SEQUENCE COLUMNS: x̂_0, x_1, x_2, x_T
+  // --------------------------------------------------------------------------
+  for (let t = 0; t <= 3; t++) {
+    const cx = SEQ_X[t];
+    const seq = td.seqs[t];
+    const brCol = t === 0 ? 'rgba(131, 193, 103, 0.72)'
+                : t === 3 ? 'rgba(252, 98, 85, 0.65)'
+                : 'rgba(92, 208, 179, 0.52)';
+    const colA = alphaFor(
+      isTokSpot || isFwdSpot || isSharedSpot || (focus && focus.type === 'unmask' && (focus.t === t || focus.t - 1 === t)),
+      1
+    );
+    drawBrackets(cx, SEQ_Y, 52, 68, brCol, 1.5);
+
+    for (let pos = 0; pos < L; pos++) {
+      const py = SEQ_Y + (pos - 1.5) * SLOT_GAP;
+      const tokFocused = isTokSpot && focus.pos === pos;
+      const slotA = isTokSpot ? (tokFocused ? 1 : 0.22) * viewAlpha : colA;
+      const justRev = t < 3 && td.newlyUnmasked[t + 1].includes(pos);
+      const conf = td.steps[t].preds[pos].conf;
+
+      drawTokenPill(cx, py, SLOT_W, SLOT_H, seq[pos], {
+        alpha: slotA,
+        focused: tokFocused,
+        isFinal: t === 0,
+        justRevealed: justRev && !hasFocus,
+        conf
+      });
+
+      if (viewAlpha > 0.5) {
+        hitTargets.push({ type: 'tok', t, pos, x: cx, y: py, rx: SLOT_W * 0.52, ry: SLOT_H * 0.54 });
+      }
+    }
+  }
+
+  ctx.restore();
+}
+
+// ============================================================================
+// 5B. RENDER SINGLE-STEP BIDIRECTIONAL DENOISER VIEW (p_θ Architecture!)
+// ============================================================================
+function renderDenoiserView(viewAlpha) {
+  const { td, denStep, clock, hover, selected, hoverAttnCell } = state;
+  const step = td.steps[denStep];
+  const nextSeq = td.seqs[denStep - 1];
+  const revealed = td.newlyUnmasked[denStep];
+  const focus = selected || hover;
+
+  const isFoc = (mod) => focus && focus.type === 'dmod' && focus.mod === mod;
+  const hasFocus = !!focus;
+  const modA = (mod) => {
+    if (!hasFocus) return viewAlpha;
+    if (isFoc(mod)) return viewAlpha;
+    if (isFoc('attn') && (mod === 'input' || mod === 'probs')) return 0.58 * viewAlpha;
+    return 0.18 * viewAlpha;
+  };
+
+  const c = ((clock % 6) + 6) % 6;
+  const seg = (a, b) => (c >= a && c <= b ? (c - a) / (b - a) : -1);
+  const pIn   = seg(0.0, 1.0);
+  const pAttn = seg(1.0, 2.6);
+  const pFFN  = seg(2.6, 3.8);
+  const pProb = seg(3.8, 5.0);
+  const pGate = seg(5.0, 6.0);
+
+  ctx.save();
+
+  // 1. Subtle Dashed Bidirectional Transformer Frame & Top Unmasked Carry Highway
+  ctx.save();
+  ctx.globalAlpha = viewAlpha * 0.85;
+  ctx.setLineDash([5, 5]);
+  ctx.strokeStyle = 'rgba(244, 211, 72, 0.22)';
+  ctx.lineWidth = 1.15;
+  roundRect(574, 288, 694, 326, 16);
+  ctx.stroke();
+  ctx.restore();
+
+  // Top Carry Highway: already-unmasked tokens pass unchanged from x_t to ⊕ Gate!
+  const carryA = Math.max(modA('input'), modA('gate'), modA('output')) * 0.85;
+  ctx.save();
+  ctx.strokeStyle = rgbA([88, 196, 221], carryA);
+  ctx.lineWidth = isFoc('gate') ? 2.4 : 1.7;
+  ctx.beginPath();
+  ctx.moveTo(DMODS.input.x, 156);
+  ctx.lineTo(DMODS.input.x, 88);
+  ctx.quadraticCurveTo(DMODS.input.x, 80, DMODS.input.x + 10, 80);
+  ctx.lineTo(DMODS.gate.x - 10, 80);
+  ctx.quadraticCurveTo(DMODS.gate.x, 80, DMODS.gate.x, 88);
+  ctx.lineTo(DMODS.gate.x, DMODS.gate.y - 20);
+  ctx.stroke();
+  drawArrowHead(DMODS.gate.x, DMODS.gate.y - 20, Math.PI / 2, 7, [88, 196, 221], carryA + 0.1);
+  if (pGate >= 0 || pProb >= 0) {
+    drawFlashLine(DMODS.input.x + 12, 80, DMODS.gate.x - 12, 80, [88, 196, 221], carryA, 2.0, pGate >= 0 ? pGate : pProb * 0.7);
+  }
+  ctx.restore();
+
+  // 2. Module Glass Plates
+  for (const id of ['input', 'attn', 'ffn', 'probs', 'output']) {
+    const m = DMODS[id];
+    const foc = isFoc(id);
+    ctx.save();
+    ctx.globalAlpha = modA(id);
+    roundRect(m.x, m.y, m.w, m.h, 11);
+    ctx.fillStyle = foc ? 'rgba(244, 211, 72, 0.08)' : 'rgba(18, 24, 36, 0.68)';
+    ctx.fill();
+    ctx.lineWidth = foc ? 2.2 : 1.1;
+    ctx.strokeStyle = foc ? '#F4D348' : 'rgba(148, 163, 184, 0.24)';
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // 3. Horizontal 4-Lane Token Signal Conduits
+  for (let i = 0; i < L; i++) {
+    const y = ROW_Y[i];
+    const isMask = step.tokens[i] === MASK_TOK;
+    const laneCol = isMask ? [252, 98, 85] : [88, 196, 221];
+    drawFlashLine(170, y, 248, y, laneCol, Math.max(modA('input'), modA('attn')) * 0.75, 1.5, pIn, true);
+    drawFlashLine(464, y, 516, y, [92, 208, 179], Math.max(modA('attn'), modA('ffn')) * 0.75, 1.5, pFFN, true);
+    drawFlashLine(664, y, 728, y, [92, 208, 179], Math.max(modA('ffn'), modA('probs')) * 0.75, 1.5, pProb, true);
+
+    // Probs -> Gate -> Output
+    drawBezierFlash([916, y, 938, y, 942, 288, 948, 288], isMask ? [131, 193, 103] : [148, 163, 184], Math.max(modA('probs'), modA('gate')) * (isMask ? 0.85 : 0.3), isMask ? 1.7 : 1.0, pGate);
+    drawBezierFlash([984, 288, 994, 288, 996, y, 1007, y], revealed.includes(i) ? [131, 193, 103] : [92, 208, 179], Math.max(modA('gate'), modA('output')) * 0.8, revealed.includes(i) ? 2.0 : 1.25, pGate, false, true);
+  }
+
+  // 4. LIVE BIDIRECTIONAL ALL-TO-ALL ATTENTION WEB INSIDE `attn` BLOCK!
+  // Left column xL = 276 (Keys j), Right column xR = 436 (Queries i) -> 4x4 arcs!
+  const xL = 276, xR = 436;
+  const attnA = modA('attn');
+  for (let i = 0; i < L; i++) {
+    for (let j = 0; j < L; j++) {
+      if (step.causalMask && j > i) {
+        // Dashed muted line showing blocked future tokens in Causal GPT mode!
+        ctx.save();
+        ctx.setLineDash([2.5, 4.5]);
+        ctx.strokeStyle = `rgba(100, 116, 139, ${(0.22 * attnA).toFixed(2)})`;
+        ctx.lineWidth = 0.9;
+        ctx.beginPath();
+        ctx.moveTo(xL, ROW_Y[j]);
+        ctx.lineTo(xR, ROW_Y[i]);
+        ctx.stroke();
+        ctx.restore();
+        continue;
+      }
+      const w = step.attn[i][j];
+      const cellSpot = isFoc('attn') && hoverAttnCell && hoverAttnCell.i === i && hoverAttnCell.j === j;
+      const cellDim  = isFoc('attn') && hoverAttnCell && !cellSpot;
+      const isRightToMask = (step.tokens[i] === MASK_TOK && j > i && w > 0.25); // Highlight bidirectional right-context flow!
+      const col = cellSpot ? [244, 211, 72] : (isRightToMask ? [244, 211, 72] : [88, 196, 221]);
+      const a = cellSpot ? 0.98 : (cellDim ? 0.05 : attnA * (0.14 + 0.86 * w));
+      const lw = cellSpot ? 2.9 : (0.65 + 2.5 * w);
+      const bend = (i - j) * 10;
+      drawBezierFlash([xL, ROW_Y[j], xL + 58, ROW_Y[j] + bend, xR - 58, ROW_Y[i] - bend, xR, ROW_Y[i]], col, a, lw, cellDim ? -1 : pAttn);
+    }
+  }
+  // Left & right attention token nodes
+  for (let i = 0; i < L; i++) {
+    const isM = step.tokens[i] === MASK_TOK;
+    for (const nx of [xL, xR]) {
+      ctx.save();
+      ctx.globalAlpha = attnA;
+      ctx.fillStyle = isM ? '#FC6255' : '#58C4DD';
+      ctx.beginPath();
+      ctx.arc(nx, ROW_Y[i], 5.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#E2E8F0';
+      ctx.lineWidth = 1.1;
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  // 5. LIVE 4-NEURON CONTEXT VECTORS INSIDE `ffn` BLOCK
+  for (let i = 0; i < L; i++) {
+    drawMiniVec(DMODS.ffn.x, ROW_Y[i], step.Hnorm[i], [92, 208, 179], modA('ffn'), 5.2, 16);
+  }
+
+  // 6. PARALLEL VOCAB PROBABILITY BARS INSIDE `probs` BLOCK
+  const prA = modA('probs');
+  for (let i = 0; i < L; i++) {
+    const y = ROW_Y[i];
+    const pred = step.preds[i];
+    const isMask = step.tokens[i] === MASK_TOK;
+    const isPicked = revealed.includes(i);
+    const barX = 752, barW = 104;
+
+    ctx.save();
+    ctx.globalAlpha = prA;
+    // Bar track
+    ctx.fillStyle = 'rgba(255,255,255,0.06)';
+    roundRect(barX + barW / 2, y + 6, barW, 8, 4);
+    ctx.fill();
+    // Filled confidence bar
+    const fillW = Math.max(6, barW * pred.conf);
+    const barCol = isPicked ? '#83C167' : (isMask ? '#F4D348' : '#58C4DD');
+    ctx.fillStyle = barCol;
+    ctx.beginPath();
+    ctx.roundRect(barX, y + 2, fillW, 8, 4);
+    ctx.fill();
+
+    // Top word & percentage
+    ctx.fillStyle = isPicked ? '#83C167' : (isMask ? '#F4D348' : '#CBD5E1');
+    ctx.font = '600 11.5px "JetBrains Mono", "PingFang SC", sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText(`"${pred.word}"`, barX, y - 8);
+    ctx.textAlign = 'right';
+    ctx.fillText(`${Math.round(pred.conf * 100)}%`, barX + barW + 40, y + 7);
+    ctx.restore();
+  }
+
+  // 7. INPUT TOKENS (x_t), UNMASK GATE (⊕), AND OUTPUT TOKENS (x_{t-1})
+  for (let i = 0; i < L; i++) {
+    drawTokenPill(DMODS.input.x, ROW_Y[i], 90, 30, step.tokens[i], {
+      alpha: modA('input'),
+      focused: isFoc('input') && state.inspectPos === i
+    });
+    drawTokenPill(DMODS.output.x, ROW_Y[i], 88, 30, nextSeq[i], {
+      alpha: modA('output'),
+      isFinal: denStep === 1,
+      justRevealed: revealed.includes(i),
+      conf: td.steps[denStep - 1].preds[i].conf
+    });
+  }
+
+  drawUnmaskNode(DMODS.gate.x, DMODS.gate.y, 16, modA('gate'), isFoc('gate'), pGate >= 0);
+
+  if (viewAlpha > 0.5) {
+    for (const [id, m] of Object.entries(DMODS)) {
+      hitTargets.push({ type: 'dmod', mod: id, x: m.x, y: m.y, rx: m.w * 0.52, ry: m.h * 0.52 });
+    }
+  }
+
+  ctx.restore();
+}
+
+// ============================================================================
+// 5C. RENDER MASKED DISCRETE DIFFUSION TRAINING VIEW (q -> p_θ -> ℒ_mask -> ∇_θ)
+// ============================================================================
+function renderTrainView(viewAlpha) {
+  const { td, denStep, clock, hover, selected } = state;
+  const P = td.preset;
+  const step = td.steps[denStep];
+  const focus = selected || hover;
+
+  const isFoc = (mod) => focus && focus.type === 'tmod' && focus.mod === mod;
+  const hasFocus = !!focus;
+  const modA = (mod) => {
+    if (!hasFocus) return viewAlpha;
+    if (isFoc(mod)) return viewAlpha;
+    if (isFoc('loss') && (mod === 'model' || mod === 'clean')) return 0.52 * viewAlpha;
+    if (isFoc('mask') && (mod === 'clean' || mod === 'xt')) return 0.56 * viewAlpha;
+    return 0.18 * viewAlpha;
+  };
+
+  const c = ((clock % 6) + 6) % 6;
+  const seg = (a, b) => (c >= a && c <= b ? (c - a) / (b - a) : -1);
+  const pMask  = seg(0.0, 1.1);
+  const pIn    = seg(1.1, 2.0);
+  const pModel = seg(2.0, 3.3);
+  const pLoss  = seg(3.3, 4.4);
+  const pBack  = seg(4.4, 6.0);
+
+  ctx.save();
+
+  // 1. Ground-Truth Target Highway (x_0 -> Masked Cross-Entropy Loss)
+  const gtA = Math.max(modA('clean'), modA('loss')) * 0.72;
+  ctx.save();
+  ctx.strokeStyle = rgbA([88, 196, 221], gtA);
+  ctx.lineWidth = isFoc('loss') ? 2.0 : 1.45;
+  ctx.setLineDash([4.5, 4]);
+  ctx.beginPath();
+  ctx.moveTo(56, 150);
+  ctx.lineTo(56, 84);
+  ctx.quadraticCurveTo(56, 76, 66, 76);
+  ctx.lineTo(1074, 76);
+  ctx.quadraticCurveTo(1084, 76, 1084, 84);
+  ctx.lineTo(1084, 148);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  drawArrowHead(1084, 148, Math.PI / 2, 6.5, [88, 196, 221], gtA + 0.12);
+  if (pLoss >= 0) {
+    drawFlashLine(70, 76, 1070, 76, [88, 196, 221], gtA, 1.9, pLoss);
+  }
+  ctx.restore();
+
+  // 2. Purple Random Mask-Rate t ~ U(0, 1) Conditioning Bus (bottom-left -> q & p_θ)
+  const tA = Math.max(modA('mask'), modA('model')) * 0.85;
+  drawFlashLine(248, 416, 248, 329, [154, 114, 172], tA, 1.7, pMask, true);
+  ctx.save();
+  ctx.strokeStyle = rgbA([154, 114, 172], tA * 0.85);
+  ctx.lineWidth = 1.45;
+  ctx.setLineDash([4, 4]);
+  ctx.beginPath();
+  ctx.moveTo(318, 434);
+  ctx.lineTo(534, 434);
+  ctx.quadraticCurveTo(544, 434, 544, 424);
+  ctx.lineTo(544, 388);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  drawArrowHead(544, 388, -Math.PI / 2, 6.2, [154, 114, 172], tA);
+  ctx.restore();
+
+  // 3. Red Dashed Backpropagation Arc ∇_θ ℒ_mask (Loss -> Trainable p_θ)
+  const bpA = Math.max(modA('loss'), modA('model')) * 0.92;
+  const bpPts = [946, 388, 946, 488, 676, 488, 676, 388];
+  drawBezierFlash(bpPts, [252, 98, 85], bpA, isFoc('loss') || isFoc('model') ? 2.5 : 1.9, pBack, true, true);
+
+  // 4. Module Glass Plates
+  for (const id of ['clean', 'mask', 'xt', 'model', 'loss']) {
+    const m = TMODS[id];
+    const foc = isFoc(id);
+    ctx.save();
+    ctx.globalAlpha = modA(id);
+    roundRect(m.x, m.y, m.w, m.h, 11);
+    if (id === 'model') {
+      ctx.fillStyle = foc ? 'rgba(244, 211, 72, 0.13)' : 'rgba(244, 211, 72, 0.05)';
+      ctx.strokeStyle = foc ? '#F4D348' : 'rgba(244, 211, 72, 0.48)';
+    } else if (id === 'mask') {
+      ctx.fillStyle = foc ? 'rgba(154, 114, 172, 0.18)' : 'rgba(154, 114, 172, 0.09)';
+      ctx.strokeStyle = foc ? '#F4D348' : 'rgba(252, 98, 85, 0.56)';
+    } else if (id === 'loss') {
+      ctx.fillStyle = foc ? 'rgba(252, 98, 85, 0.10)' : 'rgba(18, 24, 36, 0.72)';
+      ctx.strokeStyle = foc ? '#F4D348' : 'rgba(252, 98, 85, 0.42)';
+    } else {
+      ctx.fillStyle = foc ? 'rgba(244, 211, 72, 0.08)' : 'rgba(18, 24, 36, 0.68)';
+      ctx.strokeStyle = foc ? '#F4D348' : 'rgba(148, 163, 184, 0.24)';
+    }
+    ctx.fill();
+    ctx.lineWidth = foc ? 2.2 : 1.2;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // 5. Token Conduits: clean -> q(x_t | x_0) -> x_t -> p_θ -> ℒ_mask
+  for (let i = 0; i < L; i++) {
+    const y = TROW_Y[i];
+    const yMid = 268 + (i - 1.5) * 20;
+    const isMask = step.tokens[i] === MASK_TOK;
+    const tokCol = isMask ? [252, 98, 85] : [88, 196, 221];
+
+    // clean -> mask
+    drawBezierFlash([164, y, 180, y, 182, yMid, 199, yMid], [88, 196, 221], Math.max(modA('clean'), modA('mask')) * 0.72, 1.4, pMask, false, false);
+    // mask -> xt
+    drawBezierFlash([297, yMid, 314, yMid, 316, y, 331, y], tokCol, Math.max(modA('mask'), modA('xt')) * 0.82, isMask ? 1.85 : 1.35, pMask, isMask, true);
+    // xt -> model
+    drawFlashLine(452, y, 503, y, tokCol, Math.max(modA('xt'), modA('model')) * 0.78, 1.55, pIn, true);
+    // model -> loss (bright for [M], muted dashed for unmasked!)
+    drawFlashLine(728, y, 790, y, isMask ? [244, 211, 72] : [100, 116, 139], Math.max(modA('model'), modA('loss')) * (isMask ? 0.90 : 0.34), isMask ? 1.9 : 1.15, isMask ? pLoss : -1, true, !isMask);
+  }
+
+  // 6. Clean x_0 & Masked x_t Token Pills
+  for (let i = 0; i < L; i++) {
+    drawTokenPill(TMODS.clean.x, TROW_Y[i], 88, 28, P.target[i], {
+      alpha: modA('clean'),
+      isFinal: false
+    });
+    drawTokenPill(TMODS.xt.x, TROW_Y[i], 88, 28, step.tokens[i], {
+      alpha: modA('xt'),
+      focused: isFoc('xt') && step.tokens[i] === MASK_TOK
+    });
+  }
+
+  // 7. Live All-to-All Bidirectional Transformer Web inside Trainable p_θ
+  const xL = 544, xR = 688;
+  const mA = modA('model');
+  for (let i = 0; i < L; i++) {
+    for (let j = 0; j < L; j++) {
+      if (step.causalMask && j > i) continue;
+      const w = step.attn[i][j];
+      const isRightToMask = (step.tokens[i] === MASK_TOK && j > i && w > 0.25);
+      const col = isRightToMask ? [244, 211, 72] : [88, 196, 221];
+      const a = mA * (0.14 + 0.82 * w);
+      const lw = 0.65 + 2.2 * w;
+      const bend = (i - j) * 9;
+      drawBezierFlash([xL, TROW_Y[j], xL + 50, TROW_Y[j] + bend, xR - 50, TROW_Y[i] - bend, xR, TROW_Y[i]], col, a, lw, pModel);
+    }
+  }
+  for (let i = 0; i < L; i++) {
+    const isM = step.tokens[i] === MASK_TOK;
+    for (const nx of [xL, xR]) {
+      ctx.save();
+      ctx.globalAlpha = mA;
+      ctx.fillStyle = isM ? '#FC6255' : '#58C4DD';
+      ctx.beginPath();
+      ctx.arc(nx, TROW_Y[i], 4.8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#E2E8F0';
+      ctx.lineWidth = 1.05;
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  // 8. Per-Token Masked Cross-Entropy Loss Rows inside `loss` Block
+  const lA = modA('loss');
+  for (let i = 0; i < L; i++) {
+    const y = TROW_Y[i];
+    const tl = step.tokenLosses[i];
+    const isM = tl.isMasked;
+
+    ctx.save();
+    ctx.globalAlpha = lA;
+    roundRect(TMODS.loss.x, y, 286, 38, 7);
+    ctx.fillStyle = isM ? 'rgba(252, 98, 85, 0.11)' : 'rgba(255, 255, 255, 0.025)';
+    ctx.fill();
+    if (isM) {
+      ctx.setLineDash([3.5, 3]);
+      ctx.strokeStyle = 'rgba(252, 98, 85, 0.45)';
+      ctx.lineWidth = 1.15;
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    // Indicator tag ([M] vs kept)
+    ctx.font = '600 10.5px "JetBrains Mono", sans-serif';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = isM ? '#FC6255' : '#64748B';
+    ctx.fillText(isM ? '[M]' : 'kept', 812, y);
+
+    // Ground-truth token x_0^i
+    ctx.font = '600 11.5px "JetBrains Mono", sans-serif';
+    ctx.fillStyle = isM ? '#F1F5F9' : '#64748B';
+    ctx.fillText(`"${tl.target}"`, 844, y);
+
+    // Probability bar p_θ(x_0^i | x_t)
+    const barX = 902, barW = 74;
+    ctx.fillStyle = 'rgba(255,255,255,0.06)';
+    ctx.beginPath();
+    ctx.roundRect(barX, y - 4, barW, 8, 4);
+    ctx.fill();
+
+    ctx.fillStyle = isM ? '#83C167' : 'rgba(100, 116, 139, 0.35)';
+    ctx.beginPath();
+    ctx.roundRect(barX, y - 4, Math.max(4, barW * tl.targetProb), 8, 4);
+    ctx.fill();
+
+    // Per-token loss readout
+    ctx.textAlign = 'right';
+    if (isM) {
+      ctx.fillStyle = '#F4D348';
+      ctx.font = '700 11.5px "JetBrains Mono", ui-monospace, monospace';
+      ctx.fillText(`−log p = ${tl.effLoss.toFixed(2)}`, 1082, y);
+    } else {
+      ctx.fillStyle = '#64748B';
+      ctx.font = '500 11px "JetBrains Mono", sans-serif';
+      ctx.fillText('0.00 (skip)', 1082, y);
+    }
+    ctx.restore();
+  }
+
+  if (viewAlpha > 0.5) {
+    for (const [id, m] of Object.entries(TMODS)) {
+      hitTargets.push({ type: 'tmod', mod: id, x: m.x, y: m.y, rx: m.w * 0.52, ry: m.h * 0.52 });
+    }
+    hitTargets.push({ type: 'tmod', mod: 'loss', x: 811, y: 463, rx: 145, ry: 18 });
+  }
+
+  ctx.restore();
+}
+
+function renderCanvas() {
+  const { sx, sy } = syncSize();
+  ctx.save();
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.scale(sx, sy);
+
+  hitTargets = [];
+  if (state.mode === 'arch') {
+    renderDenoiserView(1);
+  } else if (state.mode === 'train') {
+    renderTrainView(1);
+  } else {
+    renderChainView(1);
+  }
+
+  ctx.restore();
+  updateToast();
+}
+
+// ============================================================================
+// 6. CRISP LATEX OVERLAY LABELS (Zero ASCII Underscores!)
+// ============================================================================
+const overlayEl = document.getElementById('overlayLabels');
+const topToast  = document.getElementById('topToast');
+
+function rebuildLabels() {
+  overlayEl.innerHTML = '';
+  const { mode, denStep, td } = state;
+
+  const put = (x, y, html, clickObj = null, hoverObj = null) => {
+    const d = document.createElement('div');
+    d.className = `m-lbl ${clickObj ? 'interactive' : ''}`;
+    d.style.left = `${(x / W) * 100}%`;
+    d.style.top  = `${(y / H) * 100}%`;
+    d.innerHTML = html;
+    if (clickObj) d.addEventListener('click', (e) => { e.stopPropagation(); toggleSelect(clickObj); });
+    if (hoverObj) {
+      d.addEventListener('mouseenter', () => { state.hover = hoverObj; renderCanvas(); });
+      d.addEventListener('mouseleave', () => { state.hover = null; renderCanvas(); });
+    }
+    overlayEl.appendChild(d);
+  };
+
+  if (mode === 'infer') {
+    put(580, 66, `<span style="font-size:11.5px;color:rgba(252,98,85,0.84);letter-spacing:0.04em">Forward Discrete Masking <span class="math"><i>q</i></span> (randomly replaces tokens with absorbing <span class="mono" style="color:var(--red)">[M]</span>) &longrightarrow;</span>`, { type: 'forward', t: 2 }, { type: 'forward', t: 2 });
+
+    const maskPcts = [0, 25, 75, 100];
+    for (let t = 1; t <= 3; t++) {
+      const mx = MID_X[t - 1];
+      put(mx, 98,
+        `<span style="background:rgba(11,13,17,0.84);padding:2px 8px;border-radius:6px;border:1px solid rgba(252,98,85,0.28)"><span class="math" style="color:var(--red);font-size:13px"><i>q</i>(<i>x</i><sub>${t}</sub>&#8202;|&#8202;<i>x</i><sub>${t - 1}</sub>)</span> <span class="mono" style="color:var(--muted);font-size:10.5px">mask ${maskPcts[t]}%</span></span>`,
+        { type: 'forward', t }, { type: 'forward', t }
+      );
+    }
+
+    const tags = [
+      `<span class="math" style="color:var(--green);font-size:16px"><span class="mhat"><i>x</i></span><sub>0</sub></span> <span style="font-size:11px;color:var(--ink-dim)">Generated</span>`,
+      `<span class="math" style="color:var(--teal);font-size:16px"><i>x</i><sub>1</sub></span> <span style="font-size:11px;color:var(--muted)">1 masked</span>`,
+      `<span class="math" style="color:var(--teal);font-size:16px"><i>x</i><sub>2</sub></span> <span style="font-size:11px;color:var(--muted)">3 masked</span>`,
+      `<span class="math" style="color:var(--red);font-size:16px"><i>x</i><sub><i>T</i></sub></span> <span style="font-size:11px;color:var(--muted)">All masked</span>`
+    ];
+    for (let t = 0; t <= 3; t++) {
+      put(SEQ_X[t], 318, tags[t], { type: 'tok', t, pos: state.inspectPos }, { type: 'tok', t, pos: state.inspectPos });
+      put(SEQ_X[t], 339,
+        `<span class="math" style="font-size:12px;color:var(--muted)"><i>&alpha;</i><sub>${t}</sub> = <span class="mono" style="color:${t === 0 ? 'var(--green)' : t === 3 ? 'var(--red)' : 'var(--ink-dim)'}">${ALPHA_T[t].toFixed(2)}</span></span>`,
+        { type: 'tok', t, pos: state.inspectPos }, { type: 'tok', t, pos: state.inspectPos }
+      );
+    }
+
+    for (let t = 1; t <= 3; t++) {
+      const mx = MID_X[t - 1];
+      const nRev = td.newlyUnmasked[t].length;
+      put(mx - 28, 326,
+        `<span class="math" style="color:var(--green);font-size:14px"><i>p</i><sub><i>&theta;</i></sub></span> <span class="mono" style="font-size:10px;color:var(--muted)">+${nRev}</span>`,
+        { type: 'unmask', t }, { type: 'unmask', t }
+      );
+      put(mx, DEN_CHAIN_Y - 28,
+        `<span style="font-size:11px;color:var(--yellow);font-weight:600;background:rgba(11,13,17,0.75);padding:1px 7px;border-radius:4px">Bi-Transformer <span class="math"><i>p</i><sub><i>&theta;</i></sub></span></span>`,
+        { type: 'shared', t }, { type: 'shared', t }
+      );
+      put(mx, TIME_CHAIN_Y,
+        `<span class="math" style="font-size:12px;color:#D2A8FF;background:rgba(154,114,172,0.16);border:1px solid rgba(154,114,172,0.44);padding:2px 10px;border-radius:999px"><i>t</i> = ${t}</span>`,
+        { type: 'shared', t }, { type: 'shared', t }
+      );
+    }
+
+    put(580, 550, `<span style="font-size:11.5px;color:var(--muted);letter-spacing:0.03em">&longleftarrow; Reverse Parallel Unmasking: all 3 steps share one <span class="math" style="color:var(--yellow)">Bidirectional Transformer <i>p</i><sub><i>&theta;</i></sub></span>, revealing highest-confidence tokens first (non-AR)</span>`);
+  } else if (mode === 'train') {
+    // ---- MASKED DISCRETE DIFFUSION TRAINING LABELS ----
+    const step = td.steps[denStep];
+    const maskRate = 1 - ALPHA_T[denStep];
+
+    put(570, 76,
+      `<span style="font-size:11.5px;color:var(--blue);background:#0D1119;padding:2px 12px;border-radius:999px;border:1px solid rgba(88,196,221,0.32)">Ground Truth <span class="math"><i>x</i><sub>0</sub></span> &longrightarrow; compute supervised loss only on <span class="mono" style="color:var(--red)">[M]</span> positions</span>`,
+      { type: 'tmod', mod: 'loss' }, { type: 'tmod', mod: 'loss' }
+    );
+
+    put(118, 132, `<span class="math" style="color:var(--blue);font-size:14.5px"><i>x</i><sub>0</sub></span> <span style="font-size:11px;color:var(--ink-dim)">Clean text</span>`, { type: 'tmod', mod: 'clean' }, { type: 'tmod', mod: 'clean' });
+    put(TMODS.mask.x, 192, `<span style="font-size:11px;font-weight:600;color:var(--red)">Forward Mask</span>`, { type: 'tmod', mod: 'mask' }, { type: 'tmod', mod: 'mask' });
+    put(TMODS.mask.x, 255, `<span class="math" style="color:var(--red);font-size:14.5px;font-weight:600"><i>q</i>(<i>x</i><sub><i>t</i></sub>&#8202;|&#8202;<i>x</i><sub>0</sub>)</span>`, { type: 'tmod', mod: 'mask' }, { type: 'tmod', mod: 'mask' });
+    put(TMODS.mask.x, 286, `<span class="mono" style="font-size:10.5px;color:#D2A8FF">mask ${Math.round(maskRate * 100)}%</span>`, { type: 'tmod', mod: 'mask' }, { type: 'tmod', mod: 'mask' });
+
+    put(TMODS.mask.x, 434,
+      `<span style="font-size:11.5px;color:#D2A8FF;background:rgba(154,114,172,0.18);border:1px solid rgba(154,114,172,0.48);padding:3px 11px;border-radius:999px"><span class="math"><i>t</i> &isin; [0, 1]</span> <span class="mono" style="font-size:10.5px">(${maskRate.toFixed(2)})</span></span>`,
+      { type: 'tmod', mod: 'mask' }, { type: 'tmod', mod: 'mask' }
+    );
+
+    put(TMODS.xt.x, 132, `<span class="math" style="color:var(--teal);font-size:14.5px"><i>x</i><sub><i>t</i></sub></span> <span style="font-size:11px;color:var(--ink-dim)">Masked seq</span>`, { type: 'tmod', mod: 'xt' }, { type: 'tmod', mod: 'xt' });
+    put(TMODS.model.x, 132, `<span style="font-size:11.5px;font-weight:600;color:var(--yellow)">Bidirectional Transformer <span class="math"><i>p</i><sub><i>&theta;</i></sub>(<i>x</i><sub>0</sub>&#8202;|&#8202;<i>x</i><sub><i>t</i></sub>,&#8202;<i>t</i>)</span></span>`, { type: 'tmod', mod: 'model' }, { type: 'tmod', mod: 'model' });
+    put(TMODS.model.x, 374, `<span style="font-size:10px;color:rgba(244,211,72,0.86);letter-spacing:0.04em">Trainable weights <span class="math"><i>&theta;</i></span> · parallel forward</span>`, { type: 'tmod', mod: 'model' }, { type: 'tmod', mod: 'model' });
+
+    put(932, 132,
+      `<span style="font-size:11.5px;font-weight:600;color:var(--red)">Masked CE <span class="math">&Lscr;<sub>mask</sub></span> = <span class="mono" style="color:var(--yellow)">${step.lossSum.toFixed(2)}</span></span>`,
+      { type: 'tmod', mod: 'loss' }, { type: 'tmod', mod: 'loss' }
+    );
+
+    put(811, 463,
+      `<span style="font-size:11.5px;color:var(--red);background:#0D1119;padding:2px 12px;border-radius:999px;border:1px solid rgba(252,98,85,0.42)">&longleftarrow; Backprop <span class="math">&nabla;<sub><i>&theta;</i></sub>&#8202;&Lscr;<sub>mask</sub></span> (gradients flow only from <span class="mono">[M]</span> positions to update <span class="math"><i>p</i><sub><i>&theta;</i></sub></span>)</span>`,
+      { type: 'tmod', mod: 'loss' }, { type: 'tmod', mod: 'loss' }
+    );
+
+    put(580, 542, `<span style="font-size:11.5px;color:var(--muted)">Tip: switch <span class="mono" style="color:#D2A8FF">t = 1 / 2 / 3</span> above to vary mask rate; click <span class="math" style="color:var(--red)"><i>q</i>(<i>x</i><sub><i>t</i></sub>&#8202;|&#8202;<i>x</i><sub>0</sub>)</span> or <span style="color:var(--yellow)">Masked CE</span> to inspect per-token loss</span>`);
+  } else {
+    // ---- SINGLE-STEP BIDIRECTIONAL DENOISER LABELS (1. Architecture) ----
+    put(574, 80, `<span style="font-size:11.5px;color:var(--blue);background:#0D1119;padding:2px 11px;border-radius:999px;border:1px solid rgba(88,196,221,0.3)">Unmasked tokens pass through &longrightarrow; only <span class="mono" style="color:var(--red)">[M]</span> slots are filled in parallel by confidence</span>`, { type: 'dmod', mod: 'gate' }, { type: 'dmod', mod: 'gate' });
+
+    put(574, 125, `<span style="font-size:10.5px;color:rgba(244,211,72,0.85);background:#0D1119;padding:1px 10px;border-radius:999px;letter-spacing:0.06em">SHARED BIDIRECTIONAL DENOISER <span class="math"><i>p</i><sub><i>&theta;</i></sub>(<i>x</i><sub>0</sub>&#8202;|&#8202;<i>x</i><sub>${denStep}</sub>)</span></span>`);
+
+    put(DMODS.input.x, 144, `<span class="math" style="color:var(--teal);font-size:14px"><i>x</i><sub>${denStep}</sub></span> <span style="font-size:11px;color:var(--ink-dim)">Input</span>`, { type: 'dmod', mod: 'input' }, { type: 'dmod', mod: 'input' });
+    put(DMODS.attn.x,  144, `<span style="font-size:11.5px;font-weight:600;color:${td.causalMask ? 'var(--red)' : 'var(--blue)'}">${td.causalMask ? 'Causal Attention (GPT)' : 'Bidirectional Self-Attention'}</span>`, { type: 'dmod', mod: 'attn' }, { type: 'dmod', mod: 'attn' });
+    put(DMODS.ffn.x,   144, `<span style="font-size:11.5px;font-weight:600;color:var(--teal)">Add &amp; Norm + FFN</span>`, { type: 'dmod', mod: 'ffn' }, { type: 'dmod', mod: 'ffn' });
+    put(DMODS.probs.x, 144, `<span style="font-size:11.5px;font-weight:600;color:var(--green)">Parallel Vocab <span class="math"><i>p</i><sub><i>&theta;</i></sub></span></span>`, { type: 'dmod', mod: 'probs' }, { type: 'dmod', mod: 'probs' });
+    const prevLbl = denStep === 1 ? `<span class="mhat"><i>x</i></span><sub>0</sub>` : `<i>x</i><sub>${denStep - 1}</sub>`;
+    put(DMODS.output.x, 144, `<span class="math" style="color:${denStep === 1 ? 'var(--green)' : 'var(--teal)'};font-size:14px">${prevLbl}</span> <span style="font-size:11px;color:var(--ink-dim)">Output</span>`, { type: 'dmod', mod: 'output' }, { type: 'dmod', mod: 'output' });
+
+    put(DMODS.attn.x, 434, `<span style="font-size:11px;color:${td.causalMask ? 'var(--red)' : 'var(--yellow)'}">${td.causalMask ? 'Future tokens blocked (−∞)' : 'No causal mask: full bidirectional context'}</span>`, { type: 'dmod', mod: 'attn' }, { type: 'dmod', mod: 'attn' });
+    put(DMODS.probs.x, 434, `<span style="font-size:11px;color:var(--muted)">Masked CE Loss = <b class="mono" style="color:var(--yellow)">${td.steps[denStep].maskedLoss.toFixed(2)}</b></span>`, { type: 'dmod', mod: 'probs' }, { type: 'dmod', mod: 'probs' });
+    put(DMODS.gate.x, 326, `<span style="font-size:10.5px;color:var(--teal)">Unmask</span>`, { type: 'dmod', mod: 'gate' }, { type: 'dmod', mod: 'gate' });
+
+    put(580, 520, `<span style="font-size:11.5px;color:var(--muted)">Tip: click <span style="color:var(--blue)">Bidirectional Self-Attention</span> to toggle Bidirectional vs. Causal (GPT) and see how right context resolves the verb</span>`);
+  }
+}
+
+function updateToast() {
+  const f = state.hover || state.selected;
+  if (!f) {
+    topToast.classList.remove('show');
+    return;
+  }
+  let msg = '';
+  if (f.type === 'shared') {
+    msg = 'Weight sharing: steps <span class="math"><i>t</i> = 3, 2, 1</span> reuse the same Bidirectional Transformer weights <span class="math"><i>&theta;</i></span> — loss is computed only on <span class="mono">[M]</span>';
+  } else if (f.type === 'tok') {
+    msg = `Token tracker (pos ${f.pos}): highlights this position's discrete state and vocab distribution across all 4 steps`;
+  } else if (f.type === 'forward') {
+    msg = 'Forward absorbing mask <span class="math"><i>q</i></span> — each token becomes <span class="mono">[M]</span> with prob <span class="math">1 &minus; <i>&alpha;</i><sub><i>t</i></sub></span>; once masked, <span class="mono">[M]</span> stays absorbed';
+  } else if (f.type === 'unmask') {
+    msg = `Parallel unmasking <span class="math"><i>x</i><sub>${f.t}</sub> &rarr; <i>x</i><sub>${f.t - 1}</sub></span> — compare Confidence-First (LLaDA), Random (MDLM), and Left-to-Right (AR)`;
+  } else if (f.type === 'tmod') {
+    const thints = {
+      'clean': 'Clean training text <span class="math"><i>x</i><sub>0</sub></span> — discrete token sequence used as forward-masking input and target',
+      'mask':  'Discrete forward mask <span class="math"><i>q</i>(<i>x</i><sub><i>t</i></sub>&#8202;|&#8202;<i>x</i><sub>0</sub>)</span> — samples mask rate <span class="math"><i>t</i> &isin; [0, 1]</span> and replaces tokens with absorbing <span class="mono">[M]</span>',
+      'xt':    `Partially masked sequence <span class="math"><i>x</i><sub>${state.denStep}</sub></span> — only <span class="mono">[M]</span> positions must be reconstructed`,
+      'model': 'Trainable Bidirectional Transformer <span class="math"><i>p</i><sub><i>&theta;</i></sub>(<i>x</i><sub>0</sub>&#8202;|&#8202;<i>x</i><sub><i>t</i></sub>,&#8202;<i>t</i>)</span> — no causal mask; predicts all positions in parallel',
+      'loss':  'Masked Cross-Entropy <span class="math">&Lscr;<sub>mask</sub></span> — computes <span class="math">&minus;log&#8202;<i>p</i><sub><i>&theta;</i></sub></span> only on <span class="mono">[M]</span> (0 on unmasked) and backprops <span class="math">&nabla;<sub><i>&theta;</i></sub>&#8202;&Lscr;</span>'
+    };
+    msg = thints[f.mod] || '';
+  } else if (f.type === 'dmod') {
+    const hints = {
+      'input':  `Partially masked input <span class="math"><i>x</i><sub>${state.denStep}</sub></span> — revealed tokens and <span class="mono">[M]</span> enter the bidirectional network together`,
+      'attn':   'Bidirectional Self-Attention — unlike causal GPT, <span class="mono">[M]</span> attends to both left and right context (click for causal ablation)',
+      'ffn':    'Add &amp; Norm + FFN — 4D contextual hidden states fusing global bidirectional context',
+      'probs':  'Parallel vocab distribution <span class="math"><i>p</i><sub><i>&theta;</i></sub>(<i>x</i><sub>0</sub>&#8202;|&#8202;<i>x</i><sub><i>t</i></sub>)</span> — predicts token probabilities and confidence for all positions in one pass',
+      'gate':   'Confidence unmasking gate &oplus; — keeps revealed tokens and unmasks the highest-confidence (lowest-entropy) <span class="mono">[M]</span> slots',
+      'output': `Unmasked sequence — fed into the next denoising step until all <span class="mono">[M]</span> slots are filled`
+    };
+    msg = hints[f.mod] || '';
+  }
+  if (msg) {
+    topToast.innerHTML = msg;
+    topToast.classList.add('show');
+  } else {
+    topToast.classList.remove('show');
+  }
+}
+
+// ============================================================================
+// 7. CANVAS HIT-TESTING
+// ============================================================================
+function hitTest(clientX, clientY) {
+  const r = canvas.getBoundingClientRect();
+  const lx = ((clientX - r.left) / r.width) * W;
+  const ly = ((clientY - r.top) / r.height) * H;
+  for (let i = hitTargets.length - 1; i >= 0; i--) {
+    const h = hitTargets[i];
+    if (Math.abs(lx - h.x) <= h.rx && Math.abs(ly - h.y) <= h.ry) return h;
+  }
+  return null;
+}
+
+function sameSel(a, b) {
+  if (!a || !b || a.type !== b.type) return false;
+  if (a.type === 'tok') return a.t === b.t && a.pos === b.pos;
+  if (a.type === 'dmod' || a.type === 'tmod') return a.mod === b.mod;
+  return a.t === b.t;
+}
+
+function toggleSelect(target) {
+  if (sameSel(state.selected, target)) {
+    state.selected = null;
+    state.hoverAttnCell = null;
+  } else {
+    state.selected = { ...target };
+    state.hoverAttnCell = null;
+    if (target.type === 'tok') state.inspectPos = target.pos;
+    if ((target.type === 'shared' || target.type === 'unmask') && target.t) state.denStep = target.t;
+  }
+  syncHeaderUI();
+  renderCanvas();
+  renderPanel();
+}
+
+canvas.addEventListener('mousemove', (e) => {
+  const h = hitTest(e.clientX, e.clientY);
+  canvas.style.cursor = h ? 'pointer' : 'default';
+  if (!sameSel(state.hover, h)) {
+    state.hover = h;
+    renderCanvas();
+  }
+});
+canvas.addEventListener('mouseleave', () => {
+  if (state.hover) { state.hover = null; renderCanvas(); }
+});
+canvas.addEventListener('click', (e) => {
+  const h = hitTest(e.clientX, e.clientY);
+  if (h) toggleSelect(h);
+  else if (state.selected) {
+    state.selected = null;
+    state.hoverAttnCell = null;
+    renderCanvas(); renderPanel();
+  }
+});
+
+// ============================================================================
+// 8. ON-DEMAND MANIM MATHEMATICAL INSPECTION PANEL
+// ============================================================================
+const inspectPanel = document.getElementById('inspectPanel');
+const panelTitle   = document.getElementById('panelTitle');
+const panelBody    = document.getElementById('panelBody');
+
+function cStyle(v, maxAbs = 1.6, pos = [88, 196, 221]) {
+  const rgb = manimRGB(v, maxAbs, pos, [252, 98, 85]);
+  const bright = Math.abs(v) / maxAbs > 0.56;
+  return `background:${rgbA(rgb, 0.92)};color:${bright ? '#071018' : '#E2E8F0'}`;
+}
+
+function htmlMat(M, cls = '', maxAbs = 1.6, pos = [88, 196, 221], cellFn = null) {
+  const cols = M[0].length;
+  let s = '';
+  for (let i = 0; i < M.length; i++) {
+    for (let j = 0; j < cols; j++) {
+      const v = M[i][j];
+      const extra = cellFn ? cellFn(i, j, v) : {};
+      const masked = v === -Infinity;
+      const st = masked ? '' : cStyle(v, maxAbs, pos);
+      const txt = extra.text ?? (masked ? '−∞' : v.toFixed(2));
+      s += `<div class="mcell ${masked ? 'masked' : ''} ${extra.cls || ''}" ${extra.attrs || ''} style="${st}">${txt}</div>`;
+    }
+  }
+  return `<div class="bmat ${cls}" style="grid-template-columns:repeat(${cols}, auto)">${s}</div>`;
+}
+
+// Manim SVG Masking Schedule Curve (α_t vs 1 - α_t, strictly <tspan>!)
+function svgMaskSchedule(activeT) {
+  const sw = 252, sh = 114;
+  const xOf = t => 28 + (t / 3) * (sw - 44);
+  const yOf = v => sh - 22 - v * 74;
+
+  const keepPts = [0, 1, 2, 3].map(t => `${xOf(t).toFixed(1)},${yOf(ALPHA_T[t]).toFixed(1)}`).join(' ');
+  const maskPts = [0, 1, 2, 3].map(t => `${xOf(t).toFixed(1)},${yOf(1 - ALPHA_T[t]).toFixed(1)}`).join(' ');
+  const tx = xOf(activeT).toFixed(1);
+
+  const dots = [0, 1, 2, 3].map(t => `
+    <circle cx="${xOf(t).toFixed(1)}" cy="${yOf(ALPHA_T[t]).toFixed(1)}" r="${t === activeT ? 4.6 : 3.4}" fill="#58C4DD" stroke="${t === activeT ? '#F4D348' : '#0B0D11'}" stroke-width="1.4"/>
+    <circle cx="${xOf(t).toFixed(1)}" cy="${yOf(1 - ALPHA_T[t]).toFixed(1)}" r="${t === activeT ? 4.6 : 3.4}" fill="#FC6255" stroke="${t === activeT ? '#F4D348' : '#0B0D11'}" stroke-width="1.4"/>
+  `).join('');
+
+  return `
+    <svg width="${sw}" height="${sh}" viewBox="0 0 ${sw} ${sh}" style="overflow:visible">
+      <line x1="22" y1="${yOf(0).toFixed(1)}" x2="${sw - 10}" y2="${yOf(0).toFixed(1)}" stroke="#475569" stroke-width="1"/>
+      <line x1="28" y1="14" x2="28" y2="${sh - 18}" stroke="#475569" stroke-width="1"/>
+      <line x1="${tx}" y1="16" x2="${tx}" y2="${sh - 20}" stroke="#F4D348" stroke-width="1.3" stroke-dasharray="3,2.5"/>
+      <polyline points="${keepPts}" fill="none" stroke="#58C4DD" stroke-width="2.1"/>
+      <polyline points="${maskPts}" fill="none" stroke="#FC6255" stroke-width="2.1"/>
+      ${dots}
+      <text x="34" y="10" font-size="10" fill="#58C4DD" font-family="Times New Roman, serif">Keep <tspan font-style="italic">&alpha;</tspan></text>
+      <text x="${sw - 10}" y="10" text-anchor="end" font-size="10" fill="#FC6255" font-family="Times New Roman, serif">Mask 1&minus;<tspan font-style="italic">&alpha;</tspan></text>
+      <text x="${xOf(0).toFixed(1)}" y="${sh - 3}" text-anchor="middle" font-size="10" fill="#94A3B8" font-family="Times New Roman, serif">0</text>
+      <text x="${xOf(1).toFixed(1)}" y="${sh - 3}" text-anchor="middle" font-size="10" fill="#94A3B8" font-family="Times New Roman, serif">1</text>
+      <text x="${xOf(2).toFixed(1)}" y="${sh - 3}" text-anchor="middle" font-size="10" fill="#94A3B8" font-family="Times New Roman, serif">2</text>
+      <text x="${xOf(3).toFixed(1)}" y="${sh - 3}" text-anchor="middle" font-size="10" fill="#94A3B8" font-family="Times New Roman, serif"><tspan font-style="italic">T</tspan>=3</text>
+    </svg>
+  `;
+}
+
+function renderPanel() {
+  const sel = state.selected;
+  if (!sel) {
+    inspectPanel.classList.remove('open');
+    return;
+  }
+  inspectPanel.classList.add('open');
+  const { td } = state;
+  const P = td.preset;
+
+  // ---- 1. SINGLE TOKEN TRAJECTORY & VOCAB DISTRIBUTION ----
+  if (sel.type === 'tok' || (sel.type === 'dmod' && (sel.mod === 'input' || sel.mod === 'output' || sel.mod === 'probs'))) {
+    const t = sel.type === 'tok' ? sel.t : (sel.mod === 'output' ? state.denStep - 1 : state.denStep);
+    const pos = clamp(state.inspectPos, 0, L - 1);
+    const step = td.steps[t];
+    const probs = step.probs[pos];
+    const pred  = step.preds[pos];
+
+    const posBtns = [0, 1, 2, 3].map(i =>
+      `<button class="${pos === i ? 'active' : ''}" data-pos="${i}" type="button">pos ${i} (${td.seqs[t][i]})</button>`
+    ).join('');
+
+    panelTitle.innerHTML = `
+      <span style="font-weight:650">Token Distribution <span class="math" style="color:var(--green)"><i>p</i><sub><i>&theta;</i></sub>(<i>x</i><sub>0</sub><sup>${pos}</sup>&#8202;|&#8202;<i>x</i><sub>${t}</sub>)</span></span>
+      <span class="pill-group">${posBtns}</span>
+      <span class="panel-desc">Text diffusion outputs discrete vocabulary probabilities rather than continuous pixels</span>
+    `;
+
+    const timeline = [3, 2, 1, 0].map(k => {
+      const tok = td.seqs[k][pos];
+      const isM = tok === MASK_TOK;
+      const cur = k === t;
+      return `<span class="mono" style="padding:3px 9px;border-radius:6px;font-size:12px;border:1px solid ${cur ? 'var(--yellow)' : (isM ? 'rgba(252,98,85,0.4)' : 'rgba(88,196,221,0.4)')};background:${isM ? 'rgba(252,98,85,0.12)' : 'rgba(88,196,221,0.14)'};color:${isM ? 'var(--red)' : 'var(--ink)'}"><i>t</i>=${k}: ${tok}</span>`;
+    }).join('<span style="color:var(--muted)">&rarr;</span>');
+
+    panelBody.innerHTML = `
+      <div class="matrix-eq" style="gap:24px">
+        <div class="mat-col" style="align-items:flex-start;gap:10px">
+          <div style="font-size:12.5px;color:var(--ink-dim)">pos ${pos} unmasking trajectory (target <b class="mono" style="color:var(--green)">"${P.target[pos]}"</b>):</div>
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">${timeline}</div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:2px">
+            <span class="metric-pill">Top confidence = <b class="mono" style="color:var(--yellow)">${(pred.conf * 100).toFixed(1)}%</b></span>
+            <span class="metric-pill">Shannon entropy <span class="math"><i>H</i></span> = <b class="mono" style="color:var(--blue)">${pred.ent.toFixed(2)} bits</b></span>
+          </div>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:6px;min-width:290px">
+          ${P.vocab.map((w, v) => {
+            const pct = (probs[v] * 100).toFixed(1);
+            const best = v === pred.idx;
+            const col = best ? 'var(--green)' : 'var(--blue)';
+            return `
+              <div style="display:flex;align-items:center;gap:8px;font-size:12.5px">
+                <span class="mono" style="width:46px;color:${best ? 'var(--green)' : 'var(--ink-dim)'};font-weight:${best ? 700 : 500}">"${w}"</span>
+                <div style="flex:1;height:9px;background:rgba(255,255,255,0.06);border-radius:5px;overflow:hidden">
+                  <div style="width:${pct}%;height:100%;background:${col}"></div>
+                </div>
+                <span class="mono" style="width:46px;text-align:right;color:${col};font-weight:600">${pct}%</span>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      </div>
+    `;
+
+    panelTitle.querySelectorAll('[data-pos]').forEach(b => {
+      b.addEventListener('click', () => {
+        state.inspectPos = Number(b.dataset.pos);
+        if (sel.type === 'tok') state.selected = { type: 'tok', t, pos: state.inspectPos };
+        renderCanvas(); renderPanel();
+      });
+    });
+    return;
+  }
+
+  // ---- 2. WEIGHT-SHARED BIDIRECTIONAL TRANSFORMER p_θ (Chain View) ----
+  if (sel.type === 'shared') {
+    const t = sel.t;
+    const step = td.steps[t];
+    const picked = td.newlyUnmasked[t];
+    const tBtns = [3, 2, 1].map(k =>
+      `<button class="${t === k ? 'active' : ''}" data-st="${k}" type="button">t = ${k}</button>`
+    ).join('');
+
+    panelTitle.innerHTML = `
+      <span style="font-weight:650">Weight-Shared Bidirectional Denoiser <span class="math" style="color:var(--yellow)"><i>p</i><sub><i>&theta;</i></sub>(<i>x</i><sub>0</sub>&#8202;|&#8202;<i>x</i><sub>${t}</sub>)</span></span>
+      <span class="pill-group">${tBtns}</span>
+      <span class="panel-desc">Predicts vocab probabilities for all 4 positions in parallel; loss is computed only on [M]</span>
+    `;
+
+    panelBody.innerHTML = `
+      <div class="matrix-eq" style="gap:18px">
+        <div class="mat-col">
+          <span class="mat-cap">Parallel Vocab Probabilities <span class="mono" style="font-size:11px;color:var(--muted)">(${P.vocab.join(' · ')})</span></span>
+          ${htmlMat(step.probs, 'c-yellow', 1.0, [131, 193, 103], (i, j, v) => ({
+            cls: picked.includes(i) && j === step.preds[i].idx ? 'hl' : (step.tokens[i] !== MASK_TOK ? 'dim' : ''),
+            text: `${Math.round(v * 100)}%`
+          }))}
+        </div>
+        <div style="max-width:340px;font-size:12.5px;line-height:1.72;color:var(--ink-dim)">
+          <div>• Current input: <span class="mono" style="color:var(--teal)">[${step.tokens.join(', ')}]</span></div>
+          <div>• Unmasked this step: <b class="mono" style="color:var(--green)">${picked.map(p => `pos ${p} → "${step.preds[p].word}" (${Math.round(step.preds[p].conf * 100)}%)`).join(', ')}</b></div>
+          <div>• Masked CE loss: <b class="mono" style="color:var(--yellow)">${step.maskedLoss.toFixed(3)}</b> (summed only over <span class="mono" style="color:var(--red)">[M]</span>)</div>
+        </div>
+      </div>
+      <div class="panel-foot">
+        <span style="color:var(--muted)">Like an image U-Net, all diffusion steps share one set of Transformer weights θ</span>
+        <button id="btnDiveDen" class="btn-ghost accent" type="button">Inspect Bidirectional Transformer at t = ${t} →</button>
+      </div>
+    `;
+
+    panelTitle.querySelectorAll('[data-st]').forEach(b => {
+      b.addEventListener('click', () => {
+        const nt = Number(b.dataset.st);
+        state.denStep = nt;
+        state.selected = { type: 'shared', t: nt };
+        syncHeaderUI(); rebuildLabels(); renderCanvas(); renderPanel();
+      });
+    });
+    document.getElementById('btnDiveDen').addEventListener('click', () => {
+      state.denStep = t;
+      state.selected = null;
+      switchMode('arch');
+    });
+    return;
+  }
+
+  // ---- 3. FORWARD ABSORBING MASKING q(x_t | x_0) ----
+  if (sel.type === 'forward') {
+    const t = sel.t;
+    const a = ALPHA_T[t];
+    const m = 1 - a;
+    // Toy 4x4 Absorbing Transition Matrix Q_t over [w1, w2, w3, [M]]
+    const Qmat = [
+      [a, 0, 0, m],
+      [0, a, 0, m],
+      [0, 0, a, m],
+      [0, 0, 0, 1.00]
+    ];
+    const tBtns = [1, 2, 3].map(k =>
+      `<button class="${t === k ? 'active' : ''}" data-ft="${k}" type="button">t = ${k}</button>`
+    ).join('');
+
+    panelTitle.innerHTML = `
+      <span style="font-weight:650">Absorbing Transition Matrix <span class="math" style="color:var(--red)"><i>Q</i><sub>${t}</sub></span> (Absorbing Mask)</span>
+      <span class="pill-group">${tBtns}</span>
+      <span class="panel-desc">Text cannot take Gaussian noise like pixels, so tokens either stay (<span class="math"><i>&alpha;</i><sub><i>t</i></sub></span>) or jump to absorbing <span class="mono">[M]</span> (<span class="math">1&minus;<i>&alpha;</i><sub><i>t</i></sub></span>)</span>
+    `;
+
+    panelBody.innerHTML = `
+      <div class="matrix-eq" style="gap:20px">
+        <div class="mat-col">
+          <span class="mat-cap math" style="color:var(--red)"><i>Q</i><sub>${t}</sub> <span style="font-size:11px;color:var(--muted)">(row→col: w₁, w₂, w₃, [M])</span></span>
+          ${htmlMat(Qmat, 'c-red', 1.0, [252, 98, 85], (i, j, v) => ({
+            cls: j === 3 ? 'hl' : '',
+            text: v.toFixed(2)
+          }))}
+        </div>
+        <div style="max-width:300px;font-size:12.5px;line-height:1.7;color:var(--ink-dim)">
+          <div>• <b style="color:var(--blue)">Diagonal <span class="math"><i>&alpha;</i><sub>${t}</sub> = ${a.toFixed(2)}</span></b>: probability of keeping the original token.</div>
+          <div>• <b style="color:var(--red)">Right column <span class="math">1 &minus; <i>&alpha;</i><sub>${t}</sub> = ${m.toFixed(2)}</span></b>: probability of transitioning to <span class="mono">[M]</span>.</div>
+          <div>• <b style="color:var(--yellow)">Bottom row [0, 0, 0, 1]</b>: once a token becomes <span class="mono">[M]</span>, it stays <span class="mono">[M]</span> (absorbing state).</div>
+        </div>
+        <div class="mat-col">
+          ${svgMaskSchedule(t)}
+        </div>
+      </div>
+    `;
+
+    panelTitle.querySelectorAll('[data-ft]').forEach(b => {
+      b.addEventListener('click', () => {
+        state.selected = { type: 'forward', t: Number(b.dataset.ft) };
+        renderCanvas(); renderPanel();
+      });
+    });
+    return;
+  }
+
+  // ---- 4. PARALLEL UNMASKING SAMPLER STRATEGY (Confidence vs AR vs Random!) ----
+  if (sel.type === 'unmask' || (sel.type === 'dmod' && sel.mod === 'gate')) {
+    const t = sel.type === 'unmask' ? sel.t : state.denStep;
+    const step = td.steps[t];
+    const picked = td.newlyUnmasked[t];
+
+    panelTitle.innerHTML = `
+      <span style="font-weight:650">Parallel Unmasking Strategy (Order Comparison)</span>
+      <span class="pill-group">
+        <button class="${state.strategy === 'confidence' ? 'active' : ''}" data-str="confidence" type="button">Confidence-First (LLaDA)</button>
+        <button class="${state.strategy === 'ar' ? 'active' : ''}" data-str="ar" type="button">Left-to-Right (AR)</button>
+        <button class="${state.strategy === 'random' ? 'active' : ''}" data-str="random" type="button">Random Order (MDLM)</button>
+      </span>
+    `;
+
+    const avgEnt = picked.length
+      ? picked.reduce((s, p) => s + step.preds[p].ent, 0) / picked.length
+      : 0;
+
+    panelBody.innerHTML = `
+      <div class="matrix-eq" style="gap:20px">
+        <div class="mat-col" style="align-items:flex-start;gap:8px">
+          <div style="font-size:12.5px;color:var(--ink-dim)">Unmasking trajectory <span class="math"><i>x</i><sub>3</sub> &rarr; <i>x</i><sub>2</sub> &rarr; <i>x</i><sub>1</sub> &rarr; <span class="mhat"><i>x</i></span><sub>0</sub></span>:</div>
+          <div style="display:flex;flex-direction:column;gap:5px">
+            ${[3, 2, 1, 0].map(k => `
+              <div class="mono" style="font-size:12px;color:${k === t ? 'var(--yellow)' : 'var(--ink-dim)'}">
+                t=${k}: [ ${td.seqs[k].map(w => w === MASK_TOK ? '<span style="color:var(--red)">[M]</span>' : `<span style="color:var(--blue)">${w}</span>`).join(' , ')} ]
+              </div>
+            `).join('')}
+          </div>
+        </div>
+        <div style="max-width:390px;font-size:12.5px;line-height:1.72;color:var(--ink-dim)">
+          <div><b style="color:var(--yellow)">Why is Confidence-First (LLaDA) so effective?</b></div>
+          <div>At <span class="math"><i>t</i> = 2</span>, the model first reveals high-confidence anchor tokens (e.g., <span class="mono">"${P.target[1]}"</span> and <span class="mono">"${P.target[3]}"</span>), deferring the ambiguous middle verb. At <span class="math"><i>t</i> = 1</span>, bidirectional attention uses both sides to lock in <span class="mono">"${P.target[2]}"</span>!</div>
+          <div style="margin-top:6px"><span class="metric-pill">Mean entropy of revealed tokens = <b class="mono" style="color:${avgEnt < 1.5 ? 'var(--green)' : 'var(--red)'}">${avgEnt.toFixed(2)} bits</b></span></div>
+        </div>
+      </div>
+    `;
+
+    panelTitle.querySelectorAll('[data-str]').forEach(b => {
+      b.addEventListener('click', () => {
+        state.strategy = b.dataset.str;
+        state.td = solveTextDiffusion(state.presetIdx, state.strategy, state.causalMask);
+        rebuildLabels(); renderCanvas(); renderPanel();
+      });
+    });
+    return;
+  }
+
+  // ---- 5. BIDIRECTIONAL SELF-ATTENTION vs CAUSAL GPT ABLATION! ----
+  if (sel.type === 'dmod' && sel.mod === 'attn') {
+    const step = td.steps[state.denStep];
+    const KT = [0, 1].map(d => [0, 1, 2, 3].map(j => step.K[j][d]));
+    const hc = state.hoverAttnCell;
+
+    // Compare pos 2 prediction under Bidir vs Causal
+    const bidirStep  = runDenoiser(td.seqs[state.denStep], state.presetIdx, false);
+    const causalStep = runDenoiser(td.seqs[state.denStep], state.presetIdx, true);
+    const p2Bidir  = bidirStep.preds[2];
+    const p2Causal = causalStep.preds[2];
+
+    panelTitle.innerHTML = `
+      <span style="font-weight:650">Bidirectional Self-Attention vs. Causal Mask (Diffusion vs. GPT)</span>
+      <button id="btnToggleCausal" class="btn-ghost ${state.causalMask ? 'danger' : 'ok'}" type="button">
+        ${state.causalMask ? '✕ Active: Causal Mask GPT (Click for Bidirectional)' : '✓ Active: Bidirectional Diffusion (Click for Causal Ablation)'}
+      </button>
+    `;
+
+    panelBody.innerHTML = `
+      <div class="matrix-eq" style="gap:11px">
+        <div class="mat-col">
+          <span class="mat-cap math" style="color:var(--red)"><i>Q</i> <span style="font-size:10.5px;color:var(--muted)">(${step.tokens.join(', ')})</span></span>
+          ${htmlMat(step.Q, 'c-red', 1.8, [252, 98, 85], (i) => ({ cls: hc && hc.i !== i ? 'dim' : (hc ? 'hl' : '') }))}
+        </div>
+        <span class="op-sym math">&times;</span>
+        <div class="mat-col">
+          <span class="mat-cap math" style="color:var(--blue)"><i>K</i><sup>&top;</sup></span>
+          ${htmlMat(KT, 'c-blue', 1.8, [88, 196, 221], (_, j) => ({ cls: hc && hc.j !== j ? 'dim' : (hc ? 'hl' : '') }))}
+        </div>
+        <span class="op-sym math" style="font-size:14px">&rarr;</span>
+        <div class="mat-col">
+          <span class="mat-cap math" style="color:var(--yellow)">softmax (&alpha;)</span>
+          ${htmlMat(step.attn, 'c-yellow', 1.0, [244, 211, 72], (i, j, v) => ({
+            cls: `interactive ${hc && (hc.i !== i || hc.j !== j) ? 'dim' : (hc ? 'hl' : '')}`,
+            attrs: `data-ai="${i}" data-aj="${j}"`,
+            text: step.causalMask && j > i ? '0%' : `${Math.round(v * 100)}%`
+          }))}
+        </div>
+        <span class="op-sym math">&times;</span>
+        <div class="mat-col">
+          <span class="mat-cap math" style="color:var(--teal)"><i>V</i></span>
+          ${htmlMat(step.V, 'c-teal', 1.5, [92, 208, 179], (j) => ({ cls: hc && hc.j !== j ? 'dim' : (hc ? 'hl' : '') }))}
+        </div>
+      </div>
+      <div class="panel-foot">
+        <span class="mono" style="font-size:12px;color:var(--ink)">
+          ${hc
+            ? `Query pos ${hc.i} ("${step.tokens[hc.i]}") → Key pos ${hc.j} ("${step.tokens[hc.j]}"): weight α = ${Math.round(step.attn[hc.i][hc.j] * 100)}%`
+            : `pos 2 prediction — Bidir Diffusion: "${p2Bidir.word}" (${Math.round(p2Bidir.conf * 100)}%, H=${p2Bidir.ent.toFixed(2)}b)  vs.  Causal GPT: "${p2Causal.word}" (${Math.round(p2Causal.conf * 100)}%, H=${p2Causal.ent.toFixed(2)}b)`}
+        </span>
+        <span style="color:var(--muted)">Hover any yellow softmax cell to spotlight its attention arc on the canvas</span>
+      </div>
+    `;
+
+    document.getElementById('btnToggleCausal').addEventListener('click', () => {
+      state.causalMask = !state.causalMask;
+      state.td = solveTextDiffusion(state.presetIdx, state.strategy, state.causalMask);
+      rebuildLabels(); renderCanvas(); renderPanel();
+    });
+    panelBody.querySelectorAll('[data-ai]').forEach(el => {
+      el.addEventListener('mouseenter', () => {
+        state.hoverAttnCell = { i: Number(el.dataset.ai), j: Number(el.dataset.aj) };
+        renderCanvas(); renderPanel();
+      });
+      el.addEventListener('mouseleave', () => {
+        state.hoverAttnCell = null;
+        renderCanvas(); renderPanel();
+      });
+    });
+    return;
+  }
+
+  // ---- 6. FFN & LAYER NORM CONTEXT REPRESENTATION ----
+  if (sel.type === 'dmod' && sel.mod === 'ffn') {
+    const step = td.steps[state.denStep];
+    panelTitle.innerHTML = `
+      <span style="font-weight:650">Add &amp; Norm + Contextual Hidden State <span class="math" style="color:var(--teal)"><i>H</i></span></span>
+      <span class="panel-desc">4D representation after fusing global bidirectional attention, projected to vocabulary space via <span class="math"><i>W</i><sub>vocab</sub></span></span>
+    `;
+    panelBody.innerHTML = `
+      <div class="matrix-eq" style="gap:18px">
+        <div class="mat-col">
+          <span class="mat-cap math" style="color:var(--blue)">Input <i>X</i> + <i>PE</i> (4&times;4)</span>
+          ${htmlMat(step.X, 'c-blue', 1.6, [88, 196, 221])}
+        </div>
+        <span class="op-sym math">&rarr; +Attn &rarr;</span>
+        <div class="mat-col">
+          <span class="mat-cap math" style="color:var(--teal)">Context <i>H</i> (4&times;4)</span>
+          ${htmlMat(step.H, 'c-teal', 2.2, [92, 208, 179])}
+        </div>
+        <span class="op-sym math">&rarr; LN &rarr;</span>
+        <div class="mat-col">
+          <span class="mat-cap math" style="color:var(--green)">LayerNorm Out (4&times;4)</span>
+          ${htmlMat(step.Hnorm, 'c-green', 1.6, [131, 193, 103])}
+        </div>
+      </div>
+    `;
+  }
+  // ---- 7. TRAINING VIEW INSPECTOR (Forward Masking q & Masked Cross-Entropy Loss) ----
+  if (sel.type === 'tmod') {
+    const t = state.denStep;
+    const step = td.steps[t];
+    const maskRate = 1 - ALPHA_T[t];
+    const tBtns = [1, 2, 3].map(k =>
+      `<button class="${t === k ? 'active' : ''}" data-trstep="${k}" type="button">t = ${k} (${Math.round((1 - ALPHA_T[k]) * 100)}% mask)</button>`
+    ).join('');
+
+    if (sel.mod === 'mask' || sel.mod === 'clean' || sel.mod === 'xt') {
+      panelTitle.innerHTML = `
+        <span style="font-weight:650">Forward Discrete Masking <span class="math" style="color:var(--red)"><i>q</i>(<i>x</i><sub><i>t</i></sub>&#8202;|&#8202;<i>x</i><sub>0</sub>)</span></span>
+        <span class="pill-group purple">${tBtns}</span>
+        <span class="panel-desc">Replaces tokens with absorbing <span class="mono" style="color:var(--red)">[M]</span> at mask rate <span class="math">1 &minus; <i>&alpha;</i><sub><i>t</i></sub> = ${maskRate.toFixed(2)}</span></span>
+      `;
+
+      const rowsHtml = step.tokenLosses.map(tl => `
+        <div style="display:grid;grid-template-columns:56px 76px 76px 104px 1fr;align-items:center;gap:10px;padding:6px 10px;border-radius:7px;background:${tl.isMasked ? 'rgba(252,98,85,0.10)' : 'rgba(255,255,255,0.03)'};border:1px solid ${tl.isMasked ? 'rgba(252,98,85,0.38)' : 'rgba(148,163,184,0.12)'};font-size:12px">
+          <span class="mono" style="color:var(--muted)">pos ${tl.pos}</span>
+          <span class="mono" style="color:var(--blue);font-weight:600">"${tl.target}"</span>
+          <span class="mono" style="color:${tl.isMasked ? 'var(--red)' : 'var(--teal)'};font-weight:600">${tl.input}</span>
+          <span class="mono" style="color:${tl.isMasked ? 'var(--red)' : 'var(--muted)'}">𝟙[M] = ${tl.isMasked ? '1 (loss)' : '0 (skip)'}</span>
+          <span class="mono" style="text-align:right;color:${tl.isMasked ? 'var(--yellow)' : 'var(--muted)'}">${tl.isMasked ? `−log(${tl.targetProb.toFixed(2)}) = ${tl.effLoss.toFixed(3)}` : '0.000'}</span>
+        </div>
+      `).join('');
+
+      panelBody.innerHTML = `
+        <div class="matrix-eq" style="gap:20px;align-items:center">
+          <div style="display:flex;flex-direction:column;gap:6px;min-width:460px;flex:1">
+            <div style="display:grid;grid-template-columns:56px 76px 76px 104px 1fr;gap:10px;padding:0 10px;font-size:11px;color:var(--muted)">
+              <span>Pos</span><span>Target <i class="math">x</i><sub>0</sub></span><span>Masked <i class="math">x</i><sub><i>t</i></sub></span><span>Indicator</span><span style="text-align:right">Cross-Entropy Loss</span>
+            </div>
+            ${rowsHtml}
+          </div>
+          <div class="mat-col">
+            ${svgMaskSchedule(t)}
+          </div>
+        </div>
+        <div class="panel-foot">
+          <span>Masked tokens: <b class="mono" style="color:var(--red)">${step.maskCount} / ${L}</b> &nbsp;·&nbsp; Total Masked CE: <b class="mono" style="color:var(--yellow)">${step.lossSum.toFixed(3)}</b></span>
+          <span style="color:var(--muted)">Sampling t ∈ [0, 1] supervises all [M] positions in parallel in one forward pass</span>
+        </div>
+      `;
+    } else if (sel.mod === 'model') {
+      panelTitle.innerHTML = `
+        <span style="font-weight:650">Trainable Bidirectional Transformer <span class="math" style="color:var(--yellow)"><i>p</i><sub><i>&theta;</i></sub>(<i>x</i><sub>0</sub>&#8202;|&#8202;<i>x</i><sub><i>t</i></sub>,&#8202;<i>t</i>)</span></span>
+        <span class="pill-group purple">${tBtns}</span>
+        <span class="panel-desc">No causal mask; reads all unmasked tokens in parallel to predict each [M] position's target distribution</span>
+      `;
+
+      panelBody.innerHTML = `
+        <div class="matrix-eq" style="gap:18px">
+          <div class="mat-col">
+            <span class="mat-cap">Parallel Vocab Probabilities <span class="mono" style="font-size:11px;color:var(--muted)">(${P.vocab.join(' · ')})</span></span>
+            ${htmlMat(step.probs, 'c-yellow', 1.0, [131, 193, 103], (i, j, v) => ({
+              cls: step.tokens[i] === MASK_TOK && P.vocab[j] === P.target[i] ? 'hl' : (step.tokens[i] !== MASK_TOK ? 'dim' : ''),
+              text: `${Math.round(v * 100)}%`
+            }))}
+          </div>
+          <div style="max-width:340px;font-size:12.5px;line-height:1.72;color:var(--ink-dim)">
+            <div>• Input sequence: <span class="mono" style="color:var(--teal)">[${step.tokens.join(', ')}]</span></div>
+            <div>• Masked positions: <b class="mono" style="color:var(--red)">${step.maskCount} / ${L}</b> (highlighted cells show target <span class="math"><i>x</i><sub>0</sub><sup><i>i</i></sup></span> probability)</div>
+            <div>• Gradient update: <span class="math" style="color:var(--red)">&nabla;<sub><i>&theta;</i></sub>&#8202;&Lscr;<sub>mask</sub></span> backpropagates only through <span class="mono">[M]</span> positions to update <span class="math" style="color:var(--yellow)"><i>&theta;</i></span></div>
+          </div>
+        </div>
+        <div class="panel-foot">
+          <span style="color:var(--muted)">Uses the exact same Bidirectional Transformer architecture for both training and inference</span>
+          <button id="btnGoArch" class="btn-ghost accent" type="button">Switch to "1. Architecture" to inspect attention →</button>
+        </div>
+      `;
+
+      document.getElementById('btnGoArch').addEventListener('click', () => {
+        state.selected = null;
+        switchMode('arch');
+      });
+    } else {
+      // sel.mod === 'loss'
+      panelTitle.innerHTML = `
+        <span style="font-weight:650">Masked Cross-Entropy Loss <span class="math" style="color:var(--yellow)">&Lscr;<sub>mask</sub> = &minus;&sum;<sub><i>i</i>&isin;[M]</sub> log&#8202;<i>p</i><sub><i>&theta;</i></sub>(<i>x</i><sub>0</sub><sup><i>i</i></sup>&#8202;|&#8202;<i>x</i><sub><i>t</i></sub>)</span></span>
+        <span class="pill-group purple">${tBtns}</span>
+      `;
+
+      const rowsHtml = step.tokenLosses.map(tl => `
+        <div style="display:grid;grid-template-columns:54px 72px 72px 92px 96px 1fr;align-items:center;gap:10px;padding:6px 10px;border-radius:7px;background:${tl.isMasked ? 'rgba(252,98,85,0.11)' : 'rgba(255,255,255,0.025)'};border:1px solid ${tl.isMasked ? 'rgba(252,98,85,0.42)' : 'rgba(148,163,184,0.12)'};font-size:12px">
+          <span class="mono" style="color:var(--muted)">pos ${tl.pos}</span>
+          <span class="mono" style="color:var(--blue);font-weight:600">"${tl.target}"</span>
+          <span class="mono" style="color:${tl.isMasked ? 'var(--red)' : 'var(--teal)'};font-weight:600">${tl.input}</span>
+          <span class="mono" style="color:${tl.isMasked ? 'var(--red)' : 'var(--muted)'}">${tl.isMasked ? '𝟙[M] = 1' : '𝟙[M] = 0'}</span>
+          <span class="mono" style="color:${tl.isMasked ? 'var(--green)' : 'var(--muted)'}">${(tl.targetProb * 100).toFixed(1)}%</span>
+          <span class="mono" style="text-align:right;font-weight:${tl.isMasked ? 700 : 500};color:${tl.isMasked ? 'var(--yellow)' : 'var(--muted)'}">${tl.isMasked ? `−log p = ${tl.effLoss.toFixed(3)}` : '0.000 (unmasked, skipped)'}</span>
+        </div>
+      `).join('');
+
+      panelBody.innerHTML = `
+        <div style="display:flex;flex-direction:column;gap:6px">
+          <div style="display:grid;grid-template-columns:54px 72px 72px 92px 96px 1fr;gap:10px;padding:0 10px;font-size:11px;color:var(--muted)">
+            <span>Pos</span><span>Target <i class="math">x</i><sub>0</sub><sup><i>i</i></sup></span><span>Input <i class="math">x</i><sub><i>t</i></sub><sup><i>i</i></sup></span><span>Indicator</span><span>Target Prob <i class="math">p</i><sub><i>&theta;</i></sub></span><span style="text-align:right">Effective Loss</span>
+          </div>
+          ${rowsHtml}
+        </div>
+        <div class="panel-foot">
+          <div style="display:flex;gap:10px;flex-wrap:wrap">
+            <span class="metric-pill">Total Loss <span class="math">&Sigma;<sub>[M]</sub></span> = <b class="mono" style="color:var(--yellow)">${step.lossSum.toFixed(3)}</b></span>
+            <span class="metric-pill">Mean Masked CE = <b class="mono" style="color:var(--red)">${step.maskedLoss.toFixed(3)}</b></span>
+            <span class="metric-pill">Active Gradient Pos = <b class="mono" style="color:var(--green)">${step.maskCount} / ${L}</b></span>
+          </div>
+          <span style="color:var(--muted)">Cross-entropy on [M] positions forms a tight variational lower bound (MDLM / LLaDA ELBO)</span>
+        </div>
+      `;
+    }
+
+    panelTitle.querySelectorAll('[data-trstep]').forEach(b => {
+      b.addEventListener('click', () => {
+        state.denStep = Number(b.dataset.trstep);
+        syncHeaderUI(); rebuildLabels(); renderCanvas(); renderPanel();
+      });
+    });
+    return;
+  }
+}
+
+// ============================================================================
+// 9. TOPBAR CONTROLS & 60FPS ANIMATION LOOP
+// ============================================================================
+function syncHeaderUI() {
+  const eqMain = document.getElementById('eqMain');
+  const eqHint = document.getElementById('eqHint');
+  const stepTabs = document.getElementById('stepTabs');
+
+  if (state.mode === 'infer') {
+    eqMain.innerHTML = `
+      <span style="color:var(--teal)"><i>q</i></span>(<span style="color:var(--teal)"><i>x</i><sub><i>t</i></sub></span>&#8202;|&#8202;<span style="color:var(--blue)"><i>x</i><sub>0</sub></span>)
+      <span style="margin:0 3px">=</span>
+      <span style="color:var(--yellow)"><i>&alpha;</i><sub><i>t</i></sub></span>&#8202;<i>&delta;</i><sub><span style="color:var(--blue)"><i>x</i><sub>0</sub></span></sub>
+      <span style="margin:0 3px">+</span>
+      (1&minus;<span style="color:var(--yellow)"><i>&alpha;</i><sub><i>t</i></sub></span>)&#8202;<i>&delta;</i><sub><span style="color:var(--red)">[M]</span></sub>,
+      &nbsp;&nbsp;
+      <span style="color:var(--red)"><i>x</i><sub><i>T</i></sub></span>
+      <span style="margin:0 3px">&rarr; &hellip; &rarr;</span>
+      <span style="color:var(--green)"><span class="mhat"><i>x</i></span><sub>0</sub></span>
+    `;
+    eqHint.textContent = 'Inference: starting from all [M], click any token, mask arc, unmask gate ⊕, or shared Transformer to inspect';
+    stepTabs.style.display = 'none';
+  } else if (state.mode === 'train') {
+    eqMain.innerHTML = `
+      <span style="color:var(--yellow)">&Lscr;<sub>mask</sub></span>
+      <span style="margin:0 3px">=</span>
+      <span>&minus;&sum;<sub><i>i</i>&isin;<span style="color:var(--red)">[M]</span></sub></span>&#8202;log&#8202;<span style="color:var(--yellow)"><i>p</i><sub><i>&theta;</i></sub></span>(<span style="color:var(--blue)"><i>x</i><sub>0</sub><sup><i>i</i></sup></span>&#8202;|&#8202;<span style="color:var(--teal)"><i>x</i><sub><i>t</i></sub></span>,&#8202;<span style="color:#D2A8FF"><i>t</i></span>),
+      &nbsp;&nbsp;
+      <span style="color:var(--teal)"><i>x</i><sub><i>t</i></sub></span>
+      <span style="margin:0 3px">~</span>
+      <span style="color:var(--red)"><i>q</i></span>(<span style="color:var(--teal)"><i>x</i><sub><i>t</i></sub></span>&#8202;|&#8202;<span style="color:var(--blue)"><i>x</i><sub>0</sub></span>)
+    `;
+    eqHint.textContent = 'Training: sample mask rate t ∈ [0, 1], compute cross-entropy only on [M] positions, and backprop to p_θ';
+    stepTabs.style.display = 'inline-flex';
+  } else {
+    eqMain.innerHTML = `
+      <span>Attn(</span><span style="color:var(--red)"><i>Q</i></span>,&#8202;<span style="color:var(--blue)"><i>K</i></span>,&#8202;<span style="color:var(--teal)"><i>V</i></span><span>)</span>
+      <span style="margin:0 3px">=</span>
+      <span>softmax</span><span style="color:var(--ink-dim)">(</span><span class="frac"><span class="frac-num"><span style="color:var(--red)"><i>Q</i></span><span style="color:var(--blue)"><i>K</i></span><sup>&top;</sup></span><span class="frac-den">&radic;<span style="border-top:1px solid currentColor;padding:0 1.5px"><i>d</i><sub><i>k</i></sub></span></span></span><span style="color:var(--ink-dim)">)</span><span style="color:var(--teal)"><i>V</i></span>
+      <span style="margin:0 6px;color:var(--muted)">&rarr;</span>
+      <span style="color:var(--green)"><i>p</i><sub><i>&theta;</i></sub></span>(<span style="color:var(--blue)"><i>x</i><sub>0</sub></span>&#8202;|&#8202;<span style="color:var(--teal)"><i>x</i><sub>${state.denStep}</sub></span>)
+    `;
+    eqHint.textContent = 'Architecture: click Bidirectional Self-Attention (GPT causal ablation), vocab probs, or unmask gate ⊕ to inspect';
+    stepTabs.style.display = 'inline-flex';
+  }
+
+  document.querySelectorAll('#modeTabs button').forEach(b => {
+    b.classList.toggle('active', b.dataset.mode === state.mode);
+  });
+  document.querySelectorAll('#stepTabs button').forEach(b => {
+    b.classList.toggle('active', Number(b.dataset.step) === state.denStep);
+  });
+  document.getElementById('btnPreset').textContent = PRESETS[state.presetIdx].label;
+  document.getElementById('btnPlay').textContent = state.playing ? 'Pause' : 'Play';
+}
+
+function switchMode(newMode) {
+  const normalized = normalizeMode(newMode);
+  if (state.mode === normalized) return;
+  state.mode = normalized;
+  state.selected = null;
+  state.hover = null;
+  state.hoverAttnCell = null;
+  syncHeaderUI();
+  rebuildLabels();
+  renderCanvas();
+  renderPanel();
+}
+
+document.querySelectorAll('#modeTabs button').forEach(b => {
+  b.addEventListener('click', () => switchMode(b.dataset.mode));
+});
+document.querySelectorAll('#stepTabs button').forEach(b => {
+  b.addEventListener('click', () => {
+    state.denStep = Number(b.dataset.step);
+    syncHeaderUI(); rebuildLabels(); renderCanvas(); renderPanel();
+  });
+});
+document.getElementById('btnPreset').addEventListener('click', () => {
+  state.presetIdx = (state.presetIdx + 1) % PRESETS.length;
+  state.td = solveTextDiffusion(state.presetIdx, state.strategy, state.causalMask);
+  syncHeaderUI(); rebuildLabels(); renderCanvas(); renderPanel();
+});
+document.getElementById('btnPlay').addEventListener('click', () => {
+  state.playing = !state.playing;
+  syncHeaderUI();
+});
+document.getElementById('btnClose').addEventListener('click', () => {
+  state.selected = null;
+  state.hoverAttnCell = null;
+  renderCanvas(); renderPanel();
+});
+addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && state.selected) {
+    state.selected = null;
+    state.hoverAttnCell = null;
+    renderCanvas(); renderPanel();
+  }
+});
+addEventListener('resize', () => renderCanvas());
+
+let lastT = performance.now();
+function loop(now) {
+  const dt = Math.min(0.08, Math.max(0, (now - lastT) / 1000));
+  lastT = now;
+
+  if (state.playing) {
+    state.clock = (state.clock + dt * 0.78) % 6;
+    renderCanvas();
+  }
+  requestAnimationFrame(loop);
+}
+
+syncHeaderUI();
+rebuildLabels();
+renderCanvas();
+renderPanel();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

@@ -1,0 +1,551 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Neural Network Visual Atlas · 3Blue1Brown Style</title>
+<style>
+  :root {
+    --bg: #0B0D11;
+    --sidebar-bg: #0E1118;
+    --border: rgba(148, 163, 184, 0.14);
+    --border-hi: rgba(244, 211, 72, 0.38);
+    --ink: #F1F5F9;
+    --ink-dim: #94A3B8;
+    --muted: #64748B;
+
+    /* 3Blue1Brown (Manim) Semantic Palette */
+    --blue: #58C4DD;
+    --teal: #5CD0B3;
+    --yellow: #F4D348;
+    --red: #FC6255;
+    --green: #83C167;
+    --purple: #C59CE0;
+
+    --sidebar-w: 244px;
+    --sidebar-w-collapsed: 56px;
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Inter", "PingFang SC", "Hiragino Sans GB", sans-serif;
+    -webkit-font-smoothing: antialiased;
+    overflow: hidden;
+  }
+
+  .math {
+    font-family: "Latin Modern Math", "Computer Modern Serif", "STIX Two Math", "Times New Roman", Georgia, serif;
+    font-style: italic;
+  }
+  .math sub { font-size: 0.7em; vertical-align: -0.22em; font-style: italic; }
+  .math sup { font-size: 0.7em; vertical-align: 0.4em; font-style: normal; }
+
+  .layout {
+    display: flex;
+    width: 100%;
+    height: 100vh;
+    background: var(--bg);
+  }
+
+  /* ---- Collapsible Left Sidebar ---- */
+  .sidebar {
+    width: var(--sidebar-w);
+    min-width: var(--sidebar-w);
+    height: 100%;
+    background: var(--sidebar-bg);
+    border-right: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    transition: width 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+                min-width 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+    user-select: none;
+    z-index: 20;
+    position: relative;
+  }
+  .sidebar.collapsed {
+    width: var(--sidebar-w-collapsed);
+    min-width: var(--sidebar-w-collapsed);
+  }
+
+  .sb-head {
+    height: 56px;
+    padding: 0 12px 0 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+  .sidebar.collapsed .sb-head {
+    padding: 0;
+    justify-content: center;
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+  .sidebar.collapsed .brand { display: none; }
+
+  .brand-mark {
+    width: 24px;
+    height: 24px;
+    border-radius: 6px;
+    border: 1.5px solid rgba(244, 211, 72, 0.65);
+    background: rgba(244, 211, 72, 0.1);
+    color: var(--yellow);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 13px;
+    font-weight: 700;
+    flex-shrink: 0;
+  }
+  .brand-text {
+    display: flex;
+    flex-direction: column;
+    line-height: 1.15;
+  }
+  .brand-title {
+    font-size: 13.5px;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    color: var(--ink);
+  }
+  .brand-sub {
+    font-size: 10.5px;
+    color: var(--muted);
+  }
+
+  .btn-toggle {
+    width: 30px;
+    height: 30px;
+    border-radius: 7px;
+    border: 1px solid var(--border);
+    background: rgba(255, 255, 255, 0.03);
+    color: var(--ink-dim);
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.16s ease;
+    flex-shrink: 0;
+  }
+  .btn-toggle:hover {
+    color: var(--ink);
+    background: rgba(255, 255, 255, 0.08);
+    border-color: rgba(148, 163, 184, 0.3);
+  }
+  .btn-toggle svg {
+    transition: transform 0.22s ease;
+  }
+  .sidebar.collapsed .btn-toggle svg {
+    transform: rotate(180deg);
+  }
+
+  /* ---- Nav List ---- */
+  .sb-nav {
+    flex: 1;
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding: 12px 8px;
+  }
+  .sb-nav::-webkit-scrollbar { width: 4px; }
+  .sb-nav::-webkit-scrollbar-thumb {
+    background: rgba(148, 163, 184, 0.16);
+    border-radius: 99px;
+  }
+
+  .nav-group {
+    margin-bottom: 16px;
+  }
+  .nav-group-title {
+    font-size: 10.5px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.07em;
+    color: var(--muted);
+    padding: 0 10px 7px;
+    white-space: nowrap;
+    overflow: hidden;
+  }
+  .sidebar.collapsed .nav-group-title {
+    height: 1px;
+    padding: 0;
+    margin: 8px 10px 10px;
+    background: var(--border);
+    color: transparent;
+  }
+  .sidebar.collapsed .nav-group:first-child .nav-group-title {
+    display: none;
+  }
+
+  .nav-item {
+    position: relative;
+    width: 100%;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--ink-dim);
+    border-radius: 9px;
+    padding: 8px 10px;
+    margin-bottom: 3px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    text-align: left;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  .sidebar.collapsed .nav-item {
+    justify-content: center;
+    padding: 8px 0;
+  }
+  .nav-item:hover {
+    color: var(--ink);
+    background: rgba(255, 255, 255, 0.04);
+  }
+  .nav-item.active {
+    color: var(--ink);
+    background: rgba(244, 211, 72, 0.1);
+    border-color: rgba(244, 211, 72, 0.28);
+  }
+  .nav-item.active::before {
+    content: "";
+    position: absolute;
+    left: -8px;
+    top: 8px;
+    bottom: 8px;
+    width: 3px;
+    border-radius: 0 3px 3px 0;
+    background: var(--yellow);
+    box-shadow: 0 0 10px rgba(244, 211, 72, 0.65);
+  }
+
+  .nav-glyph {
+    width: 28px;
+    height: 28px;
+    border-radius: 7px;
+    border: 1px solid rgba(148, 163, 184, 0.2);
+    background: rgba(11, 13, 17, 0.72);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 12px;
+    font-weight: 600;
+    flex-shrink: 0;
+    transition: border-color 0.15s ease;
+  }
+  .nav-item.active .nav-glyph {
+    border-color: rgba(244, 211, 72, 0.55);
+  }
+
+  .nav-meta {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    overflow: hidden;
+  }
+  .sidebar.collapsed .nav-meta { display: none; }
+
+  .nav-name {
+    font-size: 13px;
+    font-weight: 500;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .nav-item.active .nav-name {
+    color: var(--yellow);
+    font-weight: 600;
+  }
+  .nav-desc {
+    font-size: 11px;
+    color: var(--muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    margin-top: 1px;
+  }
+
+  /* ---- Sidebar Footer ---- */
+  .sb-foot {
+    padding: 10px 12px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 11px;
+    color: var(--muted);
+    flex-shrink: 0;
+  }
+  .sidebar.collapsed .sb-foot {
+    justify-content: center;
+    padding: 10px 0;
+  }
+  .sidebar.collapsed .foot-hint { display: none; }
+
+  .kbd {
+    display: inline-block;
+    padding: 1px 5px;
+    border-radius: 4px;
+    border: 1px solid var(--border);
+    background: rgba(255, 255, 255, 0.04);
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 10px;
+    color: var(--ink-dim);
+  }
+  .btn-open-raw {
+    color: var(--ink-dim);
+    text-decoration: none;
+    width: 26px;
+    height: 26px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: rgba(255, 255, 255, 0.03);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.15s ease;
+    flex-shrink: 0;
+  }
+  .btn-open-raw:hover {
+    color: var(--yellow);
+    border-color: var(--border-hi);
+  }
+
+  /* ---- Main Stage ---- */
+  .stage {
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    position: relative;
+    background: var(--bg);
+  }
+  #viewer {
+    width: 100%;
+    height: 100%;
+    border: none;
+    display: block;
+    background: var(--bg);
+    opacity: 1;
+    transition: opacity 0.16s ease;
+  }
+  #viewer.loading {
+    opacity: 0;
+  }
+</style>
+</head>
+<body>
+<div class="layout">
+  <aside class="sidebar" id="sidebar" aria-label="Model Navigation">
+    <div class="sb-head">
+      <div class="brand">
+        <span class="brand-mark math"><i>f</i></span>
+        <div class="brand-text">
+          <span class="brand-title">Visual Atlas</span>
+          <span class="brand-sub">3Blue1Brown · Interactive</span>
+        </div>
+      </div>
+      <button class="btn-toggle" id="btnToggle" type="button" title="Collapse / Expand Sidebar ([)">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="15 18 9 12 15 6"></polyline>
+        </svg>
+      </button>
+    </div>
+
+    <nav class="sb-nav" id="sbNav"></nav>
+
+    <div class="sb-foot">
+      <span class="foot-hint"><span class="kbd">[</span> Toggle &middot; <span class="kbd">↑↓</span> Switch</span>
+      <a class="btn-open-raw" id="btnOpenRaw" href="simplefold-explainer.html" target="_blank" title="Open current visualizer in a new tab">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path>
+          <polyline points="15 3 21 3 21 9"></polyline>
+          <line x1="10" y1="14" x2="21" y2="3"></line>
+        </svg>
+      </a>
+    </div>
+  </aside>
+
+  <main class="stage">
+    <iframe id="viewer" title="Neural Network Visualizer"></iframe>
+  </main>
+</div>
+
+<script>
+// ============================================================================
+// MODEL CATALOG — Add a single entry here to include any future visualizer!
+// ============================================================================
+const GROUPS = [
+  {
+    title: 'Foundations',
+    items: [
+      {
+        id: 'rnn',
+        name: 'RNN',
+        desc: 'Recurrent state & BPTT',
+        file: 'rnn-explainer.html',
+        glyph: '<span class="math"><i>h</i><sub>t</sub></span>',
+        color: '#5CD0B3',
+      },
+      {
+        id: 'transformer',
+        name: 'Transformer',
+        desc: 'Self-attention & KV cache',
+        file: 'transformer-explainer.html',
+        glyph: '<span class="math">QK<sup>T</sup></span>',
+        color: '#58C4DD',
+      },
+    ],
+  },
+  {
+    title: 'Generative',
+    items: [
+      {
+        id: 'diffusion',
+        name: 'Image Diffusion',
+        desc: 'DDPM Gaussian denoising',
+        file: 'diffusion-explainer.html',
+        glyph: '<span class="math">&epsilon;<sub>&theta;</sub></span>',
+        color: '#FC6255',
+      },
+      {
+        id: 'text-diffusion',
+        name: 'Text Diffusion',
+        desc: 'Masked discrete decoding',
+        file: 'text-diffusion-explainer.html',
+        glyph: '<span style="font-size:10px;font-family:monospace">[M]</span>',
+        color: '#C59CE0',
+      },
+      {
+        id: 'flow-matching',
+        name: 'Flow Matching',
+        desc: 'Rectified flow & ODE',
+        file: 'flow-matching-explainer.html',
+        glyph: '<span class="math">v<sub>&theta;</sub></span>',
+        color: '#F4D348',
+      },
+    ],
+  },
+  {
+    title: 'AI for Science',
+    items: [
+      {
+        id: 'simplefold',
+        name: 'SimpleFold',
+        desc: 'All-atom protein folding',
+        file: 'simplefold-explainer.html',
+        glyph: '<span style="font-size:11px;font-weight:700">3D</span>',
+        color: '#83C167',
+      },
+    ],
+  },
+];
+
+const ALL_ITEMS = GROUPS.flatMap(g => g.items);
+const sidebar = document.getElementById('sidebar');
+const sbNav = document.getElementById('sbNav');
+const viewer = document.getElementById('viewer');
+const btnToggle = document.getElementById('btnToggle');
+const btnOpenRaw = document.getElementById('btnOpenRaw');
+
+let activeId = null;
+
+function buildNav() {
+  sbNav.innerHTML = GROUPS.map(group => `
+    <div class="nav-group">
+      <div class="nav-group-title">${group.title}</div>
+      ${group.items.map(item => `
+        <button class="nav-item" data-id="${item.id}" type="button" title="${item.name} — ${item.desc}">
+          <span class="nav-glyph" style="color:${item.color}">${item.glyph}</span>
+          <span class="nav-meta">
+            <span class="nav-name">${item.name}</span>
+            <span class="nav-desc">${item.desc}</span>
+          </span>
+        </button>
+      `).join('')}
+    </div>
+  `).join('');
+
+  sbNav.querySelectorAll('.nav-item').forEach(btn => {
+    btn.addEventListener('click', () => selectModel(btn.dataset.id));
+  });
+}
+
+function selectModel(id, pushHash = true) {
+  const item = ALL_ITEMS.find(x => x.id === id) || ALL_ITEMS[0];
+  if (!item) return;
+
+  activeId = item.id;
+  document.title = `${item.name} · Visual Atlas`;
+  btnOpenRaw.href = item.file;
+
+  sbNav.querySelectorAll('.nav-item').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.id === item.id);
+  });
+
+  if (pushHash && location.hash !== `#${item.id}`) {
+    history.replaceState(null, '', `#${item.id}`);
+  }
+  try { localStorage.setItem('visual_atlas_last', item.id); } catch (_) {}
+
+  if (!viewer.src.endsWith('/' + item.file)) {
+    viewer.classList.add('loading');
+    viewer.src = item.file;
+  }
+}
+
+viewer.addEventListener('load', () => {
+  viewer.classList.remove('loading');
+});
+
+function setCollapsed(collapsed) {
+  sidebar.classList.toggle('collapsed', collapsed);
+  try { localStorage.setItem('visual_atlas_collapsed', collapsed ? '1' : '0'); } catch (_) {}
+}
+
+btnToggle.addEventListener('click', () => {
+  setCollapsed(!sidebar.classList.contains('collapsed'));
+});
+
+// Keyboard shortcuts: '[' toggles sidebar, ArrowUp / ArrowDown switches models
+window.addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+  if (e.key === '[' || (e.key === '\\' && (e.metaKey || e.ctrlKey))) {
+    e.preventDefault();
+    setCollapsed(!sidebar.classList.contains('collapsed'));
+  } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    const idx = ALL_ITEMS.findIndex(x => x.id === activeId);
+    if (idx < 0) return;
+    e.preventDefault();
+    const next = (idx + (e.key === 'ArrowDown' ? 1 : -1) + ALL_ITEMS.length) % ALL_ITEMS.length;
+    selectModel(ALL_ITEMS[next].id);
+  }
+});
+
+window.addEventListener('hashchange', () => {
+  const hashId = location.hash.replace(/^#/, '');
+  if (hashId && hashId !== activeId) selectModel(hashId, false);
+});
+
+// Initialize
+buildNav();
+const savedCollapsed = (() => { try { return localStorage.getItem('visual_atlas_collapsed') === '1'; } catch (_) { return false; } })();
+if (savedCollapsed || window.innerWidth < 960) setCollapsed(true);
+
+const initialHash = location.hash.replace(/^#/, '');
+const savedId = (() => { try { return localStorage.getItem('visual_atlas_last'); } catch (_) { return null; } })();
+selectModel(initialHash || savedId || 'simplefold', !initialHash);
+</script>
+</body>
+</html>

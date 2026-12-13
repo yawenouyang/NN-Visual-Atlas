@@ -1,0 +1,11 @@
+# OS & Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Local agent skills & scratch artifacts
+.agents/
+sims/
+teardown-out/
+*.log

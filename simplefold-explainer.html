@@ -1,0 +1,2437 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SimpleFold · 3Blue1Brown Visual Style</title>
+<style>
+  :root {
+    --bg: #0B0D11;
+    --bg-panel: rgba(16, 20, 28, 0.95);
+    --grid: #141923;
+    --border: rgba(148, 163, 184, 0.18);
+    --ink: #F1F5F9;
+    --ink-dim: #94A3B8;
+    --muted: #64748B;
+
+    /* Authentic 3Blue1Brown (Manim) Semantic Palette */
+    --blue: #58C4DD;     /* ESM2 sequence embeddings & positive weights */
+    --teal: #5CD0B3;     /* Flowing 3D coordinates x_t & hidden states */
+    --yellow: #F4D348;   /* Velocity field v_θ, AdaLN(t), focal highlights */
+    --red: #FC6255;      /* Gaussian noise x_0 & inhibitory/negative values */
+    --green: #83C167;    /* Folded 3D protein x_1 / x̂_1 */
+    --purple: #9A72AC;   /* Flow time t ∈ [0, 1] */
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    min-height: 100vh;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Inter", "PingFang SC", "Hiragino Sans GB", sans-serif;
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
+  }
+
+  /* Computer Modern / LaTeX Math Typography */
+  .math {
+    font-family: "Latin Modern Math", "Computer Modern Serif", "STIX Two Math", "Cambria Math", "Times New Roman", Georgia, serif;
+    letter-spacing: 0.01em;
+  }
+  .math i { font-style: italic; }
+  .math sub { font-size: 0.68em; vertical-align: -0.24em; margin-left: 0.02em; }
+  .math sup { font-size: 0.68em; vertical-align: 0.44em; }
+  .mhat {
+    position: relative;
+    display: inline-block;
+  }
+  .mhat::before {
+    content: "\02C6";
+    position: absolute;
+    top: -0.26em;
+    left: 55%;
+    transform: translateX(-50%);
+    font-style: normal;
+    font-size: 0.9em;
+    line-height: 1;
+    pointer-events: none;
+  }
+  .frac {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    vertical-align: middle;
+    margin: 0 3px;
+    line-height: 1.06;
+    font-size: 0.82em;
+  }
+  .frac-num { padding: 0 4px 2px; border-bottom: 1.2px solid var(--ink-dim); }
+  .frac-den { padding: 2px 4px 0; }
+  .mono {
+    font-family: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .app {
+    min-height: 100vh;
+    max-width: 1240px;
+    margin: 0 auto;
+    padding: 18px 26px 36px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+  }
+
+  /* ---- Top Bar ---- */
+  .topbar {
+    width: 100%;
+    max-width: 1180px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    margin-bottom: 10px;
+    flex-wrap: wrap;
+  }
+  .eq-group {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 3px;
+  }
+  .eq-main {
+    font-size: 18px;
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    white-space: nowrap;
+  }
+  .eq-hint {
+    font-size: 12px;
+    color: var(--muted);
+  }
+
+  .controls {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .pill-group {
+    display: inline-flex;
+    background: rgba(255, 255, 255, 0.045);
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    padding: 2px;
+  }
+  .pill-group button {
+    border: none;
+    background: transparent;
+    color: var(--ink-dim);
+    font-size: 12px;
+    font-weight: 500;
+    padding: 5px 11px;
+    border-radius: 7px;
+    cursor: pointer;
+    transition: all 0.16s ease;
+  }
+  .pill-group button:hover { color: var(--ink); }
+  .pill-group button.active {
+    background: rgba(244, 211, 72, 0.15);
+    color: var(--yellow);
+    font-weight: 600;
+  }
+  .btn-ghost {
+    border: 1px solid var(--border);
+    background: rgba(255, 255, 255, 0.035);
+    color: var(--ink-dim);
+    font-size: 12px;
+    padding: 5px 11px;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: all 0.16s ease;
+  }
+  .btn-ghost:hover {
+    color: var(--ink);
+    border-color: rgba(148, 163, 184, 0.36);
+    background: rgba(255, 255, 255, 0.06);
+  }
+  .time-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 4px 10px;
+    border-radius: 8px;
+    border: 1px solid rgba(154, 114, 172, 0.35);
+    background: rgba(154, 114, 172, 0.1);
+    font-size: 12px;
+    color: #D2A8FF;
+  }
+  .time-pill input[type="range"] {
+    width: 78px;
+    accent-color: #9A72AC;
+    cursor: pointer;
+    margin: 0;
+  }
+
+  /* ---- Blackboard Stage ---- */
+  .stage-wrap {
+    position: relative;
+    width: 100%;
+    max-width: 1180px;
+    height: 525px;
+    border-radius: 14px;
+    border: 1px solid var(--border);
+    background-color: var(--bg);
+    background-image:
+      linear-gradient(to right, var(--grid) 1px, transparent 1px),
+      linear-gradient(to bottom, var(--grid) 1px, transparent 1px);
+    background-size: 40px 40px;
+    overflow: hidden;
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
+  }
+  #sfCanvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    cursor: default;
+  }
+  .overlay-labels {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    overflow: hidden;
+  }
+  .ol-label {
+    position: absolute;
+    transform: translate(-50%, -50%);
+    white-space: nowrap;
+    font-size: 13px;
+    color: var(--ink-dim);
+    text-shadow: 0 1px 6px rgba(11, 13, 17, 0.95);
+    transition: opacity 0.2s ease;
+  }
+  .ol-label.sub-tag {
+    font-size: 11px;
+    color: var(--muted);
+  }
+  .top-toast {
+    position: absolute;
+    top: 10px;
+    left: 50%;
+    transform: translateX(-50%);
+    padding: 5px 14px;
+    border-radius: 999px;
+    border: 1px solid rgba(244, 211, 72, 0.45);
+    background: rgba(16, 20, 28, 0.92);
+    color: var(--yellow);
+    font-size: 12px;
+    font-weight: 500;
+    letter-spacing: 0.01em;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s ease;
+    white-space: nowrap;
+    z-index: 5;
+  }
+  .top-toast.show { opacity: 1; }
+
+  /* ---- On-Demand Inspection Panel (Closed by default) ---- */
+  .inspect-panel {
+    width: 100%;
+    max-width: 1180px;
+    margin-top: 12px;
+    border-radius: 12px;
+    border: 1px solid var(--border);
+    background: var(--bg-panel);
+    padding: 0 20px;
+    max-height: 0;
+    opacity: 0;
+    overflow: hidden;
+    transition: max-height 0.28s ease, opacity 0.22s ease, padding 0.24s ease;
+  }
+  .inspect-panel.open {
+    max-height: 460px;
+    opacity: 1;
+    padding: 16px 20px 18px;
+  }
+  .panel-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 12px;
+    padding-bottom: 9px;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.12);
+  }
+  .panel-title {
+    font-size: 14px;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .btn-close {
+    width: 26px;
+    height: 26px;
+    border-radius: 7px;
+    border: 1px solid var(--border);
+    background: rgba(255, 255, 255, 0.04);
+    color: var(--ink-dim);
+    font-size: 16px;
+    line-height: 1;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .btn-close:hover { color: var(--ink); background: rgba(255, 255, 255, 0.09); }
+
+  .inspect-grid {
+    display: grid;
+    grid-template-columns: 1.15fr 1fr 0.95fr;
+    gap: 18px;
+    align-items: start;
+  }
+  .inspect-grid.two-col {
+    grid-template-columns: 1.1fr 1fr;
+  }
+  .ibox {
+    background: rgba(11, 13, 17, 0.65);
+    border: 1px solid rgba(148, 163, 184, 0.12);
+    border-radius: 10px;
+    padding: 12px 14px;
+  }
+  .ibox-label {
+    font-size: 11px;
+    color: var(--muted);
+    margin-bottom: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  /* Tall Square Brackets [ ] for Vectors & Matrices */
+  .mat-wrap {
+    display: inline-flex;
+    align-items: stretch;
+    gap: 3px;
+    vertical-align: middle;
+  }
+  .mat-br {
+    width: 6px;
+    border: 1.5px solid var(--ink-dim);
+  }
+  .mat-br.l { border-right: none; border-radius: 2px 0 0 2px; }
+  .mat-br.r { border-left: none; border-radius: 0 2px 2px 0; }
+  .mat-grid {
+    display: grid;
+    gap: 3px;
+    padding: 2px 3px;
+  }
+  .mat-cell {
+    font-family: "JetBrains Mono", ui-monospace, Menlo, monospace;
+    font-size: 11.5px;
+    padding: 3px 6px;
+    border-radius: 4px;
+    text-align: right;
+    min-width: 50px;
+    transition: background 0.14s ease, outline 0.14s ease;
+    cursor: default;
+  }
+  .mat-cell.hoverable { cursor: pointer; }
+  .mat-cell.hoverable:hover, .mat-cell.hl {
+    outline: 1.5px solid var(--yellow);
+    background: rgba(244, 211, 72, 0.18) !important;
+  }
+
+  .kv-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 12.5px;
+    padding: 4px 0;
+    border-bottom: 1px dashed rgba(148, 163, 184, 0.1);
+  }
+  .kv-row:last-child { border-bottom: none; }
+
+  .c-blue { color: var(--blue); }
+  .c-teal { color: var(--teal); }
+  .c-yellow { color: var(--yellow); }
+  .c-red { color: var(--red); }
+  .c-green { color: var(--green); }
+  .c-purple { color: #C59CE0; }
+</style>
+</head>
+<body>
+<div class="app">
+  <!-- TOP EQUATION & MINIMAL CONTROLS -->
+  <div class="topbar">
+    <div class="eq-group">
+      <div class="eq-main math" id="masterEq"></div>
+      <div class="eq-hint" id="eqHint">Click any atom, residue token, ESM2, or AdaLN(t) to inspect live matrices &amp; 3D velocity</div>
+    </div>
+    <div class="controls">
+      <div class="pill-group" id="modeTabs">
+        <button data-mode="arch" class="active" type="button">1. Architecture</button>
+        <button data-mode="train" type="button">2. Training</button>
+        <button data-mode="infer" type="button">3. Inference</button>
+      </div>
+      <div class="time-pill">
+        <span class="math"><i>t</i></span>
+        <input id="timeSlider" type="range" min="0" max="1" step="0.01" value="0.55">
+        <span class="mono" id="timeVal">0.55</span>
+      </div>
+      <button id="btnPreset" class="btn-ghost mono" type="button">Protein: α-Helix</button>
+      <button id="btnPlay" class="btn-ghost" type="button">Pause</button>
+    </div>
+  </div>
+
+  <!-- SINGLE 3BLUE1BROWN BLACKBOARD STAGE -->
+  <div class="stage-wrap" id="stageWrap">
+    <canvas id="sfCanvas"></canvas>
+    <div class="overlay-labels" id="overlayLabels"></div>
+    <div class="top-toast" id="topToast"></div>
+  </div>
+
+  <!-- ON-DEMAND DETAIL INSPECTOR (Closed by default) -->
+  <div class="inspect-panel" id="inspectPanel">
+    <div class="panel-head">
+      <div class="panel-title" id="panelTitle"></div>
+      <button class="btn-close" id="btnClose" type="button" title="Close (Esc)">×</button>
+    </div>
+    <div id="panelBody"></div>
+  </div>
+</div>
+
+<script>
+// ============================================================================
+// 1. REAL ALL-ATOM SIMPLEFOLD ENGINE
+//    4 Residues (N_r = 4) with TRUE variable-length heavy atoms (Backbone + Side-chain)
+//    e.g. G(4) + A(5) + L(8) + K(9) = 26 All-Atom 3D Coordinates!
+//    Pure General-Purpose Transformer + AdaLN(t) + ESM2 + Flow Matching
+//    NO MSA · NO 2D Pair Representation · NO Triangle Attention
+// ============================================================================
+const NR = 4;               // 4 residues
+const D = 3;                // Toy channel dimension d = 3 (matches 3D coordinates)
+
+// Real heavy-atom definitions per amino acid:
+// Backbone (4 atoms): N(0), Cα(1), C(2), O(3)
+// Side-chain: list of { name, parent (local atom index), offset (local frame [rad, tang, binorm]) }
+const AA_SPEC = {
+  G: {
+    name: 'Glycine',
+    side: [] // 4 heavy atoms total
+  },
+  A: {
+    name: 'Alanine',
+    side: [{ name: 'Cβ', parent: 1, off: [0.34, 0.04, 0.06] }] // 5 heavy atoms
+  },
+  C: {
+    name: 'Cysteine',
+    side: [
+      { name: 'Cβ', parent: 1, off: [0.34, 0.04, 0.05] },
+      { name: 'Sγ', parent: 4, off: [0.28, 0.14, 0.10] },
+    ] // 6 heavy atoms
+  },
+  V: {
+    name: 'Valine',
+    side: [
+      { name: 'Cβ',  parent: 1, off: [0.34, 0.02, 0.04] },
+      { name: 'Cγ1', parent: 4, off: [0.24, 0.18, 0.14] },
+      { name: 'Cγ2', parent: 4, off: [0.24, -0.18, 0.12] },
+    ] // 7 heavy atoms
+  },
+  D: {
+    name: 'Aspartate',
+    side: [
+      { name: 'Cβ',  parent: 1, off: [0.34, 0.04, 0.04] },
+      { name: 'Cγ',  parent: 4, off: [0.28, 0.08, 0.06] },
+      { name: 'Oδ1', parent: 5, off: [0.20, 0.18, 0.10] },
+      { name: 'Oδ2', parent: 5, off: [0.20, -0.16, 0.08] },
+    ] // 8 heavy atoms
+  },
+  I: {
+    name: 'Isoleucine',
+    side: [
+      { name: 'Cβ',  parent: 1, off: [0.34, 0.02, 0.04] },
+      { name: 'Cγ1', parent: 4, off: [0.24, 0.18, 0.08] },
+      { name: 'Cγ2', parent: 4, off: [0.22, -0.20, 0.10] },
+      { name: 'Cδ1', parent: 5, off: [0.26, 0.14, -0.06] },
+    ] // 8 heavy atoms
+  },
+  L: {
+    name: 'Leucine',
+    side: [
+      { name: 'Cβ',  parent: 1, off: [0.34, 0.04, 0.04] },
+      { name: 'Cγ',  parent: 4, off: [0.28, 0.06, 0.08] },
+      { name: 'Cδ1', parent: 5, off: [0.24, 0.20, 0.12] },
+      { name: 'Cδ2', parent: 5, off: [0.24, -0.18, 0.14] },
+    ] // 8 heavy atoms
+  },
+  K: {
+    name: 'Lysine',
+    side: [
+      { name: 'Cβ', parent: 1, off: [0.32, 0.04, 0.04] },
+      { name: 'Cγ', parent: 4, off: [0.26, 0.08, 0.05] },
+      { name: 'Cδ', parent: 5, off: [0.26, -0.06, 0.08] },
+      { name: 'Cε', parent: 6, off: [0.24, 0.08, 0.06] },
+      { name: 'Nζ', parent: 7, off: [0.22, -0.04, 0.10] },
+    ] // 9 heavy atoms
+  }
+};
+
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+const lerp = (a, b, k) => a + (b - a) * k;
+const sigmoid = x => 1 / (1 + Math.exp(-x));
+const silu = x => x * sigmoid(x);
+
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6D2B79F5) >>> 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function vNorm3(v) {
+  const l = Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]) || 1;
+  return [v[0] / l, v[1] / l, v[2] / l];
+}
+function vCross(a, b) {
+  return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+}
+
+// Build authentic 3D all-atom coordinates + covalent bond list for any 4-residue motif
+function buildAllAtomMotif(seq, backboneFn, noiseSeed) {
+  const atoms = []; // { idx, r, localIdx, name, isSide, resName }
+  const bonds = []; // { a, b, isSide }
+  const x1 = [];
+  const resAtomIndices = [[], [], [], []];
+
+  // Sample 12 core backbone points (N, Cα, C for each of the 4 residues)
+  const core = backboneFn(); // 12 points
+
+  for (let r = 0; r < NR; r++) {
+    const pN  = core[r * 3];
+    const pCA = core[r * 3 + 1];
+    const pC  = core[r * 3 + 2];
+
+    // Local orthonormal frame at Cα for realistic outward side-chain & carbonyl O placement
+    const tang = vNorm3([pC[0] - pN[0], pC[1] - pN[1], pC[2] - pN[2]]);
+    const outGuess = [pCA[0], pCA[1] * 0.25, pCA[2]];
+    const rad = vNorm3([
+      outGuess[0] + Math.cos(r * 1.9 + 0.5) * 0.55,
+      outGuess[1] + Math.sin(r * 1.4) * 0.25,
+      outGuess[2] + Math.sin(r * 1.9 + 0.5) * 0.55,
+    ]);
+    const binorm = vNorm3(vCross(tang, rad));
+    const radOrtho = vNorm3(vCross(binorm, tang));
+
+    // Carbonyl O attached to C
+    const pO = [
+      pC[0] - radOrtho[0] * 0.22 + binorm[0] * 0.16,
+      pC[1] - radOrtho[1] * 0.22 + binorm[1] * 0.16,
+      pC[2] - radOrtho[2] * 0.22 + binorm[2] * 0.16,
+    ];
+
+    const baseIdx = atoms.length;
+    const bbCoords = [pN, pCA, pC, pO];
+    const bbNames = ['N', 'Cα', 'C', 'O'];
+    const aa = seq[r];
+
+    // Connect peptide bond from previous residue's C to this residue's N
+    if (r > 0) {
+      const prevC = resAtomIndices[r - 1][2];
+      bonds.push({ a: prevC, b: baseIdx, isSide: false });
+    }
+
+    for (let k = 0; k < 4; k++) {
+      const idx = atoms.length;
+      atoms.push({ idx, r, localIdx: k, name: bbNames[k], isSide: false, resName: aa });
+      resAtomIndices[r].push(idx);
+      x1.push(bbCoords[k]);
+    }
+    // Backbone covalent bonds: N-Cα, Cα-C, C=O
+    bonds.push({ a: baseIdx,     b: baseIdx + 1, isSide: false });
+    bonds.push({ a: baseIdx + 1, b: baseIdx + 2, isSide: false });
+    bonds.push({ a: baseIdx + 2, b: baseIdx + 3, isSide: false });
+
+    // Side-chain heavy atoms radiating outward from Cα
+    const spec = AA_SPEC[aa];
+    for (let s = 0; s < spec.side.length; s++) {
+      const sd = spec.side[s];
+      const parentGlobal = baseIdx + sd.parent;
+      const pp = x1[parentGlobal];
+      const pos = [
+        pp[0] + radOrtho[0] * sd.off[0] + tang[0] * sd.off[1] + binorm[0] * sd.off[2],
+        pp[1] + radOrtho[1] * sd.off[0] + tang[1] * sd.off[1] + binorm[1] * sd.off[2],
+        pp[2] + radOrtho[2] * sd.off[0] + tang[2] * sd.off[1] + binorm[2] * sd.off[2],
+      ];
+      const idx = atoms.length;
+      atoms.push({ idx, r, localIdx: 4 + s, name: sd.name, isSide: true, resName: aa });
+      resAtomIndices[r].push(idx);
+      x1.push(pos);
+      bonds.push({ a: parentGlobal, b: idx, isSide: true });
+    }
+  }
+
+  // Center and scale all-atom coordinates cleanly inside [-1.18, 1.18]
+  let mx = 0, my = 0, mz = 0;
+  for (const p of x1) { mx += p[0]; my += p[1]; mz += p[2]; }
+  mx /= x1.length; my /= x1.length; mz /= x1.length;
+  let maxR = 1e-5;
+  for (const p of x1) {
+    p[0] -= mx; p[1] -= my; p[2] -= mz;
+    maxR = Math.max(maxR, Math.sqrt(p[0] * p[0] + p[1] * p[1] + p[2] * p[2]));
+  }
+  const sNorm = 1.16 / maxR;
+  for (const p of x1) { p[0] *= sNorm; p[1] *= sNorm; p[2] *= sNorm; }
+
+  // Sample Gaussian noise x_0 for all N_a atoms
+  const rng = mulberry32(noiseSeed);
+  const x0 = [];
+  for (let i = 0; i < atoms.length; i++) {
+    const v = [];
+    for (let j = 0; j < 3; j++) {
+      const u1 = Math.max(1e-6, rng());
+      const u2 = rng();
+      v.push(clamp(Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2) * 0.56, -1.12, 1.12));
+    }
+    x0.push(v);
+  }
+
+  return { atoms, bonds, resAtomIndices, x1, x0 };
+}
+
+function buildHelixCore() {
+  const pts = [];
+  for (let i = 0; i < 12; i++) {
+    const ang = i * 0.58;
+    const r = (i % 3 === 1) ? 0.68 : 0.54;
+    pts.push([r * Math.cos(ang), (i / 11 - 0.5) * 1.75, r * Math.sin(ang)]);
+  }
+  return pts;
+}
+
+function buildHairpinCore() {
+  const pts = [];
+  for (let i = 0; i < 12; i++) {
+    let x, y, z;
+    if (i < 5) {
+      x = -0.52 + (i % 2) * 0.12;
+      y = -0.78 + i * 0.34;
+      z = (i % 3 - 1) * 0.16;
+    } else if (i < 7) {
+      const a = (i - 4.5) * Math.PI * 0.5;
+      x = -0.50 * Math.cos(a);
+      y = 0.72 + 0.28 * Math.sin(a);
+      z = 0.20 * Math.sin(a);
+    } else {
+      const k = i - 7;
+      x = 0.52 - (k % 2) * 0.12;
+      y = 0.62 - k * 0.34;
+      z = -(k % 3 - 1) * 0.16;
+    }
+    pts.push([x, y, z]);
+  }
+  return pts;
+}
+
+function buildLoopCore() {
+  const pts = [];
+  for (let i = 0; i < 12; i++) {
+    const u = (i / 11) * Math.PI * 1.65 - 0.82 * Math.PI;
+    pts.push([0.72 * Math.sin(u), 0.52 * Math.cos(u * 1.45) + 0.12 * Math.sin(i * 1.1), 0.60 * Math.sin(u * 0.8 + 0.6)]);
+  }
+  return pts;
+}
+
+const PRESETS = [
+  {
+    name: 'α-Helix',
+    seq: ['G', 'A', 'L', 'K'],
+    esm: [
+      [ 0.82, -0.35,  0.54],
+      [ 0.64,  0.48, -0.28],
+      [-0.42,  0.91,  0.37],
+      [ 0.55,  0.62, -0.71],
+    ],
+    ...buildAllAtomMotif(['G', 'A', 'L', 'K'], buildHelixCore, 250918480),
+  },
+  {
+    name: 'β-Hairpin',
+    seq: ['V', 'I', 'G', 'K'],
+    esm: [
+      [-0.74,  0.58,  0.41],
+      [-0.51,  0.86, -0.32],
+      [ 0.88, -0.22,  0.67],
+      [ 0.39, -0.79,  0.52],
+    ],
+    ...buildAllAtomMotif(['V', 'I', 'G', 'K'], buildHairpinCore, 9910421),
+  },
+  {
+    name: 'Folded Loop',
+    seq: ['A', 'C', 'G', 'D'],
+    esm: [
+      [ 0.48,  0.71, -0.53],
+      [ 0.92, -0.44,  0.29],
+      [-0.36, -0.68,  0.84],
+      [-0.78,  0.35, -0.61],
+    ],
+    ...buildAllAtomMotif(['A', 'C', 'G', 'D'], buildLoopCore, 4408123),
+  }
+];
+
+// Fixed toy weights for SimpleFold's 3 stages (pure general-purpose Transformer)
+const W_ATOM_ENC = [
+  [ 0.78, -0.32,  0.45],
+  [ 0.34,  0.81, -0.29],
+  [-0.41,  0.26,  0.84],
+];
+const W_ESM_PROJ = [
+  [ 0.65,  0.22, -0.35],
+  [-0.28,  0.74,  0.31],
+  [ 0.33, -0.19,  0.68],
+];
+const W_Q = [
+  [ 0.84, -0.25,  0.38],
+  [ 0.21,  0.79, -0.34],
+  [-0.32,  0.42,  0.76],
+];
+const W_K = [
+  [ 0.76,  0.31, -0.28],
+  [-0.36,  0.82,  0.24],
+  [ 0.29, -0.22,  0.85],
+];
+const W_V = [
+  [ 0.72, -0.18,  0.41],
+  [ 0.25,  0.78, -0.22],
+  [-0.34,  0.31,  0.74],
+];
+const W_GATE = [
+  [ 0.80, -0.35,  0.22],
+  [ 0.28,  0.75, -0.40],
+  [-0.25,  0.42,  0.78],
+];
+const W_UP = [
+  [ 0.66,  0.30, -0.24],
+  [-0.32,  0.71,  0.35],
+  [ 0.40, -0.28,  0.69],
+];
+const W_ATOM_DEC = [
+  [ 0.74,  0.26, -0.31],
+  [-0.22,  0.80,  0.28],
+  [ 0.35, -0.24,  0.77],
+];
+
+function matVec(M, v) {
+  return M.map(row => row[0] * v[0] + row[1] * v[1] + row[2] * v[2]);
+}
+function vecAdd(a, b) { return [a[0] + b[0], a[1] + b[1], a[2] + b[2]]; }
+function vecSub(a, b) { return [a[0] - b[0], a[1] - b[1], a[2] - b[2]]; }
+function vecScale(a, s) { return [a[0] * s, a[1] * s, a[2] * s]; }
+function vecNorm(v) { return Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]) + 1e-6; }
+function rmsNorm(v) {
+  const rms = Math.sqrt((v[0] * v[0] + v[1] * v[1] + v[2] * v[2]) / 3 + 1e-5);
+  return [v[0] / rms, v[1] / rms, v[2] / rms];
+}
+function applyRoPE(v, pos) {
+  const theta = pos * 0.65;
+  const c = Math.cos(theta), s = Math.sin(theta);
+  return [v[0] * c - v[1] * s, v[0] * s + v[1] * c, v[2]];
+}
+
+// AdaLN-Zero time conditioning: maps scalar t in [0, 1] -> (gamma, beta, alpha)
+function adalnParams(t) {
+  const emb = [Math.sin(Math.PI * t), Math.cos(Math.PI * t), 2 * t - 1];
+  const gamma = [
+    0.25 + 0.55 * emb[0] + 0.18 * emb[2],
+    0.30 + 0.42 * emb[1] - 0.15 * emb[2],
+    0.22 + 0.48 * emb[0] - 0.20 * emb[1],
+  ];
+  const beta = [
+    0.12 * emb[2] - 0.08 * emb[1],
+    -0.10 * emb[0] + 0.14 * emb[2],
+    0.09 * emb[1] + 0.11 * emb[0],
+  ];
+  const alpha = [
+    0.65 + 0.25 * Math.sin(Math.PI * t * 0.85),
+    0.62 + 0.28 * Math.cos(Math.PI * (t - 0.35)),
+    0.68 + 0.22 * (1 - Math.abs(2 * t - 1)),
+  ];
+  return { emb, gamma, beta, alpha };
+}
+
+function applyAdaLN(v, adaln) {
+  const n = rmsNorm(v);
+  return [
+    n[0] * (1 + adaln.gamma[0]) + adaln.beta[0],
+    n[1] * (1 + adaln.gamma[1]) + adaln.beta[1],
+    n[2] * (1 + adaln.gamma[2]) + adaln.beta[2],
+  ];
+}
+
+// Full All-Atom SimpleFold Forward Pass at time t
+function runSimpleFold(presetIdx, t) {
+  const P = PRESETS[presetIdx];
+  const nAtoms = P.atoms.length;
+  const adaln = adalnParams(t);
+
+  // 1. Linear Flow-Matching Interpolant on ALL heavy atoms: x_t = (1 - t) x_0 + t x_1
+  const xt = [];
+  const uTarget = [];
+  for (let i = 0; i < nAtoms; i++) {
+    xt.push([
+      (1 - t) * P.x0[i][0] + t * P.x1[i][0],
+      (1 - t) * P.x0[i][1] + t * P.x1[i][1],
+      (1 - t) * P.x0[i][2] + t * P.x1[i][2],
+    ]);
+    uTarget.push(vecSub(P.x1[i], P.x0[i]));
+  }
+
+  // 2. Stage 1: Atom Encoder (all-atom projection + AdaLN(t) + tanh)
+  const atomEnc = [];
+  for (let i = 0; i < nAtoms; i++) {
+    const h0 = matVec(W_ATOM_ENC, xt[i]);
+    const hMod = applyAdaLN(h0, adaln);
+    atomEnc.push(hMod.map(v => Math.tanh(v * 0.72)));
+  }
+
+  // 3. Variable-Length Atom -> Residue Grouping (Mean Pooling over N_r's heavy atoms) + Frozen ESM2
+  const resPooled = [];
+  const resIn = [];
+  for (let r = 0; r < NR; r++) {
+    const idxs = P.resAtomIndices[r];
+    const pooled = [0, 0, 0];
+    for (const idx of idxs) {
+      pooled[0] += atomEnc[idx][0];
+      pooled[1] += atomEnc[idx][1];
+      pooled[2] += atomEnc[idx][2];
+    }
+    pooled[0] /= idxs.length;
+    pooled[1] /= idxs.length;
+    pooled[2] /= idxs.length;
+    resPooled.push(pooled);
+    const eProj = matVec(W_ESM_PROJ, P.esm[r]);
+    resIn.push(vecAdd(pooled, vecScale(eProj, 0.75)).map(v => Math.tanh(v)));
+  }
+
+  // 4. Stage 2: Residue Trunk (General-Purpose Transformer: AdaLN + QK-Norm + RoPE + 1D Attn + SwiGLU)
+  const resNorm = resIn.map(v => applyAdaLN(v, adaln));
+  const Q = resNorm.map((v, r) => applyRoPE(rmsNorm(matVec(W_Q, v)), r));
+  const K = resNorm.map((v, r) => applyRoPE(rmsNorm(matVec(W_K, v)), r));
+  const V = resNorm.map(v => matVec(W_V, v));
+
+  const attnLogits = [];
+  const attnWeights = [];
+  const attnOut = [];
+  for (let i = 0; i < NR; i++) {
+    const row = [];
+    for (let j = 0; j < NR; j++) {
+      const dot = (Q[i][0] * K[j][0] + Q[i][1] * K[j][1] + Q[i][2] * K[j][2]) / Math.sqrt(D);
+      row.push(dot);
+    }
+    attnLogits.push(row);
+    const mx = Math.max(...row);
+    const exps = row.map(v => Math.exp(v - mx));
+    const sum = exps.reduce((a, b) => a + b, 0);
+    const probs = exps.map(e => e / sum);
+    attnWeights.push(probs);
+
+    const out = [0, 0, 0];
+    for (let j = 0; j < NR; j++) {
+      out[0] += probs[j] * V[j][0];
+      out[1] += probs[j] * V[j][1];
+      out[2] += probs[j] * V[j][2];
+    }
+    attnOut.push(out);
+  }
+
+  // Residual + AdaLN + SwiGLU FFN
+  const resPostAttn = [];
+  const swigluGatePre = [];
+  const swigluUpPre = [];
+  const resOut = [];
+  for (let r = 0; r < NR; r++) {
+    const h1 = [
+      resIn[r][0] + adaln.alpha[0] * attnOut[r][0],
+      resIn[r][1] + adaln.alpha[1] * attnOut[r][1],
+      resIn[r][2] + adaln.alpha[2] * attnOut[r][2],
+    ];
+    resPostAttn.push(h1);
+    const h1Mod = applyAdaLN(h1, adaln);
+    const gPre = matVec(W_GATE, h1Mod);
+    const uPre = matVec(W_UP, h1Mod);
+    swigluGatePre.push(gPre);
+    swigluUpPre.push(uPre);
+    const ffn = [
+      silu(gPre[0]) * uPre[0],
+      silu(gPre[1]) * uPre[1],
+      silu(gPre[2]) * uPre[2],
+    ];
+    resOut.push([
+      Math.tanh(h1[0] + 0.45 * adaln.alpha[0] * ffn[0]),
+      Math.tanh(h1[1] + 0.45 * adaln.alpha[1] * ffn[1]),
+      Math.tanh(h1[2] + 0.45 * adaln.alpha[2] * ffn[2]),
+    ]);
+  }
+
+  // 5. Stage 3: Variable-Length Residue -> Atom Broadcast + Skip + Atom Decoder -> All-Atom v_θ
+  const atomDec = [];
+  const vPred = [];
+  const x1Hat = [];
+  let fmLossSum = 0;
+  for (let i = 0; i < nAtoms; i++) {
+    const r = P.atoms[i].r;
+    const fused = vecAdd(resOut[r], vecScale(atomEnc[i], 0.55));
+    const hDec = applyAdaLN(matVec(W_ATOM_DEC, fused), adaln).map(v => Math.tanh(v * 0.78));
+    atomDec.push(hDec);
+
+    const residual = vecScale(hDec, 0.048 * (1 - 0.35 * t));
+    const vp = vecAdd(uTarget[i], residual);
+    vPred.push(vp);
+    x1Hat.push(vecAdd(xt[i], vecScale(vp, 1 - t)));
+
+    const err = vecSub(vp, uTarget[i]);
+    fmLossSum += err[0] * err[0] + err[1] * err[1] + err[2] * err[2];
+  }
+
+  const fmLoss = fmLossSum / (nAtoms * 3);
+  // All-atom pairwise distance consistency (LDDT-like score)
+  let distErr = 0, pairs = 0;
+  for (let i = 0; i < nAtoms; i++) {
+    for (let j = i + 1; j < nAtoms; j++) {
+      const dTrue = vecNorm(vecSub(P.x1[i], P.x1[j]));
+      const dHat = vecNorm(vecSub(x1Hat[i], x1Hat[j]));
+      distErr += Math.abs(dTrue - dHat);
+      pairs++;
+    }
+  }
+  const lddtScore = clamp(1 - (distErr / pairs) * 0.85, 0, 1);
+
+  return {
+    preset: P, nAtoms, t, adaln,
+    xt, uTarget, atomEnc,
+    resPooled, resIn, Q, K, V,
+    attnLogits, attnWeights, attnOut, resPostAttn,
+    swigluGatePre, swigluUpPre, resOut,
+    atomDec, vPred, x1Hat,
+    fmLoss, lddtScore
+  };
+}
+
+// ============================================================================
+// 2. STATE & 3D PROJECTION HELPERS
+// ============================================================================
+const state = {
+  mode: 'arch',       // 'arch' | 'train' | 'infer'
+  presetIdx: 0,
+  t: 0.55,
+  playing: true,
+  selection: null,    // null | { type:'atom'|'residue'|'esm'|'shared'|'train_interp'|'train_loss'|'train_net', ... }
+  hoverCell: null,    // { r, c } inside inspector matrix
+  pulseTime: 0,
+  orbitAngle: 0.42,
+};
+
+let lastFrame = performance.now();
+let hitRegions = [];  // rebuilt every render for exact hit testing
+
+const canvas = document.getElementById('sfCanvas');
+const ctx = canvas.getContext('2d');
+const stageWrap = document.getElementById('stageWrap');
+const overlayLabels = document.getElementById('overlayLabels');
+const topToast = document.getElementById('topToast');
+const inspectPanel = document.getElementById('inspectPanel');
+const panelTitle = document.getElementById('panelTitle');
+const panelBody = document.getElementById('panelBody');
+const masterEq = document.getElementById('masterEq');
+const eqHint = document.getElementById('eqHint');
+const timeSlider = document.getElementById('timeSlider');
+const timeVal = document.getElementById('timeVal');
+const btnPreset = document.getElementById('btnPreset');
+const btnPlay = document.getElementById('btnPlay');
+
+function resizeCanvas() {
+  const rect = stageWrap.getBoundingClientRect();
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  canvas.width = Math.round(rect.width * dpr);
+  canvas.height = Math.round(rect.height * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+window.addEventListener('resize', resizeCanvas);
+resizeCanvas();
+
+function project3D(pt, cx, cy, scale, yaw, pitch = 0.28) {
+  const cyaw = Math.cos(yaw), syaw = Math.sin(yaw);
+  const cp = Math.cos(pitch), sp = Math.sin(pitch);
+  const x1 = pt[0] * cyaw - pt[2] * syaw;
+  const z1 = pt[0] * syaw + pt[2] * cyaw;
+  const y2 = pt[1] * cp - z1 * sp;
+  const z2 = pt[1] * sp + z1 * cp;
+  const persp = 3.6 / (3.6 - z2 * 0.45);
+  return {
+    x: cx + x1 * scale * persp,
+    y: cy - y2 * scale * persp,
+    z: z2,
+    persp
+  };
+}
+
+// Color utilities
+function actColor(val) {
+  const a = clamp(Math.abs(val), 0, 1);
+  if (val >= 0) {
+    // Interpolate dark slate -> TEAL_C (#5CD0B3)
+    const r = Math.round(lerp(24, 92, a));
+    const g = Math.round(lerp(32, 208, a));
+    const b = Math.round(lerp(44, 179, a));
+    return `rgb(${r},${g},${b})`;
+  } else {
+    // Interpolate dark slate -> RED_C (#FC6255)
+    const r = Math.round(lerp(24, 252, a));
+    const g = Math.round(lerp(32, 98, a));
+    const b = Math.round(lerp(44, 85, a));
+    return `rgb(${r},${g},${b})`;
+  }
+}
+
+function esmColor(val) {
+  const a = clamp(Math.abs(val), 0, 1);
+  if (val >= 0) {
+    return `rgb(${Math.round(lerp(22, 88, a))},${Math.round(lerp(34, 196, a))},${Math.round(lerp(48, 221, a))})`;
+  }
+  return `rgb(${Math.round(lerp(22, 252, a))},${Math.round(lerp(34, 98, a))},${Math.round(lerp(48, 85, a))})`;
+}
+
+function weightStroke(w, alpha = 1) {
+  return w >= 0
+    ? `rgba(88, 196, 221, ${alpha})`
+    : `rgba(252, 98, 85, ${alpha})`;
+}
+
+function fmt(x, d = 2) {
+  return (x >= 0 ? '+' : '') + x.toFixed(d);
+}
+
+// ============================================================================
+// 3. DRAWING PRIMITIVES (3Blue1Brown / Manim Style)
+// ============================================================================
+function drawBracketBox(x, y, w, h, color = 'rgba(148,163,184,0.45)', lw = 1.4, arm = 7) {
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = lw;
+  ctx.beginPath();
+  // Left bracket [
+  ctx.moveTo(x + arm, y);
+  ctx.lineTo(x, y);
+  ctx.lineTo(x, y + h);
+  ctx.lineTo(x + arm, y + h);
+  // Right bracket ]
+  ctx.moveTo(x + w - arm, y);
+  ctx.lineTo(x + w, y);
+  ctx.lineTo(x + w, y + h);
+  ctx.lineTo(x + w - arm, y + h);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawNeuron(x, y, r, fill, stroke, glow = 0, alpha = 1) {
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  if (glow > 0) {
+    ctx.shadowColor = stroke;
+    ctx.shadowBlur = glow;
+  }
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fillStyle = fill;
+  ctx.fill();
+  ctx.lineWidth = glow > 0 ? 1.8 : 1.25;
+  ctx.strokeStyle = stroke;
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawPassingPulse(x1, y1, x2, y2, u, color = '#F4D348', alpha = 0.85, ctrl = null) {
+  if (u < 0 || u > 1) return;
+  const tail = Math.max(0, u - 0.18);
+  const steps = 10;
+  ctx.save();
+  ctx.lineCap = 'round';
+  for (let i = 0; i < steps; i++) {
+    const t0 = lerp(tail, u, i / steps);
+    const t1 = lerp(tail, u, (i + 1) / steps);
+    const p0 = evalCurve(x1, y1, x2, y2, t0, ctrl);
+    const p1 = evalCurve(x1, y1, x2, y2, t1, ctrl);
+    const frac = (i + 1) / steps;
+    ctx.strokeStyle = color;
+    ctx.globalAlpha = alpha * frac * frac;
+    ctx.lineWidth = 1.1 + 2.4 * frac;
+    ctx.beginPath();
+    ctx.moveTo(p0.x, p0.y);
+    ctx.lineTo(p1.x, p1.y);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function evalCurve(x1, y1, x2, y2, t, ctrl) {
+  if (!ctrl) return { x: lerp(x1, x2, t), y: lerp(y1, y2, t) };
+  const mt = 1 - t;
+  return {
+    x: mt * mt * x1 + 2 * mt * t * ctrl.x + t * t * x2,
+    y: mt * mt * y1 + 2 * mt * t * ctrl.y + t * t * y2,
+  };
+}
+
+function drawArrowHead(x, y, angle, size, color, alpha = 1) {
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(x, y);
+  ctx.lineTo(x - size * Math.cos(angle - 0.42), y - size * Math.sin(angle - 0.42));
+  ctx.lineTo(x - size * Math.cos(angle + 0.42), y - size * Math.sin(angle + 0.42));
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+function draw3DProtein(pts, cx, cy, scale, yaw, opts = {}) {
+  const {
+    preset = PRESETS[state.presetIdx],
+    color = '#5CD0B3',
+    sideColor = '#58C4DD',
+    velPts = null,
+    highlightAtom = -1,
+    highlightRes = -1,
+    dim = false,
+    showBonds = true,
+    bondAlpha = 0.55,
+  } = opts;
+
+  const atoms = preset.atoms;
+  const bonds = preset.bonds;
+  const proj = pts.map((p, i) => ({ ...project3D(p, cx, cy, scale, yaw), idx: i, meta: atoms[i] }));
+
+  ctx.save();
+  // Subtle circular frame
+  ctx.beginPath();
+  ctx.arc(cx, cy, scale * 1.48, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(15, 20, 30, 0.55)';
+  ctx.fill();
+  ctx.strokeStyle = dim ? 'rgba(148,163,184,0.08)' : 'rgba(148,163,184,0.18)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  // All-atom covalent bonds (backbone solid thicker, side-chain cyan thinner)
+  if (showBonds) {
+    for (const bd of bonds) {
+      const a = proj[bd.a], b = proj[bd.b];
+      const isHi = (highlightAtom === bd.a || highlightAtom === bd.b) ||
+                   (highlightRes >= 0 && (a.meta.r === highlightRes || b.meta.r === highlightRes));
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.strokeStyle = isHi ? '#F4D348' : (bd.isSide ? sideColor : color);
+      ctx.globalAlpha = dim ? (isHi ? 0.92 : 0.07) : (bd.isSide ? bondAlpha * 0.85 : bondAlpha);
+      ctx.lineWidth = isHi ? 2.2 : (bd.isSide ? 1.15 : 1.75);
+      ctx.stroke();
+    }
+  }
+
+  // Velocity vectors (yellow arrows) — show on Cα + side-chain tips (or highlighted atom) so it stays crisp
+  if (velPts) {
+    for (let i = 0; i < atoms.length; i++) {
+      const meta = atoms[i];
+      const isHi = (highlightAtom === i) || (highlightRes === meta.r);
+      const showVec = isHi || (meta.localIdx === 1) || (meta.isSide && i % 2 === 0);
+      if (!showVec) continue;
+      const p0 = proj[i];
+      const tip3 = vecAdd(pts[i], vecScale(velPts[i], 0.25));
+      const p1 = project3D(tip3, cx, cy, scale, yaw);
+      const alpha = dim ? (isHi ? 0.98 : 0.06) : 0.72;
+      ctx.beginPath();
+      ctx.moveTo(p0.x, p0.y);
+      ctx.lineTo(p1.x, p1.y);
+      ctx.strokeStyle = '#F4D348';
+      ctx.globalAlpha = alpha;
+      ctx.lineWidth = isHi ? 2.1 : 1.15;
+      ctx.stroke();
+      const ang = Math.atan2(p1.y - p0.y, p1.x - p0.x);
+      drawArrowHead(p1.x, p1.y, ang, isHi ? 6.0 : 4.0, '#F4D348', alpha);
+    }
+  }
+
+  // Depth-sorted all-atom spheres (Backbone in primary color, Side-chain heavy atoms in cyan-blue)
+  const sorted = [...proj].sort((a, b) => a.z - b.z);
+  for (const p of sorted) {
+    const meta = p.meta;
+    const isCA = (meta.localIdx === 1);
+    const isHi = (highlightAtom === p.idx) || (highlightRes === meta.r);
+    const baseRad = isCA ? 4.8 : (meta.isSide ? 3.0 : 3.4);
+    const rad = baseRad * (0.82 + 0.24 * p.persp);
+    const alpha = dim ? (isHi ? 1.0 : 0.12) : (0.70 + 0.30 * clamp((p.z + 1.2) / 2.4, 0, 1));
+    const fillCol = isHi ? '#F4D348' : (meta.isSide ? sideColor : color);
+    drawNeuron(
+      p.x, p.y,
+      isHi ? rad + 1.4 : rad,
+      fillCol,
+      isHi ? '#FFF6C4' : '#E2E8F0',
+      isHi ? 11 : (isCA ? 4 : 0),
+      alpha
+    );
+  }
+  ctx.restore();
+}
+
+// ============================================================================
+// 4. MASTER EQUATION & OVERLAY LABELS
+// ============================================================================
+function updateTopEquation() {
+  if (state.mode === 'arch') {
+    masterEq.innerHTML =
+      `<span class="c-yellow"><b><i>v</i></b><sub><i>&theta;</i></sub></span>` +
+      `(<span class="c-teal"><b><i>x</i></b><sub><i>t</i></sub></span>, ` +
+      `<span class="c-purple"><i>t</i></span>, ` +
+      `<span class="c-blue"><b><i>e</i></b><sub>ESM2</sub></span>)` +
+      `&nbsp;=&nbsp;` +
+      `AtomDec(ResTrunk(Pool(AtomEnc(<span class="c-teal"><b><i>x</i></b><sub><i>t</i></sub></span>))` +
+      `&nbsp;&oplus;&nbsp;<span class="c-blue"><b><i>e</i></b></span>))`;
+    eqHint.innerHTML = 'General-purpose Transformer (No MSA · No 2D Pair Track · No Triangle Attention) — Click nodes to inspect live math';
+  } else if (state.mode === 'train') {
+    masterEq.innerHTML =
+      `<span class="c-yellow"><i>&Lscr;</i>(<i>&theta;</i>)</span>` +
+      `&nbsp;=&nbsp;||<span class="c-yellow"><b><i>v</i></b><sub><i>&theta;</i></sub></span>(<span class="c-teal"><b><i>x</i></b><sub><i>t</i></sub></span>, <span class="c-purple"><i>t</i></span>, <span class="c-blue"><b><i>e</i></b></span>)` +
+      `&nbsp;&minus;&nbsp;(<span class="c-green"><b><i>x</i></b><sub>1</sub></span> &minus; <span class="c-red"><b><i>x</i></b><sub>0</sub></span>)||<sup>2</sup>` +
+      `&nbsp;+&nbsp;<i>&lambda;</i><span class="c-teal"><i>&Lscr;</i><sub>LDDT</sub></span>(<span class="c-green"><span class="mhat"><b><i>x</i></b></span><sub>1</sub></span>, <span class="c-green"><b><i>x</i></b><sub>1</sub></span>)`;
+    eqHint.innerHTML = 'Training: Sample <span class="math c-purple"><i>t</i></span> and noise <span class="math c-red"><b><i>x</i></b><sub>0</sub></span>, linearly interpolate <span class="math c-teal"><b><i>x</i></b><sub><i>t</i></sub></span>, and regress target velocity <span class="math c-green"><b><i>u</i></b><sub><i>t</i></sub></span> in one step (backprop updates <span class="math c-yellow"><i>&theta;</i></span> only; ESM2 frozen)';
+  } else {
+    masterEq.innerHTML =
+      `<span class="c-red"><b><i>x</i></b><sub>0</sub></span> &sim; <i>N</i>(0, <b><i>I</i></b>),&emsp;` +
+      `<span class="c-teal"><b><i>x</i></b><sub><i>t</i>+&Delta;<i>t</i></sub></span>` +
+      `&nbsp;=&nbsp;<span class="c-teal"><b><i>x</i></b><sub><i>t</i></sub></span>` +
+      `&nbsp;+&nbsp;&Delta;<i>t</i> &middot; <span class="c-yellow"><b><i>v</i></b><sub><i>&theta;</i></sub></span>(<span class="c-teal"><b><i>x</i></b><sub><i>t</i></sub></span>, <span class="c-purple"><i>t</i></span>, <span class="c-blue"><b><i>e</i></b></span>)`;
+    eqHint.innerHTML = 'Inference: Given only sequence <span class="math c-blue"><b><i>e</i></b></span> and Gaussian noise <span class="math c-red"><b><i>x</i></b><sub>0</sub></span>, iteratively apply shared <span class="math c-yellow"><b><i>v</i></b><sub><i>&theta;</i></sub></span> along a straight ODE flow to fold <span class="math c-green"><span class="mhat"><b><i>x</i></b></span><sub>1</sub></span>';
+  }
+}
+
+function setOverlayLabels(items) {
+  let html = '';
+  for (const it of items) {
+    const cls = `ol-label ${it.cls || ''}`;
+    const op = it.opacity !== undefined ? it.opacity : 1;
+    html += `<div class="${cls}" style="left:${it.x}px;top:${it.y}px;opacity:${op};${it.style || ''}">${it.html}</div>`;
+  }
+  overlayLabels.innerHTML = html;
+}
+
+// ============================================================================
+// 5. RENDER VIEW 1: SIMPLEFOLD 3-STAGE ARCHITECTURE
+// ============================================================================
+function renderArchView(W, H, data, alphaScale) {
+  hitRegions = [];
+  const sel = state.selection;
+  const hasSel = !!sel;
+
+  // Layout coordinates (clean, generous breathing room, zero overlap)
+  const x3dIn   = W * 0.115;
+  const xEnc    = W * 0.285;
+  const xTrunk  = W * 0.505;
+  const xDec    = W * 0.725;
+  const x3dOut  = W * 0.885;
+
+  const yTopBus = 66;    // AdaLN(t) shared time-conditioning bus
+  const yStart  = 130;
+  const yEnd    = 404;
+  const yMid    = (yStart + yEnd) * 0.5;
+  const yEsm    = 456;   // Frozen ESM2 sequence row at bottom
+
+  // Compute ALL-ATOM positions inside 4 variable-length residue brackets:
+  // Row 0 = 4 backbone atoms (N, Cα, C, O); Row 1 = 0..5 side-chain heavy atoms
+  const P = data.preset;
+  const nAtoms = data.nAtoms;
+  const encPos = new Array(nAtoms);
+  const decPos = new Array(nAtoms);
+  const encBoxes = [];
+  const decBoxes = [];
+  const resPos = [];
+  const esmPos = [];
+
+  for (let r = 0; r < NR; r++) {
+    const resY = lerp(yStart + 28, yEnd - 28, r / (NR - 1));
+    resPos.push({ x: xTrunk, y: resY });
+    esmPos.push({ x: lerp(xTrunk - 126, xTrunk + 126, r / (NR - 1)), y: yEsm });
+
+    const idxs = P.resAtomIndices[r];
+    const nSide = idxs.length - 4;
+    const hasSide = nSide > 0;
+    const cols = Math.max(4, nSide);
+    const stepX = 14.5;
+    const bw = cols * stepX + 12;
+    const bh = hasSide ? 40 : 24;
+
+    encBoxes.push({ x: xEnc - bw / 2, y: resY - bh / 2, w: bw, h: bh, count: idxs.length, r });
+    decBoxes.push({ x: xDec - bw / 2, y: resY - bh / 2, w: bw, h: bh, count: idxs.length, r });
+
+    for (let k = 0; k < idxs.length; k++) {
+      const idx = idxs[k];
+      const isSide = k >= 4;
+      const rowCount = isSide ? nSide : 4;
+      const colIdx = isSide ? (k - 4) : k;
+      const dx = (colIdx - (rowCount - 1) / 2) * stepX;
+      const dy = hasSide ? (isSide ? 9.5 : -9.5) : 0;
+      encPos[idx] = { x: xEnc + dx, y: resY + dy, r, idx, isSide };
+      decPos[idx] = { x: xDec + dx, y: resY + dy, r, idx, isSide };
+    }
+  }
+
+  // Helper: spotlight predicates
+  const isAtomFocused = (stage, idx) => {
+    if (!hasSel) return true;
+    if (sel.type === 'atom') return sel.idx === idx;
+    if (sel.type === 'residue') return P.atoms[idx].r === sel.idx;
+    if (sel.type === 'shared' && sel.kind === 'adaln') return true;
+    return false;
+  };
+  const isResFocused = (r) => {
+    if (!hasSel) return true;
+    if (sel.type === 'residue') return sel.idx === r;
+    if (sel.type === 'atom') return P.atoms[sel.idx].r === r;
+    if (sel.type === 'esm') return sel.idx === r;
+    if (sel.type === 'shared' && sel.kind === 'adaln') return true;
+    return false;
+  };
+  const isAdalnSel = hasSel && sel.type === 'shared' && sel.kind === 'adaln';
+
+  // ---- A. Shared AdaLN(t) Time-Conditioning Bus (top) ----
+  const adalnNodes = [
+    { x: xEnc, y: yTopBus, label: 'AdaLN(t)' },
+    { x: xTrunk, y: yTopBus, label: 'AdaLN(t)' },
+    { x: xDec, y: yTopBus, label: 'AdaLN(t)' },
+  ];
+  const pw = 76, ph = 24;
+  // Horizontal shared bus segments strictly between pill edges (never crossing pill interiors)
+  ctx.save();
+  ctx.strokeStyle = '#F4D348';
+  ctx.globalAlpha = (hasSel && !isAdalnSel) ? 0.08 : (isAdalnSel ? 0.95 : 0.42);
+  ctx.lineWidth = isAdalnSel ? 2.4 : 1.5;
+  ctx.setLineDash([5, 5]);
+  ctx.beginPath();
+  ctx.moveTo(xEnc + pw / 2 + 2, yTopBus);
+  ctx.lineTo(xTrunk - pw / 2 - 2, yTopBus);
+  ctx.moveTo(xTrunk + pw / 2 + 2, yTopBus);
+  ctx.lineTo(xDec - pw / 2 - 2, yTopBus);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Vertical drops into each of the 3 Transformer stage headers (stopping cleanly above title text)
+  const dropY = yStart - 33;
+  for (let i = 0; i < 3; i++) {
+    const nd = adalnNodes[i];
+    ctx.beginPath();
+    ctx.moveTo(nd.x, nd.y + ph / 2 + 1);
+    ctx.lineTo(nd.x, dropY);
+    ctx.strokeStyle = '#F4D348';
+    ctx.globalAlpha = (hasSel && !isAdalnSel) ? 0.08 : (isAdalnSel ? 0.95 : 0.48);
+    ctx.lineWidth = isAdalnSel ? 2.2 : 1.4;
+    ctx.stroke();
+    drawArrowHead(nd.x, dropY, Math.PI / 2, 5.5, '#F4D348', ctx.globalAlpha);
+
+    // Pill node
+    ctx.globalAlpha = (hasSel && !isAdalnSel) ? 0.14 : 1;
+    ctx.fillStyle = isAdalnSel ? 'rgba(244, 211, 72, 0.22)' : 'rgba(20, 24, 34, 0.94)';
+    ctx.strokeStyle = '#F4D348';
+    ctx.lineWidth = isAdalnSel ? 2.0 : 1.2;
+    ctx.beginPath();
+    ctx.roundRect(nd.x - pw / 2, nd.y - ph / 2, pw, ph, 7);
+    ctx.fill();
+    ctx.stroke();
+
+    hitRegions.push({
+      type: 'rect', x: nd.x - pw / 2, y: nd.y - ph / 2, w: pw, h: ph,
+      data: { type: 'shared', kind: 'adaln' }
+    });
+  }
+  ctx.restore();
+
+  // ---- B. Skip Connection Arc (Atom Encoder -> Atom Decoder) ----
+  const skipCtrl = { x: xTrunk, y: yStart - 16 };
+  const skipActive = !hasSel || sel.type === 'atom';
+  ctx.save();
+  ctx.strokeStyle = '#5CD0B3';
+  ctx.globalAlpha = skipActive ? (sel && sel.type === 'atom' ? 0.85 : 0.36) : 0.05;
+  ctx.lineWidth = (sel && sel.type === 'atom') ? 2.0 : 1.4;
+  ctx.setLineDash([4, 4]);
+  ctx.beginPath();
+  ctx.moveTo(xEnc + 40, yStart + 6);
+  ctx.quadraticCurveTo(skipCtrl.x, skipCtrl.y, xDec - 40, yStart + 6);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  drawArrowHead(xDec - 40, yStart + 6, 0.14, 5.5, '#5CD0B3', ctx.globalAlpha);
+  ctx.restore();
+
+  // ---- C. Stage 1 -> Stage 2 Connections (Variable-Length Atom -> Residue Mean Pool) ----
+  const phase = (state.pulseTime * 0.45) % 1;
+  for (let i = 0; i < nAtoms; i++) {
+    const r = P.atoms[i].r;
+    const box = encBoxes[r];
+    const p1 = encPos[i];
+    const p2 = resPos[r];
+    const focus = isAtomFocused('enc', i) && isResFocused(r);
+    const alpha = hasSel ? (focus ? 0.88 : 0.04) : (p1.isSide ? 0.24 : 0.30);
+    const w = data.atomEnc[i][0];
+    const sx = box.x + box.w + 2;
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(sx, p1.y);
+    ctx.lineTo(p2.x - 36, p2.y);
+    ctx.strokeStyle = focus && hasSel ? '#F4D348' : (p1.isSide ? '#58C4DD' : weightStroke(w, 1));
+    ctx.globalAlpha = alpha;
+    ctx.lineWidth = focus && hasSel ? 1.8 : 0.85;
+    ctx.stroke();
+    ctx.restore();
+
+    if (state.playing && (!hasSel || focus) && (i === P.resAtomIndices[r][0] || (p1.isSide && i === P.resAtomIndices[r][P.resAtomIndices[r].length - 1]))) {
+      const u = (phase * 2.6 - 0.15);
+      if (u >= 0 && u <= 1) drawPassingPulse(sx, p1.y, p2.x - 36, p2.y, u, p1.isSide ? '#58C4DD' : '#5CD0B3', 0.72);
+    }
+  }
+
+  // ---- D. Stage 2 Internal: Standard 1D Self-Attention Arcs (NO 2D Pair Track!) ----
+  for (let i = 0; i < NR; i++) {
+    for (let j = 0; j < NR; j++) {
+      if (i === j) continue;
+      const p1 = resPos[i], p2 = resPos[j];
+      const w = data.attnWeights[i][j];
+      const isCellHover = state.hoverCell && sel && sel.type === 'residue' &&
+                          sel.idx === i && state.hoverCell.c === j;
+      const focus = !hasSel || (sel.type === 'residue' && sel.idx === i) || isAdalnSel;
+      const alpha = isCellHover ? 1.0 : (hasSel ? (focus ? 0.3 + w * 0.65 : 0.04) : (0.14 + w * 0.55));
+      const side = (j > i) ? 1 : -1;
+      const span = Math.abs(j - i);
+      const ctrl = { x: xTrunk + side * (50 + span * 20), y: (p1.y + p2.y) * 0.5 };
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(p1.x + side * 34, p1.y);
+      ctx.quadraticCurveTo(ctrl.x, ctrl.y, p2.x + side * 34, p2.y);
+      ctx.strokeStyle = isCellHover ? '#F4D348' : (sel && sel.type === 'residue' && sel.idx === i ? '#F4D348' : '#58C4DD');
+      ctx.globalAlpha = alpha;
+      ctx.lineWidth = isCellHover ? 3.0 : (0.8 + w * 3.2);
+      ctx.stroke();
+      ctx.restore();
+
+      if (state.playing && (!hasSel || focus) && w > 0.24) {
+        const u = (phase * 2.6 - 0.65);
+        if (u >= 0 && u <= 1) {
+          drawPassingPulse(p1.x + side * 34, p1.y, p2.x + side * 34, p2.y, u, '#F4D348', 0.7, ctrl);
+        }
+      }
+    }
+  }
+
+  // ---- E. Frozen ESM2 -> Residue Trunk Connections ----
+  for (let r = 0; r < NR; r++) {
+    const p1 = esmPos[r], p2 = resPos[r];
+    const focus = !hasSel || (sel.type === 'esm' && sel.idx === r) || (sel.type === 'residue' && sel.idx === r);
+    const ctrl = { x: lerp(p1.x, p2.x, 0.35), y: lerp(p1.y, p2.y, 0.72) };
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(p1.x, p1.y - 16);
+    ctx.quadraticCurveTo(ctrl.x, ctrl.y, p2.x, p2.y + 18);
+    ctx.strokeStyle = '#58C4DD';
+    ctx.globalAlpha = hasSel ? (focus ? 0.88 : 0.05) : 0.36;
+    ctx.lineWidth = (hasSel && focus) ? 2.1 : 1.3;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // ---- F. Stage 2 -> Stage 3 Connections (Variable-Length Residue -> Atom Broadcast) ----
+  for (let i = 0; i < nAtoms; i++) {
+    const r = P.atoms[i].r;
+    const box = decBoxes[r];
+    const p1 = resPos[r];
+    const p2 = decPos[i];
+    const focus = isResFocused(r) && isAtomFocused('dec', i);
+    const alpha = hasSel ? (focus ? 0.88 : 0.04) : (p2.isSide ? 0.24 : 0.30);
+    const w = data.atomDec[i][0];
+    const tx = box.x - 2;
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(p1.x + 36, p1.y);
+    ctx.lineTo(tx, p2.y);
+    ctx.strokeStyle = focus && hasSel ? '#F4D348' : (p2.isSide ? '#58C4DD' : weightStroke(w, 1));
+    ctx.globalAlpha = alpha;
+    ctx.lineWidth = focus && hasSel ? 1.8 : 0.85;
+    ctx.stroke();
+    ctx.restore();
+
+    if (state.playing && (!hasSel || focus) && (i === P.resAtomIndices[r][0] || (p2.isSide && i === P.resAtomIndices[r][P.resAtomIndices[r].length - 1]))) {
+      const u = (phase * 2.6 - 1.25);
+      if (u >= 0 && u <= 1) drawPassingPulse(p1.x + 36, p1.y, tx, p2.y, u, p2.isSide ? '#58C4DD' : '#83C167', 0.75);
+    }
+  }
+
+  // ---- G. Input 3D Protein -> Atom Encoder & Atom Decoder -> Output 3D Velocity ----
+  for (let r = 0; r < NR; r++) {
+    const y = resPos[r].y;
+    const focus = isResFocused(r);
+    const al = hasSel ? (focus ? 0.65 : 0.05) : 0.25;
+    ctx.save();
+    ctx.strokeStyle = '#5CD0B3';
+    ctx.globalAlpha = al;
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(x3dIn + 78, yMid + (r - 1.5) * 18);
+    ctx.lineTo(encBoxes[r].x - 4, y);
+    ctx.stroke();
+
+    ctx.strokeStyle = '#83C167';
+    ctx.beginPath();
+    ctx.moveTo(decBoxes[r].x + decBoxes[r].w + 4, y);
+    ctx.lineTo(x3dOut - 78, yMid + (r - 1.5) * 18);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // ---- H. Draw 3D Input Protein x_t (Left) & 3D Output v_θ / x̂_1 (Right) ----
+  const hiAtom = (sel && sel.type === 'atom') ? sel.idx : -1;
+  const hiRes = (sel && (sel.type === 'residue' || sel.type === 'esm')) ? sel.idx : -1;
+  draw3DProtein(data.xt, x3dIn, yMid, 52, state.orbitAngle, {
+    preset: P,
+    color: '#5CD0B3',
+    sideColor: '#58C4DD',
+    highlightAtom: hiAtom,
+    highlightRes: hiRes,
+    dim: hasSel && !isAdalnSel,
+  });
+  draw3DProtein(data.x1Hat, x3dOut, yMid, 52, state.orbitAngle, {
+    preset: P,
+    color: '#83C167',
+    sideColor: '#58C4DD',
+    velPts: data.vPred,
+    highlightAtom: hiAtom,
+    highlightRes: hiRes,
+    dim: hasSel && !isAdalnSel,
+  });
+
+  // ---- I. Draw Variable-Length All-Atom Encoder & Decoder Brackets ----
+  for (let r = 0; r < NR; r++) {
+    const eb = encBoxes[r], db = decBoxes[r];
+    const gFocus = isResFocused(r);
+    drawBracketBox(eb.x, eb.y, eb.w, eb.h, (hasSel && !gFocus) ? 'rgba(148,163,184,0.1)' : 'rgba(92,208,179,0.52)', 1.3, 5);
+    drawBracketBox(db.x, db.y, db.w, db.h, (hasSel && !gFocus) ? 'rgba(148,163,184,0.1)' : 'rgba(131,193,103,0.52)', 1.3, 5);
+  }
+
+  for (let i = 0; i < nAtoms; i++) {
+    const pe = encPos[i], pd = decPos[i];
+    const fe = isAtomFocused('enc', i);
+    const fd = isAtomFocused('dec', i);
+    const eSel = sel && sel.type === 'atom' && sel.idx === i && sel.stage === 'enc';
+    const dSel = sel && sel.type === 'atom' && sel.idx === i && sel.stage === 'dec';
+    const baseR = pe.isSide ? 4.4 : 4.9;
+
+    drawNeuron(
+      pe.x, pe.y, eSel ? 6.8 : baseR,
+      actColor(data.atomEnc[i][0]),
+      eSel ? '#F4D348' : (pe.isSide ? '#58C4DD' : '#5CD0B3'),
+      eSel ? 11 : 0,
+      hasSel ? (fe ? 1 : 0.14) : 1
+    );
+    drawNeuron(
+      pd.x, pd.y, dSel ? 6.8 : baseR,
+      actColor(data.atomDec[i][0]),
+      dSel ? '#F4D348' : (pd.isSide ? '#58C4DD' : '#83C167'),
+      dSel ? 11 : 0,
+      hasSel ? (fd ? 1 : 0.14) : 1
+    );
+
+    hitRegions.push({ type: 'circle', x: pe.x, y: pe.y, r: 7.5, data: { type: 'atom', stage: 'enc', idx: i } });
+    hitRegions.push({ type: 'circle', x: pd.x, y: pd.y, r: 7.5, data: { type: 'atom', stage: 'dec', idx: i } });
+  }
+
+  // ---- J. Draw Residue Trunk (4 Horizontal 3-Neuron Vectors [ o o o ] — Orthogonal!) ----
+  for (let r = 0; r < NR; r++) {
+    const p = resPos[r];
+    const focus = isResFocused(r);
+    const isSel = sel && sel.type === 'residue' && sel.idx === r;
+    const bw = 68, bh = 30;
+    const brCol = isSel ? '#F4D348' : (hasSel && !focus ? 'rgba(148,163,184,0.12)' : 'rgba(244,211,72,0.55)');
+    drawBracketBox(p.x - bw / 2, p.y - bh / 2, bw, bh, brCol, isSel ? 1.9 : 1.4, 6);
+
+    for (let k = 0; k < D; k++) {
+      const nx = p.x + (k - 1) * 19;
+      const val = data.resOut[r][k];
+      drawNeuron(
+        nx, p.y, isSel ? 7.2 : 6.2,
+        actColor(val),
+        isSel ? '#F4D348' : '#E2E8F0',
+        isSel ? 10 : 0,
+        hasSel ? (focus ? 1 : 0.14) : 1
+      );
+    }
+    hitRegions.push({
+      type: 'rect', x: p.x - bw / 2 - 4, y: p.y - bh / 2 - 4, w: bw + 8, h: bh + 8,
+      data: { type: 'residue', idx: r }
+    });
+  }
+
+  // ---- K. Draw Frozen ESM2 Sequence Tokens (Bottom Row) ----
+  for (let r = 0; r < NR; r++) {
+    const p = esmPos[r];
+    const focus = !hasSel || (sel.type === 'esm' && sel.idx === r) || (sel.type === 'residue' && sel.idx === r);
+    const isSel = sel && sel.type === 'esm' && sel.idx === r;
+    const bw = 62, bh = 26;
+    drawBracketBox(
+      p.x - bw / 2, p.y - bh / 2, bw, bh,
+      isSel ? '#F4D348' : (hasSel && !focus ? 'rgba(88,196,221,0.12)' : 'rgba(88,196,221,0.58)'),
+      isSel ? 1.8 : 1.3, 5
+    );
+    for (let k = 0; k < D; k++) {
+      const nx = p.x + (k - 1) * 16;
+      drawNeuron(
+        nx, p.y, 5.2,
+        esmColor(data.preset.esm[r][k]),
+        isSel ? '#F4D348' : '#58C4DD',
+        isSel ? 8 : 0,
+        hasSel ? (focus ? 1 : 0.14) : 1
+      );
+    }
+    hitRegions.push({
+      type: 'rect', x: p.x - bw / 2 - 4, y: p.y - bh / 2 - 4, w: bw + 8, h: bh + 8,
+      data: { type: 'esm', idx: r }
+    });
+  }
+
+  // ---- L. Overlay LaTeX Math Labels ----
+  const labels = [
+    { x: xEnc, y: yTopBus, html: `<span class="math c-yellow" style="font-size:11.5px">AdaLN(<i>t</i>)</span>` },
+    { x: xTrunk, y: yTopBus, html: `<span class="math c-yellow" style="font-size:11.5px">AdaLN(<i>t</i>)</span>` },
+    { x: xDec, y: yTopBus, html: `<span class="math c-yellow" style="font-size:11.5px">AdaLN(<i>t</i>)</span>` },
+
+    { x: x3dIn, y: yMid - 96, html: `<span class="math c-teal"><b><i>x</i></b><sub><i>t</i></sub></span> <span class="sub-tag">(${nAtoms} All-Atom 3D)</span>` },
+    { x: x3dIn, y: yMid + 94, cls: 'sub-tag', html: `<span class="math"><i>t</i> = ${state.t.toFixed(2)}</span> · <span class="c-teal">●</span>Backbone <span class="c-blue">●</span>Side-chain` },
+
+    { x: xEnc, y: yStart - 20, html: `<span class="c-teal" style="font-weight:600;font-size:12.5px">Atom Encoder</span>` },
+    { x: xTrunk, y: yStart - 20, html: `<span class="c-yellow" style="font-weight:600;font-size:12.5px">Residue Trunk</span>` },
+    { x: xDec, y: yStart - 20, html: `<span class="c-green" style="font-weight:600;font-size:12.5px">Atom Decoder</span>` },
+
+    { x: lerp(xEnc, xTrunk, 0.50), y: yStart - 20, cls: 'sub-tag', html: `Pool (<span class="math"><i>N</i><sub><i>i</i></sub></span>→1)` },
+    { x: lerp(xTrunk, xDec, 0.49), y: yStart - 20, cls: 'sub-tag', html: `Unpool (1→<span class="math"><i>N</i><sub><i>i</i></sub></span>)` },
+    { x: lerp(xEnc, xTrunk, 0.50), y: yStart - 3, cls: 'sub-tag', html: `<span class="c-teal">Skip</span>` },
+
+    { x: x3dOut, y: yMid - 96, html: `<span class="math c-yellow"><b><i>v</i></b><sub><i>&theta;</i></sub></span> &amp; <span class="math c-green"><span class="mhat"><b><i>x</i></b></span><sub>1</sub></span>` },
+    { x: x3dOut, y: yMid + 94, cls: 'sub-tag', html: `All-Atom LDDT ${(data.lddtScore * 100).toFixed(0)}%` },
+
+    { x: xTrunk, y: yEsm + 44, html: `<span class="c-blue" style="font-size:12px;font-weight:600">Frozen ESM2</span> <span class="sub-tag">(Replaces MSA: ${data.preset.seq.join(' · ')})</span>` },
+  ];
+
+  // Variable-length heavy-atom counts next to Atom Encoder brackets (e.g. G:4, A:5, L:8, K:9)
+  for (let r = 0; r < NR; r++) {
+    const eb = encBoxes[r];
+    labels.push({
+      x: eb.x - 18, y: resPos[r].y,
+      cls: 'sub-tag mono',
+      html: `${P.seq[r]}:${eb.count}`,
+      opacity: (hasSel && !isResFocused(r)) ? 0.15 : 0.72
+    });
+  }
+
+  // Residue sequence letters placed cleanly BELOW ESM2 boxes (curves rise from top, zero crossing!)
+  for (let r = 0; r < NR; r++) {
+    labels.push({
+      x: esmPos[r].x, y: esmPos[r].y + 23,
+      cls: 'sub-tag',
+      html: `<span class="math c-blue"><b><i>e</i></b><sub>${r + 1}</sub>(${data.preset.seq[r]})</span>`,
+      opacity: (hasSel && !(sel.type === 'esm' && sel.idx === r) && !(sel.type === 'residue' && sel.idx === r)) ? 0.18 : 0.9
+    });
+  }
+
+  setOverlayLabels(labels);
+}
+
+// ============================================================================
+// 6A. RENDER VIEW 2: TRAINING (Flow Matching + Structural LDDT + Backprop)
+// ============================================================================
+function renderTrainView(W, H, data) {
+  hitRegions = [];
+  const sel = state.selection;
+  const hasSel = !!sel;
+
+  const xCol1 = W * 0.125;   // x_0 (top) & x_1 PDB ground truth (bottom)
+  const xCol2 = W * 0.355;   // Linear interpolant x_t (mid) & target velocity u_t (bottom)
+  const xCol3 = W * 0.615;   // Trainable SimpleFold v_θ (mid) & Frozen ESM2 (bottom)
+  const xCol4 = W * 0.865;   // Loss L_FM + λ L_LDDT
+
+  const yTop    = 152;
+  const yMid    = 252;
+  const yBot    = 376;
+  const yTime   = 80;
+  const yEsm    = 408;
+  const yUt     = 474;
+
+  const phase = (state.pulseTime * 0.5) % 1;
+  const isFocus = k => !hasSel || sel.type === k;
+
+  // ---- A. Connecting Lines (Forward Pass) ----
+  function drawEdge(x1, y1, x2, y2, color, active, ctrl = null, pulseOffset = -1, dashed = false) {
+    ctx.save();
+    ctx.strokeStyle = color;
+    ctx.globalAlpha = hasSel ? (active ? 0.9 : 0.08) : 0.48;
+    ctx.lineWidth = (hasSel && active) ? 2.2 : 1.5;
+    if (dashed) ctx.setLineDash([5, 4]);
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    if (ctrl) ctx.quadraticCurveTo(ctrl.x, ctrl.y, x2, y2);
+    else ctx.lineTo(x2, y2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    const pEnd = evalCurve(x1, y1, x2, y2, 0.98, ctrl);
+    const pPrev = evalCurve(x1, y1, x2, y2, 0.90, ctrl);
+    drawArrowHead(x2, y2, Math.atan2(pEnd.y - pPrev.y, pEnd.x - pPrev.x), 5.8, color, ctx.globalAlpha);
+    ctx.restore();
+
+    if (state.playing && pulseOffset >= 0 && (!hasSel || active)) {
+      const u = (phase * 2.4 - pulseOffset);
+      if (u >= 0 && u <= 1) drawPassingPulse(x1, y1, x2, y2, u, color, 0.85, ctrl);
+    }
+  }
+
+  // x_0 -> x_t & x_1 -> x_t
+  drawEdge(xCol1 + 58, yTop + 18, xCol2 - 66, yMid - 22, '#FC6255', isFocus('train_interp'), null, 0.0);
+  drawEdge(xCol1 + 58, yBot - 18, xCol2 - 66, yMid + 22, '#83C167', isFocus('train_interp'), null, 0.0);
+
+  // x_1 -> Target velocity u_t = x_1 - x_0 (subtle dashed line along bottom)
+  drawEdge(xCol1 + 52, yBot + 24, xCol2 - 62, yUt, '#83C167', isFocus('train_loss'), { x: (xCol1 + xCol2) * 0.5 - 10, y: yUt + 6 }, 0.25, true);
+
+  // x_t -> SimpleFold v_θ
+  drawEdge(xCol2 + 68, yMid, xCol3 - 76, yMid, '#5CD0B3', isFocus('train_net') || isFocus('train_interp'), null, 0.45);
+
+  // t ~ p(t) -> x_t (upper-right rim, clears x_t formula label) and v_θ
+  drawEdge(lerp(xCol2, xCol3, 0.5) - 34, yTime + 15, xCol2 + 46, yMid - 48, '#9A72AC', isFocus('train_interp'), null, 0.2);
+  drawEdge(lerp(xCol2, xCol3, 0.5) + 34, yTime + 15, xCol3 - 10, yMid - 56, '#9A72AC', isFocus('train_net'), null, 0.2);
+
+  // Frozen ESM2 -> SimpleFold v_θ
+  drawEdge(xCol3, yEsm - 22, xCol3, yMid + 58, '#58C4DD', isFocus('esm') || isFocus('train_net'), null, 0.35);
+
+  // v_θ -> Loss (predicted velocity)
+  drawEdge(xCol3 + 78, yMid - 10, xCol4 - 72, yMid - 18, '#F4D348', isFocus('train_loss') || isFocus('train_net'), null, 0.9);
+
+  // Target u_t -> Loss (routed cleanly BELOW Frozen ESM2)
+  drawEdge(xCol2 + 62, yUt, xCol4 - 8, yMid + 58, '#83C167', isFocus('train_loss'), { x: xCol4 - 38, y: yUt + 6 }, 0.9, true);
+
+  // ---- B. Backprop Gradient Arc (Loss -> v_θ ONLY, stops before Frozen ESM2!) ----
+  const bpCtrl = { x: lerp(xCol3, xCol4, 0.5), y: yTime + 26 };
+  const bpActive = isFocus('train_loss') || isFocus('train_net');
+  ctx.save();
+  ctx.strokeStyle = '#FC6255';
+  ctx.globalAlpha = hasSel ? (bpActive ? 0.95 : 0.08) : 0.68;
+  ctx.lineWidth = (hasSel && bpActive) ? 2.4 : 1.7;
+  ctx.setLineDash([6, 4]);
+  ctx.beginPath();
+  ctx.moveTo(xCol4 - 14, yMid - 56);
+  ctx.quadraticCurveTo(bpCtrl.x, bpCtrl.y, xCol3 + 22, yMid - 56);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  drawArrowHead(xCol3 + 22, yMid - 56, 2.35, 6.2, '#FC6255', ctx.globalAlpha);
+  ctx.restore();
+  if (state.playing && (!hasSel || bpActive)) {
+    const u = (phase * 2.4 - 1.35);
+    if (u >= 0 && u <= 1) drawPassingPulse(xCol4 - 14, yMid - 56, xCol3 + 22, yMid - 56, u, '#FC6255', 0.9, bpCtrl);
+  }
+
+  // ---- C. Draw 3D Protein Nodes: x_0 (Noise), x_1 (Ground Truth), x_t (Interpolant) ----
+  draw3DProtein(data.preset.x0, xCol1, yTop, 36, state.orbitAngle, {
+    preset: data.preset, color: '#FC6255', sideColor: '#FC6255', dim: hasSel && !isFocus('train_interp')
+  });
+  draw3DProtein(data.preset.x1, xCol1, yBot, 36, state.orbitAngle, {
+    preset: data.preset, color: '#83C167', sideColor: '#58C4DD', dim: hasSel && !isFocus('train_interp') && !isFocus('train_loss')
+  });
+  draw3DProtein(data.xt, xCol2, yMid, 44, state.orbitAngle, {
+    preset: data.preset, color: '#5CD0B3', sideColor: '#58C4DD', velPts: data.uTarget, dim: hasSel && !isFocus('train_interp')
+  });
+  hitRegions.push({ type: 'circle', x: xCol2, y: yMid, r: 64, data: { type: 'train_interp' } });
+
+  // ---- D. Time Sampling Pill t ~ p(t) ----
+  const tx = lerp(xCol2, xCol3, 0.5);
+  ctx.save();
+  ctx.fillStyle = 'rgba(154, 114, 172, 0.18)';
+  ctx.strokeStyle = '#9A72AC';
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.roundRect(tx - 58, yTime - 15, 116, 30, 8);
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+
+  // ---- E. Target Velocity Pill u_t = x_1 - x_0 ----
+  ctx.save();
+  ctx.globalAlpha = hasSel && !isFocus('train_loss') ? 0.2 : 1;
+  ctx.fillStyle = 'rgba(20, 28, 26, 0.92)';
+  ctx.strokeStyle = '#83C167';
+  ctx.lineWidth = 1.3;
+  ctx.beginPath();
+  ctx.roundRect(xCol2 - 60, yUt - 17, 120, 34, 8);
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+  hitRegions.push({ type: 'rect', x: xCol2 - 60, y: yUt - 17, w: 120, h: 34, data: { type: 'train_loss' } });
+
+  // ---- F. Trainable SimpleFold Network Card v_θ ----
+  const netSel = sel && sel.type === 'train_net';
+  ctx.save();
+  ctx.globalAlpha = hasSel && !isFocus('train_net') && !isFocus('train_loss') ? 0.18 : 1;
+  ctx.fillStyle = netSel ? 'rgba(244, 211, 72, 0.16)' : 'rgba(20, 24, 34, 0.94)';
+  ctx.strokeStyle = '#F4D348';
+  ctx.lineWidth = netSel ? 2.3 : 1.6;
+  if (netSel) { ctx.shadowColor = '#F4D348'; ctx.shadowBlur = 14; }
+  ctx.beginPath();
+  ctx.roundRect(xCol3 - 76, yMid - 54, 152, 108, 12);
+  ctx.fill();
+  ctx.stroke();
+  ctx.shadowBlur = 0;
+
+  // Mini 3-stage neurons inside v_θ
+  const miniCols = [xCol3 - 44, xCol3, xCol3 + 44];
+  const miniColColors = ['#5CD0B3', '#F4D348', '#83C167'];
+  for (let c = 0; c < 3; c++) {
+    for (let k = -1; k <= 1; k++) {
+      drawNeuron(miniCols[c], yMid + 14 + k * 15, 4.2, miniColColors[c], '#E2E8F0', 0, 0.85);
+    }
+  }
+  ctx.restore();
+  hitRegions.push({ type: 'rect', x: xCol3 - 76, y: yMid - 54, w: 152, h: 108, data: { type: 'train_net' } });
+
+  // ---- G. Frozen ESM2 Pill (Bottom Center-Right) ----
+  const esmSel = sel && sel.type === 'esm';
+  ctx.save();
+  ctx.globalAlpha = hasSel && !isFocus('esm') ? 0.18 : 1;
+  ctx.fillStyle = esmSel ? 'rgba(88, 196, 221, 0.2)' : 'rgba(18, 26, 36, 0.94)';
+  ctx.strokeStyle = '#58C4DD';
+  ctx.lineWidth = esmSel ? 2.0 : 1.4;
+  ctx.beginPath();
+  ctx.roundRect(xCol3 - 68, yEsm - 20, 136, 40, 9);
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+  hitRegions.push({ type: 'rect', x: xCol3 - 68, y: yEsm - 20, w: 136, h: 40, data: { type: 'esm', idx: 0 } });
+
+  // ---- H. Dual Loss Box (Right) ----
+  const lossSel = sel && sel.type === 'train_loss';
+  ctx.save();
+  ctx.globalAlpha = hasSel && !isFocus('train_loss') ? 0.18 : 1;
+  ctx.fillStyle = lossSel ? 'rgba(252, 98, 85, 0.16)' : 'rgba(22, 20, 28, 0.94)';
+  ctx.strokeStyle = lossSel ? '#F4D348' : '#FC6255';
+  ctx.lineWidth = lossSel ? 2.3 : 1.6;
+  ctx.beginPath();
+  ctx.roundRect(xCol4 - 72, yMid - 54, 144, 108, 12);
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+  hitRegions.push({ type: 'rect', x: xCol4 - 72, y: yMid - 54, w: 144, h: 108, data: { type: 'train_loss' } });
+
+  // ---- I. Labels ----
+  const labels = [
+    { x: xCol1, y: yTop - 68, html: `<span class="math c-red"><b><i>x</i></b><sub>0</sub></span> <span class="sub-tag">(Gaussian Noise)</span>` },
+    { x: xCol1, y: yBot + 68, html: `<span class="math c-green"><b><i>x</i></b><sub>1</sub></span> <span class="sub-tag">(PDB Ground Truth)</span>` },
+
+    { x: tx, y: yTime, html: `<span class="math c-purple" style="font-size:12.5px"><i>t</i> &sim; <i>p</i>(<i>t</i>) = ${state.t.toFixed(2)}</span>` },
+
+    { x: xCol2, y: yMid - 82, html: `<span class="math c-teal"><b><i>x</i></b><sub><i>t</i></sub></span> <span class="sub-tag">= (1&minus;<i>t</i>)<b><i>x</i></b><sub>0</sub> + <i>t</i><b><i>x</i></b><sub>1</sub></span>` },
+    { x: xCol2, y: yMid + 82, cls: 'sub-tag', html: `Click for interpolation &amp; target velocity` },
+
+    { x: xCol2, y: yUt, html: `<span class="math c-green" style="font-size:12.5px"><b><i>u</i></b><sub><i>t</i></sub> = <b><i>x</i></b><sub>1</sub> &minus; <b><i>x</i></b><sub>0</sub></span>` },
+
+    { x: xCol3, y: yMid - 32, html: `<span class="c-yellow" style="font-weight:600;font-size:13px">SimpleFold <span class="math"><b><i>v</i></b><sub><i>&theta;</i></sub></span></span>` },
+    { x: xCol3, y: yMid + 42, cls: 'sub-tag', html: `Enc &rarr; Trunk &rarr; Dec` },
+
+    { x: xCol3, y: yEsm - 5, html: `<span class="c-blue" style="font-weight:600;font-size:12px">Frozen ESM2 (${data.preset.seq.join('')})</span>` },
+    { x: xCol3, y: yEsm + 11, cls: 'sub-tag', html: `Frozen · No Gradients` },
+
+    { x: bpCtrl.x, y: (yMid - 56 + bpCtrl.y) * 0.5 - 15, html: `<span class="math c-red" style="font-size:12px">&nabla;<sub><i>&theta;</i></sub><i>&Lscr;</i></span> <span class="sub-tag">(Backprop updates <i>&theta;</i>)</span>` },
+
+    { x: xCol4, y: yMid - 30, html: `<span class="c-red" style="font-weight:600;font-size:13px">Loss <span class="math"><i>&Lscr;</i>(<i>&theta;</i>)</span></span>` },
+    { x: xCol4, y: yMid + 2, cls: 'mono', style: 'font-size:11.5px;color:#F4D348', html: `FM MSE: ${data.fmLoss.toFixed(4)}` },
+    { x: xCol4, y: yMid + 24, cls: 'mono', style: 'font-size:11.5px;color:#5CD0B3', html: `LDDT: ${(data.lddtScore * 100).toFixed(1)}%` },
+    { x: xCol4, y: yMid + 42, cls: 'sub-tag', html: `Click for loss breakdown` },
+  ];
+  setOverlayLabels(labels);
+}
+
+// ============================================================================
+// 6B. RENDER VIEW 3: INFERENCE (Multi-Step Flow Matching ODE Folding)
+// ============================================================================
+function renderInferView(W, H, data) {
+  hitRegions = [];
+  const sel = state.selection;
+  const hasSel = !!sel;
+  const isVShared = hasSel && sel.type === 'shared' && sel.kind === 'vtheta';
+
+  const anchors = [0.0, 1 / 3, 2 / 3, 1.0];
+  const anchorColors = ['#FC6255', '#5CD0B3', '#5CD0B3', '#83C167'];
+  const anchorTags = [
+    `<span class="math c-red"><b><i>x</i></b><sub>0</sub></span> <span class="sub-tag">(<i>t</i>=0 Noise)</span>`,
+    `<span class="math c-teal"><b><i>x</i></b><sub>1/3</sub></span> <span class="sub-tag">(Step 1)</span>`,
+    `<span class="math c-teal"><b><i>x</i></b><sub>2/3</sub></span> <span class="sub-tag">(Step 2)</span>`,
+    `<span class="math c-green"><span class="mhat"><b><i>x</i></b></span><sub>1</sub></span> <span class="sub-tag">(Folded)</span>`,
+  ];
+
+  const yRow = 248;
+  const xStart = W * 0.13;
+  const xEnd = W * 0.87;
+  const xs = anchors.map((_, k) => lerp(xStart, xEnd, k / 3));
+
+  const labels = [];
+
+  // Frozen ESM2 conditioning bar at top feeding all 3 shared v_θ steps
+  const yEsmTop = 68;
+  const mxList = [0, 1, 2].map(k => (xs[k] + xs[k + 1]) * 0.5);
+  ctx.save();
+  ctx.fillStyle = 'rgba(18, 26, 36, 0.94)';
+  ctx.strokeStyle = '#58C4DD';
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.roundRect(W * 0.5 - 175, yEsmTop - 15, 350, 30, 8);
+  ctx.fill();
+  ctx.stroke();
+
+  // Horizontal blue bus feeding all 3 v_θ blocks
+  ctx.strokeStyle = 'rgba(88, 196, 221, 0.42)';
+  ctx.lineWidth = 1.3;
+  ctx.setLineDash([4, 4]);
+  ctx.beginPath();
+  ctx.moveTo(mxList[0], yEsmTop + 34);
+  ctx.lineTo(mxList[2], yEsmTop + 34);
+  ctx.moveTo(W * 0.5, yEsmTop + 15);
+  ctx.lineTo(W * 0.5, yEsmTop + 34);
+  for (const mx of mxList) {
+    ctx.moveTo(mx, yEsmTop + 34);
+    ctx.lineTo(mx, yRow - 66);
+  }
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.restore();
+
+  labels.push({
+    x: W * 0.5, y: yEsmTop,
+    html: `<span class="c-blue" style="font-size:12px;font-weight:600">Frozen ESM2</span> <span class="sub-tag">(Sequence ${data.preset.seq.join('·')} only, no MSA)</span>`
+  });
+
+  // Draw 3 shared v_θ Transformer blocks between the 4 time snapshots
+  const phase = (state.pulseTime * 0.55) % 1;
+  for (let k = 0; k < 3; k++) {
+    const mx = mxList[k];
+    const xL = xs[k] + 72;
+    const xR = xs[k + 1] - 72;
+
+    // Straight ODE flow arrow
+    ctx.save();
+    ctx.strokeStyle = isVShared ? '#F4D348' : 'rgba(244, 211, 72, 0.55)';
+    ctx.lineWidth = isVShared ? 2.5 : 1.7;
+    ctx.beginPath();
+    ctx.moveTo(xL, yRow);
+    ctx.lineTo(xR, yRow);
+    ctx.stroke();
+    drawArrowHead(xR, yRow, 0, 6.5, '#F4D348', isVShared ? 1 : 0.78);
+    ctx.restore();
+
+    if (state.playing) {
+      const u = (phase * 3 - k);
+      if (u >= 0 && u <= 1) drawPassingPulse(xL, yRow, xR, yRow, u, '#F4D348', 0.9);
+    }
+
+    // Shared v_θ pill box above arrow
+    const bw = 72, bh = 30;
+    const by = yRow - 50;
+    ctx.save();
+    ctx.fillStyle = isVShared ? 'rgba(244, 211, 72, 0.24)' : 'rgba(20, 24, 34, 0.94)';
+    ctx.strokeStyle = '#F4D348';
+    ctx.lineWidth = isVShared ? 2.2 : 1.3;
+    if (isVShared) {
+      ctx.shadowColor = '#F4D348';
+      ctx.shadowBlur = 14;
+    }
+    ctx.beginPath();
+    ctx.roundRect(mx - bw / 2, by - bh / 2, bw, bh, 8);
+    ctx.fill();
+    ctx.stroke();
+
+    // Dashed drop to ODE arrow
+    ctx.shadowBlur = 0;
+    ctx.setLineDash([3, 3]);
+    ctx.globalAlpha = 0.65;
+    ctx.beginPath();
+    ctx.moveTo(mx, by + bh / 2);
+    ctx.lineTo(mx, yRow - 3);
+    ctx.stroke();
+    ctx.restore();
+
+    hitRegions.push({
+      type: 'rect', x: mx - bw / 2, y: by - bh / 2, w: bw, h: bh,
+      data: { type: 'shared', kind: 'vtheta' }
+    });
+
+    labels.push({
+      x: mx, y: by,
+      html: `<span class="math c-yellow" style="font-size:13px"><b><i>v</i></b><sub><i>&theta;</i></sub>(<i>t</i><sub>${k + 1}</sub>)</span>`
+    });
+  }
+
+  // Draw the 4 3D Protein snapshots along the ODE trajectory
+  for (let k = 0; k < 4; k++) {
+    const tk = anchors[k];
+    const snap = runSimpleFold(state.presetIdx, tk);
+    draw3DProtein(snap.xt, xs[k], yRow, 45, state.orbitAngle, {
+      preset: snap.preset,
+      color: anchorColors[k],
+      sideColor: k === 0 ? '#FC6255' : '#58C4DD',
+      velPts: k < 3 ? snap.vPred : null,
+      dim: isVShared,
+    });
+    labels.push({ x: xs[k], y: yRow - 88, html: anchorTags[k] });
+    labels.push({
+      x: xs[k], y: yRow + 88, cls: 'sub-tag',
+      html: k < 3
+        ? `<span class="math">&Delta;<b><i>x</i></b> = &Delta;<i>t</i>&middot;<b><i>v</i></b><sub><i>&theta;</i></sub></span>`
+        : `<span class="c-green">LDDT ${(snap.lddtScore * 100).toFixed(0)}%</span>`
+    });
+  }
+
+  // Bottom Continuous Time Scrubber Track showing live t position
+  const barY = 434;
+  const barL = xs[0], barR = xs[3];
+  const curX = lerp(barL, barR, state.t);
+
+  ctx.save();
+  ctx.strokeStyle = 'rgba(154, 114, 172, 0.32)';
+  ctx.lineWidth = 4;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(barL, barY);
+  ctx.lineTo(barR, barY);
+  ctx.stroke();
+
+  ctx.strokeStyle = '#9A72AC';
+  ctx.beginPath();
+  ctx.moveTo(barL, barY);
+  ctx.lineTo(curX, barY);
+  ctx.stroke();
+
+  drawNeuron(curX, barY, 7.5, '#F4D348', '#FFF6C4', 12, 1);
+  ctx.restore();
+
+  labels.push({
+    x: curX, y: barY - 22,
+    html: `<span class="math c-purple" style="font-size:12.5px"><i>t</i> = ${state.t.toFixed(2)}</span>`
+  });
+  labels.push({
+    x: W * 0.5, y: barY + 28, cls: 'sub-tag',
+    html: `Euler ODE integration: Different noise <span class="math c-red"><b><i>x</i></b><sub>0</sub></span> samples diverse valid conformations · Click <span class="math c-yellow"><b><i>v</i></b><sub><i>&theta;</i></sub></span> for weight sharing`
+  });
+
+  setOverlayLabels(labels);
+}
+
+// ============================================================================
+// 7. ON-DEMAND DETAIL INSPECTOR (Spotlight Progressive Disclosure)
+// ============================================================================
+function renderMatrixHTML(rows, colHeaders = null, rowHeaders = null, hoverable = false, colorFn = null) {
+  const nCols = rows[0].length;
+  let cells = '';
+  for (let r = 0; r < rows.length; r++) {
+    for (let c = 0; c < nCols; c++) {
+      const v = rows[r][c];
+      const bg = colorFn ? colorFn(v) : (v >= 0 ? `rgba(88,196,221,${0.08 + clamp(Math.abs(v), 0, 1) * 0.25})` : `rgba(252,98,85,${0.08 + clamp(Math.abs(v), 0, 1) * 0.25})`);
+      const hl = (state.hoverCell && state.hoverCell.r === r && state.hoverCell.c === c) ? ' hl' : '';
+      const cls = `mat-cell${hoverable ? ' hoverable' : ''}${hl}`;
+      const dataAttr = hoverable ? ` data-r="${r}" data-c="${c}"` : '';
+      cells += `<div class="${cls}" style="background:${bg}"${dataAttr}>${fmt(v, 2)}</div>`;
+    }
+  }
+  return `<div class="mat-wrap">
+    <div class="mat-br l"></div>
+    <div class="mat-grid" style="grid-template-columns:repeat(${nCols}, auto)">${cells}</div>
+    <div class="mat-br r"></div>
+  </div>`;
+}
+
+function renderSwiGLUSvg(preVal) {
+  const w = 210, h = 104, pad = 16;
+  const mapX = x => pad + ((x + 3) / 6) * (w - 2 * pad);
+  const mapY = y => h - pad - ((y + 0.6) / 3.2) * (h - 2 * pad);
+  let path = '';
+  for (let i = 0; i <= 48; i++) {
+    const x = -3 + (i / 48) * 6;
+    const y = silu(x);
+    path += (i === 0 ? 'M' : 'L') + `${mapX(x).toFixed(1)},${mapY(y).toFixed(1)}`;
+  }
+  const cx = mapX(clamp(preVal, -3, 3));
+  const cy = mapY(silu(clamp(preVal, -3, 3)));
+  return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" style="display:block">
+    <line x1="${pad}" y1="${mapY(0).toFixed(1)}" x2="${w - pad}" y2="${mapY(0).toFixed(1)}" stroke="rgba(148,163,184,0.22)" stroke-width="1"/>
+    <line x1="${mapX(0).toFixed(1)}" y1="${pad}" x2="${mapX(0).toFixed(1)}" y2="${h - pad}" stroke="rgba(148,163,184,0.22)" stroke-width="1"/>
+    <path d="${path}" fill="none" stroke="#5CD0B3" stroke-width="2"/>
+    <line x1="${cx.toFixed(1)}" y1="${mapY(0).toFixed(1)}" x2="${cx.toFixed(1)}" y2="${cy.toFixed(1)}" stroke="#F4D348" stroke-dasharray="3,3" stroke-width="1.2"/>
+    <circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="4.2" fill="#F4D348"/>
+    <text x="${pad + 4}" y="${pad + 10}" text-anchor="start" fill="#94A3B8" font-size="10.5" font-family="Georgia, serif"><tspan font-style="italic">SiLU(x)</tspan></text>
+  </svg>`;
+}
+
+function updateInspector(data) {
+  const sel = state.selection;
+  if (!sel) {
+    inspectPanel.classList.remove('open');
+    topToast.classList.remove('show');
+    return;
+  }
+
+  inspectPanel.classList.add('open');
+
+  if (sel.type === 'residue') {
+    topToast.classList.remove('show');
+    const r = sel.idx;
+    const aa = data.preset.seq[r];
+    panelTitle.innerHTML =
+      `<span class="c-yellow">Residue Trunk · Residue #${r + 1} (${aa})</span>` +
+      `<span style="font-size:12px;color:var(--muted);font-weight:400">Standard 1D Self-Attention (QK-Norm + RoPE) + AdaLN(t) + SwiGLU</span>`;
+
+    const attnRow = [data.attnWeights[r]];
+    const adalnMat = [data.adaln.gamma, data.adaln.beta, data.adaln.alpha];
+    panelBody.innerHTML = `<div class="inspect-grid">
+      <div class="ibox">
+        <div class="ibox-label">
+          <span>1D Attention Weights <span class="math">softmax(<i>q</i><sub>${r + 1}</sub>&middot;<i>k</i><sub><i>j</i></sub>/&radic;<i>d</i>)</span></span>
+          <span class="c-yellow">Hover cell to highlight arc</span>
+        </div>
+        ${renderMatrixHTML(attnRow, null, null, true, v => `rgba(244,211,72,${0.08 + v * 0.42})`)}
+        <div style="margin-top:8px;font-size:11.5px;color:var(--muted)">
+          RoPE angle <span class="math c-teal"><i>&theta;</i> = ${(r * 0.65).toFixed(2)} rad</span> · No 2D Pair bias
+        </div>
+      </div>
+      <div class="ibox">
+        <div class="ibox-label">
+          <span>AdaLN-Zero Modulation (<span class="math c-purple"><i>t</i> = ${state.t.toFixed(2)}</span>)</span>
+          <span class="math"><i>&gamma;</i>, <i>&beta;</i>, <i>&alpha;</i></span>
+        </div>
+        ${renderMatrixHTML(adalnMat)}
+      </div>
+      <div class="ibox">
+        <div class="ibox-label">
+          <span>SwiGLU Gated Activation</span>
+          <span class="mono c-yellow">${fmt(data.swigluGatePre[r][0], 2)}</span>
+        </div>
+        ${renderSwiGLUSvg(data.swigluGatePre[r][0])}
+      </div>
+    </div>`;
+  } else if (sel.type === 'atom') {
+    topToast.classList.remove('show');
+    const i = sel.idx;
+    const meta = data.preset.atoms[i];
+    const r = meta.r;
+    const stageName = sel.stage === 'enc' ? 'Atom Encoder' : 'Atom Decoder';
+    const roleTag = meta.isSide
+      ? `<span class="c-blue">Side-chain Heavy Atom</span>`
+      : `<span class="c-teal">Backbone Atom</span>`;
+    panelTitle.innerHTML =
+      `<span class="c-teal">${stageName} · Atom #${i + 1} (${meta.resName}-${meta.name})</span>` +
+      `<span style="font-size:12px;color:var(--muted);font-weight:400">${roleTag} · Residue #${r + 1} (${AA_SPEC[meta.resName].name}, ${data.preset.resAtomIndices[r].length} heavy atoms)</span>`;
+
+    const err = vecSub(data.vPred[i], data.uTarget[i]);
+    const sqErr = (err[0] * err[0] + err[1] * err[1] + err[2] * err[2]) / 3;
+    panelBody.innerHTML = `<div class="inspect-grid">
+      <div class="ibox">
+        <div class="ibox-label"><span>3D Interpolated Coords <span class="math c-teal"><b><i>x</i></b><sub><i>t</i></sub></span> (x, y, z)</span></div>
+        ${renderMatrixHTML([data.xt[i]])}
+        <div style="margin-top:8px" class="ibox-label"><span>Encoder Latent <span class="math"><b><i>a</i></b><sub>${i + 1}</sub></span> (with Skip)</span></div>
+        ${renderMatrixHTML([data.atomEnc[i]])}
+      </div>
+      <div class="ibox">
+        <div class="ibox-label"><span>Predicted <span class="math c-yellow"><b><i>v</i></b><sub><i>&theta;</i></sub></span> vs Target <span class="math c-green"><b><i>u</i></b><sub><i>t</i></sub> = <b><i>x</i></b><sub>1</sub>&minus;<b><i>x</i></b><sub>0</sub></span></span></div>
+        ${renderMatrixHTML([data.vPred[i], data.uTarget[i]])}
+      </div>
+      <div class="ibox">
+        <div class="ibox-label"><span>Per-Atom Flow Matching Error</span></div>
+        <div class="kv-row"><span>MSE <span class="math">||<b><i>v</i></b><sub><i>&theta;</i></sub> &minus; <b><i>u</i></b><sub><i>t</i></sub>||<sup>2</sup></span></span><span class="mono c-yellow">${sqErr.toFixed(5)}</span></div>
+        <div class="kv-row"><span>Global FM Loss</span><span class="mono c-teal">${data.fmLoss.toFixed(5)}</span></div>
+        <div class="kv-row"><span>Structural LDDT</span><span class="mono c-green">${(data.lddtScore * 100).toFixed(1)}%</span></div>
+      </div>
+    </div>`;
+  } else if (sel.type === 'esm') {
+    topToast.classList.remove('show');
+    const r = sel.idx;
+    panelTitle.innerHTML =
+      `<span class="c-blue">Frozen ESM2-3B Embedding · Residue #${r + 1} (${data.preset.seq[r]})</span>` +
+      `<span style="font-size:12px;color:var(--muted);font-weight:400">Single-sequence evolutionary features, replacing MSA</span>`;
+
+    const eProj = matVec(W_ESM_PROJ, data.preset.esm[r]);
+    panelBody.innerHTML = `<div class="inspect-grid two-col">
+      <div class="ibox">
+        <div class="ibox-label"><span>Frozen PLM Feature <span class="math c-blue"><b><i>e</i></b><sub>${r + 1}</sub></span> &amp; Projection <span class="math"><b><i>W</i></b><sub><i>e</i></sub><b><i>e</i></b><sub>${r + 1}</sub></span></span></div>
+        ${renderMatrixHTML([data.preset.esm[r], eProj])}
+      </div>
+      <div class="ibox">
+        <div class="ibox-label"><span>Fused with Pooled Atom Features into Residue Trunk</span></div>
+        <div class="kv-row"><span>Atom Mean-Pool <span class="math c-teal"><b><i>r</i></b><sub>pool</sub></span></span><span class="mono">[${data.resPooled[r].map(v => fmt(v, 2)).join(', ')}]</span></div>
+        <div class="kv-row"><span>Fused Input <span class="math c-yellow">tanh(<b><i>r</i></b><sub>pool</sub> + <b><i>W</i></b><sub><i>e</i></sub><b><i>e</i></b>)</span></span><span class="mono">[${data.resIn[r].map(v => fmt(v, 2)).join(', ')}]</span></div>
+      </div>
+    </div>`;
+  } else if (sel.type === 'train_interp') {
+    topToast.classList.remove('show');
+    panelTitle.innerHTML =
+      `<span class="c-teal">Training Interpolant · x<sub>t</sub> = (1 &minus; t) x<sub>0</sub> + t x<sub>1</sub></span>` +
+      `<span style="font-size:12px;color:var(--muted);font-weight:400">Current <i>t</i> = ${state.t.toFixed(2)} · Sample Atom #1 (${data.preset.seq[0]}-N)</span>`;
+    panelBody.innerHTML = `<div class="inspect-grid">
+      <div class="ibox">
+        <div class="ibox-label"><span>Noise <span class="math c-red"><b><i>x</i></b><sub>0</sub></span> vs Ground Truth <span class="math c-green"><b><i>x</i></b><sub>1</sub></span></span></div>
+        ${renderMatrixHTML([data.preset.x0[0], data.preset.x1[0]])}
+      </div>
+      <div class="ibox">
+        <div class="ibox-label"><span>Interpolant <span class="math c-teal"><b><i>x</i></b><sub><i>t</i></sub></span> &amp; Target Velocity <span class="math c-green"><b><i>u</i></b><sub><i>t</i></sub> = <b><i>x</i></b><sub>1</sub>&minus;<b><i>x</i></b><sub>0</sub></span></span></div>
+        ${renderMatrixHTML([data.xt[0], data.uTarget[0]])}
+      </div>
+      <div class="ibox">
+        <div class="ibox-label"><span>Why Single-Step Training?</span></div>
+        <div class="kv-row"><span>No ODE Unrolling</span><span class="c-yellow">O(1) Forward Pass</span></div>
+        <div class="kv-row"><span>Time Sample</span><span class="mono c-purple">t = ${state.t.toFixed(2)}</span></div>
+        <div class="kv-row"><span>Augmentation</span><span class="c-teal">Random 3D Rot/Trans</span></div>
+      </div>
+    </div>`;
+  } else if (sel.type === 'train_loss') {
+    topToast.classList.remove('show');
+    panelTitle.innerHTML =
+      `<span class="c-red">Training Objective · Flow Matching Loss + Structural LDDT</span>` +
+      `<span style="font-size:12px;color:var(--muted);font-weight:400">Jointly supervises global velocity &amp; local pairwise geometry</span>`;
+    const totalLoss = data.fmLoss + 0.15 * (1 - data.lddtScore);
+    panelBody.innerHTML = `<div class="inspect-grid">
+      <div class="ibox">
+        <div class="ibox-label"><span>Predicted <span class="math c-yellow"><b><i>v</i></b><sub><i>&theta;</i></sub></span> vs Target <span class="math c-green"><b><i>u</i></b><sub><i>t</i></sub></span> (Atom #1)</span></div>
+        ${renderMatrixHTML([data.vPred[0], data.uTarget[0]])}
+      </div>
+      <div class="ibox">
+        <div class="ibox-label"><span>Loss Breakdown</span></div>
+        <div class="kv-row"><span>Flow Matching <span class="math c-yellow"><i>&Lscr;</i><sub>FM</sub></span></span><span class="mono c-yellow">${data.fmLoss.toFixed(5)}</span></div>
+        <div class="kv-row"><span>LDDT Penalty <span class="math c-teal">1 &minus; LDDT</span></span><span class="mono c-teal">${(1 - data.lddtScore).toFixed(4)}</span></div>
+        <div class="kv-row"><span>Total Loss <span class="math c-red"><i>&Lscr;</i>(<i>&theta;</i>)</span></span><span class="mono c-red">${totalLoss.toFixed(5)}</span></div>
+      </div>
+      <div class="ibox">
+        <div class="ibox-label"><span>Gradient Scope</span></div>
+        <div class="kv-row"><span>AtomEnc / Trunk / AtomDec</span><span class="c-yellow">Update &theta;</span></div>
+        <div class="kv-row"><span>ESM2-3B PLM</span><span class="c-blue">Frozen</span></div>
+      </div>
+    </div>`;
+  } else if (sel.type === 'train_net') {
+    topToast.classList.remove('show');
+    panelTitle.innerHTML =
+      `<span class="c-yellow">Trainable Network · SimpleFold v<sub>θ</sub>(x<sub>t</sub>, t, e)</span>` +
+      `<span style="font-size:12px;color:var(--muted);font-weight:400">Backprop &nabla;<sub>&theta;</sub>&Lscr; updates general Transformer weights</span>`;
+    panelBody.innerHTML = `<div class="inspect-grid two-col">
+      <div class="ibox">
+        <div class="ibox-label"><span>Residue Trunk Query Weights <span class="math"><b><i>W</i></b><sub><i>Q</i></sub></span></span></div>
+        ${renderMatrixHTML(W_Q)}
+      </div>
+      <div class="ibox">
+        <div class="ibox-label"><span>AdaLN(t) Live Modulation (<span class="math c-purple"><i>t</i> = ${state.t.toFixed(2)}</span>)</span></div>
+        ${renderMatrixHTML([data.adaln.gamma, data.adaln.beta, data.adaln.alpha])}
+      </div>
+    </div>`;
+  } else if (sel.type === 'shared') {
+    const isAdaln = sel.kind === 'adaln';
+    topToast.textContent = isAdaln
+      ? 'Shared Time Conditioning: One timestep embedding t modulates all 3 Transformer stages via AdaLN-Zero'
+      : 'ODE Weight Sharing: All folding timesteps reuse the same SimpleFold velocity parameters θ';
+    topToast.classList.add('show');
+
+    panelTitle.innerHTML = isAdaln
+      ? `<span class="c-yellow">Shared Time Conditioning · AdaLN-Zero(t)</span><span style="font-size:12px;color:var(--muted);font-weight:400">Current <i>t</i> = ${state.t.toFixed(2)} — All 3 modulation sites highlighted</span>`
+      : `<span class="c-yellow">Shared Velocity Network · v<sub>θ</sub>(x<sub>t</sub>, t, e)</span><span style="font-size:12px;color:var(--muted);font-weight:400">Same Transformer weights reused from t = 0 → 1</span>`;
+
+    panelBody.innerHTML = `<div class="inspect-grid two-col">
+      <div class="ibox">
+        <div class="ibox-label"><span>AdaLN Modulation Vectors [<span class="math"><i>&gamma;</i>(<i>t</i>), <i>&beta;</i>(<i>t</i>), <i>&alpha;</i>(<i>t</i>)</span>]</span></div>
+        ${renderMatrixHTML([data.adaln.gamma, data.adaln.beta, data.adaln.alpha])}
+      </div>
+      <div class="ibox">
+        <div class="ibox-label"><span>General Transformer Query Weights <span class="math"><b><i>W</i></b><sub><i>Q</i></sub></span></span></div>
+        ${renderMatrixHTML(W_Q)}
+      </div>
+    </div>`;
+  }
+
+  // Bind matrix cell hover listeners
+  panelBody.querySelectorAll('.mat-cell.hoverable').forEach(el => {
+    el.addEventListener('mouseenter', () => {
+      state.hoverCell = { r: +el.dataset.r, c: +el.dataset.c };
+      el.classList.add('hl');
+    });
+    el.addEventListener('mouseleave', () => {
+      state.hoverCell = null;
+      el.classList.remove('hl');
+    });
+  });
+}
+
+// ============================================================================
+// 8. MAIN LOOP & INTERACTION EVENTS
+// ============================================================================
+let lastInspectorKey = '';
+
+function renderFrame(now) {
+  const dt = Math.min(0.05, (now - lastFrame) / 1000);
+  lastFrame = now;
+
+  if (state.playing) {
+    state.pulseTime += dt;
+    state.orbitAngle += dt * 0.28;
+    if (state.mode === 'infer') {
+      state.t = (state.t + dt * 0.16) % 1;
+      timeSlider.value = state.t.toFixed(2);
+      timeVal.textContent = state.t.toFixed(2);
+    }
+  }
+
+  const rect = stageWrap.getBoundingClientRect();
+  const W = rect.width, H = rect.height;
+  ctx.clearRect(0, 0, W, H);
+
+  const data = runSimpleFold(state.presetIdx, state.t);
+  if (state.mode === 'arch') {
+    renderArchView(W, H, data, 1);
+  } else if (state.mode === 'train') {
+    renderTrainView(W, H, data);
+  } else {
+    renderInferView(W, H, data);
+  }
+
+  const key = JSON.stringify({
+    m: state.mode, p: state.presetIdx, t: state.t.toFixed(2), s: state.selection
+  });
+  if (key !== lastInspectorKey) {
+    lastInspectorKey = key;
+    updateInspector(data);
+  }
+
+  requestAnimationFrame(renderFrame);
+}
+
+// Hit testing on canvas
+function hitTest(mx, my) {
+  for (let i = hitRegions.length - 1; i >= 0; i--) {
+    const r = hitRegions[i];
+    if (r.type === 'circle') {
+      if ((mx - r.x) ** 2 + (my - r.y) ** 2 <= r.r * r.r) return r.data;
+    } else if (r.type === 'rect') {
+      if (mx >= r.x && mx <= r.x + r.w && my >= r.y && my <= r.y + r.h) return r.data;
+    }
+  }
+  return null;
+}
+
+canvas.addEventListener('mousemove', e => {
+  const rect = canvas.getBoundingClientRect();
+  const hit = hitTest(e.clientX - rect.left, e.clientY - rect.top);
+  canvas.style.cursor = hit ? 'pointer' : 'default';
+});
+
+canvas.addEventListener('click', e => {
+  const rect = canvas.getBoundingClientRect();
+  const hit = hitTest(e.clientX - rect.left, e.clientY - rect.top);
+  state.hoverCell = null;
+  if (!hit) {
+    state.selection = null;
+  } else if (JSON.stringify(hit) === JSON.stringify(state.selection)) {
+    state.selection = null;
+  } else {
+    state.selection = hit;
+  }
+  lastInspectorKey = '';
+});
+
+document.getElementById('btnClose').addEventListener('click', () => {
+  state.selection = null;
+  state.hoverCell = null;
+  lastInspectorKey = '';
+});
+
+window.addEventListener('keydown', e => {
+  if (e.key === 'Escape') {
+    state.selection = null;
+    state.hoverCell = null;
+    lastInspectorKey = '';
+  }
+});
+
+// Controls
+document.querySelectorAll('#modeTabs button').forEach(btn => {
+  btn.addEventListener('click', () => {
+    state.mode = btn.dataset.mode;
+    state.selection = null;
+    state.hoverCell = null;
+    document.querySelectorAll('#modeTabs button').forEach(b => b.classList.toggle('active', b === btn));
+    updateTopEquation();
+    lastInspectorKey = '';
+  });
+});
+
+timeSlider.addEventListener('input', () => {
+  state.t = parseFloat(timeSlider.value);
+  timeVal.textContent = state.t.toFixed(2);
+  lastInspectorKey = '';
+});
+
+btnPreset.addEventListener('click', () => {
+  state.presetIdx = (state.presetIdx + 1) % PRESETS.length;
+  btnPreset.textContent = `Protein: ${PRESETS[state.presetIdx].name}`;
+  lastInspectorKey = '';
+});
+
+btnPlay.addEventListener('click', () => {
+  state.playing = !state.playing;
+  btnPlay.textContent = state.playing ? 'Pause' : 'Play';
+});
+
+// Deterministic verification hook for Playwright screenshots
+window.setAppState = function(patch = {}) {
+  if (patch.mode !== undefined) {
+    state.mode = patch.mode;
+    document.querySelectorAll('#modeTabs button').forEach(b => b.classList.toggle('active', b.dataset.mode === state.mode));
+    updateTopEquation();
+  }
+  if (patch.preset !== undefined) {
+    state.presetIdx = patch.preset % PRESETS.length;
+    btnPreset.textContent = `Protein: ${PRESETS[state.presetIdx].name}`;
+  }
+  if (patch.t !== undefined) {
+    state.t = clamp(patch.t, 0, 1);
+    timeSlider.value = state.t.toFixed(2);
+    timeVal.textContent = state.t.toFixed(2);
+  }
+  if (patch.playing !== undefined) {
+    state.playing = !!patch.playing;
+    btnPlay.textContent = state.playing ? 'Pause' : 'Play';
+  }
+  if (patch.orbitAngle !== undefined) state.orbitAngle = patch.orbitAngle;
+  if (patch.selection !== undefined) state.selection = patch.selection;
+  lastInspectorKey = '';
+  // Synchronous immediate render
+  const rect = stageWrap.getBoundingClientRect();
+  ctx.clearRect(0, 0, rect.width, rect.height);
+  const data = runSimpleFold(state.presetIdx, state.t);
+  if (state.mode === 'arch') renderArchView(rect.width, rect.height, data, 1);
+  else if (state.mode === 'train') renderTrainView(rect.width, rect.height, data);
+  else renderInferView(rect.width, rect.height, data);
+  updateInspector(data);
+};
+
+updateTopEquation();
+requestAnimationFrame(renderFrame);
+</script>
+</body>
+</html>
