@@ -1,0 +1,3109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AlphaFold 3 · Visual Atlas</title>
+<style>
+  :root {
+    --bg: #0B0D11;
+    --bg-panel: rgba(16, 20, 28, 0.95);
+    --grid: #141923;
+    --border: rgba(148, 163, 184, 0.18);
+    --ink: #F1F5F9;
+    --ink-dim: #94A3B8;
+    --muted: #64748B;
+
+    /* Authentic 3Blue1Brown (Manim) Semantic Palette */
+    --blue: #58C4DD;     /* Pair representation z_ij, MSA & positive weights */
+    --teal: #5CD0B3;     /* Single representation s_i & noisy 3D coords x_σ */
+    --yellow: #F4D348;   /* Diffusion denoiser f_θ, AdaLN(σ), ligand/focal highlights */
+    --red: #FC6255;      /* Gaussian noise, backprop gradients & negative values */
+    --green: #83C167;    /* Denoised 3D complex x̂_0 & confidence scores */
+    --purple: #9A72AC;   /* EDM noise level σ & nucleic acids / Fourier emb */
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    min-height: 100vh;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
+  }
+
+  /* Computer Modern / LaTeX Math Typography */
+  .math {
+    font-family: "Latin Modern Math", "Computer Modern Serif", "STIX Two Math", "Cambria Math", "Times New Roman", Georgia, serif;
+    letter-spacing: 0.01em;
+  }
+  .math i { font-style: italic; }
+  .math sub { font-size: 0.68em; vertical-align: -0.24em; margin-left: 0.02em; }
+  .math sup { font-size: 0.68em; vertical-align: 0.44em; }
+  .mhat {
+    position: relative;
+    display: inline-block;
+  }
+  .mhat::before {
+    content: "\02C6";
+    position: absolute;
+    top: -0.26em;
+    left: 55%;
+    transform: translateX(-50%);
+    font-style: normal;
+    font-size: 0.9em;
+    line-height: 1;
+    pointer-events: none;
+  }
+  .frac {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    vertical-align: middle;
+    margin: 0 3px;
+    line-height: 1.06;
+    font-size: 0.82em;
+  }
+  .frac-num { padding: 0 4px 2px; border-bottom: 1.2px solid var(--ink-dim); }
+  .frac-den { padding: 2px 4px 0; }
+  .mono {
+    font-family: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .app {
+    min-height: 100vh;
+    max-width: 1240px;
+    margin: 0 auto;
+    padding: 16px 24px 36px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+  }
+
+  /* ---- Top Bar ---- */
+  .topbar {
+    width: 100%;
+    max-width: 1180px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 10px;
+    flex-wrap: wrap;
+  }
+  .eq-group {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 3px;
+  }
+  .eq-main {
+    font-size: 17.5px;
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    white-space: nowrap;
+  }
+  .eq-hint {
+    font-size: 12px;
+    color: var(--muted);
+  }
+
+  .controls {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .pill-group {
+    display: inline-flex;
+    background: rgba(255, 255, 255, 0.045);
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    padding: 2px;
+  }
+  .pill-group button {
+    border: none;
+    background: transparent;
+    color: var(--ink-dim);
+    font-size: 12px;
+    font-weight: 500;
+    padding: 5px 11px;
+    border-radius: 7px;
+    cursor: pointer;
+    transition: all 0.16s ease;
+  }
+  .pill-group button:hover { color: var(--ink); }
+  .pill-group button.active {
+    background: rgba(244, 211, 72, 0.15);
+    color: var(--yellow);
+    font-weight: 600;
+  }
+  .btn-ghost {
+    border: 1px solid var(--border);
+    background: rgba(255, 255, 255, 0.035);
+    color: var(--ink-dim);
+    font-size: 12px;
+    padding: 5px 10px;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: all 0.16s ease;
+  }
+  .btn-ghost:hover {
+    color: var(--ink);
+    border-color: rgba(148, 163, 184, 0.36);
+    background: rgba(255, 255, 255, 0.06);
+  }
+  .sigma-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: 8px;
+    border: 1px solid rgba(154, 114, 172, 0.38);
+    background: rgba(154, 114, 172, 0.11);
+    font-size: 12px;
+    color: #D2A8FF;
+  }
+  .sigma-pill input[type="range"] {
+    width: 72px;
+    accent-color: #9A72AC;
+    cursor: pointer;
+    margin: 0;
+  }
+
+  /* ---- Blackboard Stage ---- */
+  .stage-wrap {
+    position: relative;
+    width: 100%;
+    max-width: 1180px;
+    height: 540px;
+    border-radius: 14px;
+    border: 1px solid var(--border);
+    background-color: var(--bg);
+    background-image:
+      linear-gradient(to right, var(--grid) 1px, transparent 1px),
+      linear-gradient(to bottom, var(--grid) 1px, transparent 1px);
+    background-size: 40px 40px;
+    overflow: hidden;
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
+  }
+  #af3Canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    cursor: default;
+  }
+  .overlay-labels {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    overflow: hidden;
+  }
+  .ol-label {
+    position: absolute;
+    transform: translate(-50%, -50%);
+    white-space: nowrap;
+    font-size: 12.5px;
+    color: var(--ink-dim);
+    text-shadow: 0 1px 6px rgba(11, 13, 17, 0.96);
+    transition: opacity 0.2s ease;
+  }
+  .ol-label.sub-tag {
+    font-size: 10.5px;
+    color: var(--muted);
+  }
+  .ol-label.pill-bg {
+    background: rgba(11, 13, 17, 0.90);
+    padding: 1px 7px;
+    border-radius: 4px;
+  }
+  .top-toast {
+    position: absolute;
+    top: 10px;
+    left: 50%;
+    transform: translateX(-50%);
+    padding: 4px 14px;
+    border-radius: 999px;
+    border: 1px solid rgba(244, 211, 72, 0.48);
+    background: rgba(16, 20, 28, 0.94);
+    color: var(--yellow);
+    font-size: 11.5px;
+    font-weight: 500;
+    letter-spacing: 0.01em;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s ease;
+    white-space: nowrap;
+    z-index: 5;
+  }
+  .top-toast.show { opacity: 1; }
+
+  /* ---- On-Demand Inspection Panel (Closed by default) ---- */
+  .inspect-panel {
+    width: 100%;
+    max-width: 1180px;
+    margin-top: 12px;
+    border-radius: 12px;
+    border: 1px solid var(--border);
+    background: var(--bg-panel);
+    padding: 0 20px;
+    max-height: 0;
+    opacity: 0;
+    overflow: hidden;
+    transition: max-height 0.28s ease, opacity 0.22s ease, padding 0.24s ease;
+  }
+  .inspect-panel.open {
+    max-height: 520px;
+    opacity: 1;
+    padding: 15px 20px 18px;
+  }
+  .panel-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 12px;
+    padding-bottom: 9px;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.12);
+    flex-wrap: wrap;
+  }
+  .panel-title {
+    font-size: 13.5px;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .ref-pill {
+    font-family: "JetBrains Mono", ui-monospace, Menlo, monospace;
+    font-size: 10.5px;
+    font-weight: 500;
+    padding: 2px 8px;
+    border-radius: 999px;
+    border: 1px solid rgba(88, 196, 221, 0.3);
+    background: rgba(88, 196, 221, 0.09);
+    color: var(--blue);
+  }
+  .ref-pill.paper {
+    border-color: rgba(244, 211, 72, 0.32);
+    background: rgba(244, 211, 72, 0.08);
+    color: var(--yellow);
+  }
+  .btn-close {
+    width: 26px;
+    height: 26px;
+    border-radius: 7px;
+    border: 1px solid var(--border);
+    background: rgba(255, 255, 255, 0.04);
+    color: var(--ink-dim);
+    font-size: 16px;
+    line-height: 1;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+  .btn-close:hover { color: var(--ink); background: rgba(255, 255, 255, 0.09); }
+
+  .inspect-grid {
+    display: grid;
+    grid-template-columns: 1.15fr 1fr 1fr;
+    gap: 16px;
+    align-items: start;
+  }
+  .inspect-grid.two-col {
+    grid-template-columns: 1.15fr 1fr;
+  }
+  .ibox {
+    background: rgba(11, 13, 17, 0.68);
+    border: 1px solid rgba(148, 163, 184, 0.12);
+    border-radius: 10px;
+    padding: 11px 14px;
+  }
+  .ibox-label {
+    font-size: 11px;
+    color: var(--muted);
+    margin-bottom: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  /* Tall Square Brackets [ ] for Vectors & Matrices */
+  .mat-wrap {
+    display: inline-flex;
+    align-items: stretch;
+    gap: 3px;
+    vertical-align: middle;
+  }
+  .mat-br {
+    width: 6px;
+    border: 1.5px solid var(--ink-dim);
+  }
+  .mat-br.l { border-right: none; border-radius: 2px 0 0 2px; }
+  .mat-br.r { border-left: none; border-radius: 0 2px 2px 0; }
+  .mat-grid {
+    display: grid;
+    gap: 3px;
+    padding: 2px 3px;
+  }
+  .mat-cell {
+    font-family: "JetBrains Mono", ui-monospace, Menlo, monospace;
+    font-size: 11px;
+    padding: 3px 5px;
+    border-radius: 4px;
+    text-align: right;
+    min-width: 44px;
+    transition: background 0.14s ease, outline 0.14s ease;
+    cursor: default;
+  }
+  .mat-cell.hoverable { cursor: pointer; }
+  .mat-cell.hoverable:hover, .mat-cell.hl {
+    outline: 1.5px solid var(--yellow);
+    background: rgba(244, 211, 72, 0.22) !important;
+  }
+
+  .kv-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    font-size: 12px;
+    padding: 4px 0;
+    border-bottom: 1px dashed rgba(148, 163, 184, 0.1);
+  }
+  .kv-row:last-child { border-bottom: none; }
+
+  .bar-track {
+    width: 78px;
+    height: 6px;
+    border-radius: 99px;
+    background: rgba(148, 163, 184, 0.14);
+    overflow: hidden;
+    display: inline-block;
+    vertical-align: middle;
+    margin-right: 6px;
+  }
+  .bar-fill {
+    height: 100%;
+    border-radius: 99px;
+  }
+
+  .c-blue { color: var(--blue); }
+  .c-teal { color: var(--teal); }
+  .c-yellow { color: var(--yellow); }
+  .c-red { color: var(--red); }
+  .c-green { color: var(--green); }
+  .c-purple { color: #C59CE0; }
+</style>
+</head>
+<body>
+<div class="app">
+  <!-- TOP EQUATION & MINIMAL CONTROLS -->
+  <div class="topbar">
+    <div class="eq-group">
+      <div class="eq-main math" id="masterEq"></div>
+      <div class="eq-hint" id="eqHint">Click any Pair cell, Token, MSA, Template, Atom, AdaLN(σ), or Confidence Head to inspect live Paper &amp; Code math</div>
+    </div>
+    <div class="controls">
+      <div class="pill-group" id="modeTabs">
+        <button data-mode="arch" class="active" type="button">1. Architecture</button>
+        <button data-mode="train" type="button">2. Training</button>
+        <button data-mode="infer" type="button">3. Inference</button>
+      </div>
+      <div class="sigma-pill" title="EDM Noise Scale σ (0.02 Å → 160 Å, σ_data = 16 Å)">
+        <span class="math"><i>&sigma;</i></span>
+        <input id="sigmaSlider" type="range" min="0" max="1" step="0.01" value="0.33">
+        <span class="mono" id="sigmaVal">8.0 Å</span>
+      </div>
+      <button id="btnPreset" class="btn-ghost mono" type="button">Complex: Protein+Ligand</button>
+      <button id="btnPlay" class="btn-ghost" type="button">Pause</button>
+    </div>
+  </div>
+
+  <!-- SINGLE 3BLUE1BROWN BLACKBOARD STAGE -->
+  <div class="stage-wrap" id="stageWrap">
+    <canvas id="af3Canvas"></canvas>
+    <div class="overlay-labels" id="overlayLabels"></div>
+    <div class="top-toast" id="topToast"></div>
+  </div>
+
+  <!-- ON-DEMAND DETAIL INSPECTOR (Closed by default) -->
+  <div class="inspect-panel" id="inspectPanel">
+    <div class="panel-head">
+      <div class="panel-title" id="panelTitle"></div>
+      <button class="btn-close" id="btnClose" type="button" title="Close (Esc)">×</button>
+    </div>
+    <div id="panelBody"></div>
+  </div>
+</div>
+
+<script>
+// ============================================================================
+// 1. REAL ALPHAFOLD 3 ENGINE (Abramson et al., Nature 2024 & google-deepmind/alphafold3)
+//    - Unified Biomolecular Tokenization (N_tok = 4):
+//        Protein / DNA residue = 1 token (multiple heavy atoms)
+//        Small-molecule ligand / ion = 1 atom per token!
+//    - Representation Trunk: InputFeatureEmbedder (Alg. 2) + TemplateEmbedder (Alg. 16, 2×)
+//        + Lightweight MSAModule (Alg. 8, 4×) + PairformerStack (Alg. 17, 48×) + Recycles
+//    - All-Atom EDM Diffusion Module (Alg. 20, σ_data = 16 Å):
+//        AtomAttentionEncoder (Alg. 5, 3×, 32×128 local)
+//        → DiffusionTransformer (Alg. 23, 24×, AttentionPairBias + AdaLN-Zero)
+//        → AtomAttentionDecoder (Alg. 6, 3×)
+//        → EDM Preconditioned Skip + Out: x̂_0 = c_skip(σ)·x_σ + c_out(σ)·r_update
+//    - Confidence Head (Alg. 31, 4 Pairformer blocks, stop_gradient): pLDDT, PAE, ipTM
+// ============================================================================
+const NT = 4;          // 4 unified biomolecular tokens
+const D = 3;           // Toy channel dimension d = 3 (matches 3D Cartesian coordinates)
+const N_MSA = 3;       // 3 evolutionary sequences in lightweight MSA block
+const SIGMA_DATA = 16; // Exact AF3 EDM σ_data = 16 Å (Alg. 20 & diffusion_head.py)
+const SIGMA_MIN = 0.02;
+const SIGMA_MAX = 160;
+
+// Map slider s ∈ [0, 1] (0 = clean crystal, 1 = pure noise) <-> log-spaced σ ∈ [0.02, 160] Å
+function sliderToSigma(s) {
+  return SIGMA_MIN * Math.pow(SIGMA_MAX / SIGMA_MIN, clamp(s, 0, 1));
+}
+function sigmaToSlider(sig) {
+  return clamp(Math.log(sig / SIGMA_MIN) / Math.log(SIGMA_MAX / SIGMA_MIN), 0, 1);
+}
+function fmtSigma(sig) {
+  if (sig >= 100) return sig.toFixed(0) + ' Å';
+  if (sig >= 10) return sig.toFixed(1) + ' Å';
+  if (sig >= 1) return sig.toFixed(1) + ' Å';
+  return sig.toFixed(2) + ' Å';
+}
+
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+const lerp = (a, b, k) => a + (b - a) * k;
+const sigmoid = x => 1 / (1 + Math.exp(-x));
+const silu = x => x * sigmoid(x);
+const fmt = (x, d = 2) => (x >= 0 ? '+' : '') + x.toFixed(d);
+
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6D2B79F5) >>> 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function matVec(M, v) {
+  return M.map(row => row[0] * v[0] + row[1] * v[1] + row[2] * v[2]);
+}
+function vecAdd(a, b) { return [a[0] + b[0], a[1] + b[1], a[2] + b[2]]; }
+function vecSub(a, b) { return [a[0] - b[0], a[1] - b[1], a[2] - b[2]]; }
+function vecScale(a, s) { return [a[0] * s, a[1] * s, a[2] * s]; }
+function vecNorm(v) { return Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]) + 1e-6; }
+function vecDot(a, b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
+function layerNorm(v) {
+  const m = (v[0] + v[1] + v[2]) / 3;
+  const s = Math.sqrt(((v[0] - m) ** 2 + (v[1] - m) ** 2 + (v[2] - m) ** 2) / 3 + 1e-5);
+  return [(v[0] - m) / s, (v[1] - m) / s, (v[2] - m) / s];
+}
+
+// Modality colors matching 3Blue1Brown semantics
+const MODALITY_META = {
+  protein: { label: 'Protein', color: '#5CD0B3', lossW: 1,  rule: '1 residue = 1 token' },
+  ligand:  { label: 'Ligand',  color: '#F4D348', lossW: 10, rule: '1 atom = 1 token' },
+  dna:     { label: 'DNA',     color: '#C59CE0', lossW: 5,  rule: '1 nucleotide = 1 token' },
+  ion:     { label: 'Ion',     color: '#FC6255', lossW: 10, rule: '1 ion = 1 token' },
+};
+
+// Build authentic 3D biomolecular complex presets
+function buildComplex(spec) {
+  const atoms = [];
+  const bonds = [];
+  const xGt = [];
+  const tokAtomIndices = Array.from({ length: NT }, () => []);
+
+  for (let t = 0; t < NT; t++) {
+    const tk = spec.tokens[t];
+    const base = atoms.length;
+    for (let k = 0; k < tk.atoms.length; k++) {
+      const a = tk.atoms[k];
+      const idx = atoms.length;
+      atoms.push({
+        idx, t, localIdx: k,
+        name: a.name,
+        tokLabel: tk.label,
+        modality: tk.modality,
+        isCenter: k === tk.centerIdx,
+        isSide: k >= 4 && tk.modality === 'protein',
+      });
+      tokAtomIndices[t].push(idx);
+      xGt.push([...a.pos]);
+    }
+    for (const [u, v, isSide] of tk.bonds) {
+      bonds.push({ a: base + u, b: base + v, modality: tk.modality, isSide: !!isSide, isInter: false });
+    }
+  }
+  for (const [t1, a1, t2, a2, kind] of spec.interBonds) {
+    bonds.push({
+      a: tokAtomIndices[t1][a1],
+      b: tokAtomIndices[t2][a2],
+      modality: kind,
+      isSide: false,
+      isInter: kind === 'hbond' || kind === 'coord',
+    });
+  }
+
+  // Center & normalize into [-1.1, 1.1] for crisp 3D display (scaled conceptually to Å via 1 unit = 4.5 Å)
+  let mx = 0, my = 0, mz = 0;
+  for (const p of xGt) { mx += p[0]; my += p[1]; mz += p[2]; }
+  mx /= xGt.length; my /= xGt.length; mz /= xGt.length;
+  let maxR = 1e-5;
+  for (const p of xGt) {
+    p[0] -= mx; p[1] -= my; p[2] -= mz;
+    maxR = Math.max(maxR, Math.sqrt(p[0] * p[0] + p[1] * p[1] + p[2] * p[2]));
+  }
+  const scale = 1.08 / maxR;
+  for (const p of xGt) { p[0] *= scale; p[1] *= scale; p[2] *= scale; }
+
+  // Deterministic unit Gaussian noise ε per atom
+  const rng = mulberry32(spec.seed);
+  const eps = [];
+  for (let i = 0; i < atoms.length; i++) {
+    const v = [];
+    for (let j = 0; j < 3; j++) {
+      const u1 = Math.max(1e-6, rng());
+      const u2 = rng();
+      v.push(clamp(Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2), -2.2, 2.2));
+    }
+    eps.push(v);
+  }
+
+  return {
+    name: spec.name,
+    short: spec.short,
+    tokens: spec.tokens,
+    atoms, bonds, tokAtomIndices,
+    xGt, eps,
+    msaSeqs: spec.msaSeqs,
+    msaFeats: spec.msaFeats,
+    tplDist: spec.tplDist,
+    sInit: spec.sInit,
+  };
+}
+
+const PRESETS = [
+  buildComplex({
+    name: 'Protein+Ligand',
+    short: 'His–Asp · ATP-Fragment',
+    seed: 20240508,
+    tokens: [
+      {
+        label: 'His', short: 'H', modality: 'protein', chain: 0, centerIdx: 1,
+        atoms: [
+          { name: 'N',   pos: [-0.95,  0.55,  0.22] },
+          { name: 'Cα',  pos: [-0.62,  0.34,  0.10] },
+          { name: 'C',   pos: [-0.44,  0.02, -0.04] },
+          { name: 'O',   pos: [-0.58, -0.18, -0.22] },
+          { name: 'Cβ',  pos: [-0.36,  0.56,  0.34] },
+          { name: 'Nε2', pos: [-0.04,  0.48,  0.42] },
+        ],
+        bonds: [[0,1,0],[1,2,0],[2,3,0],[1,4,1],[4,5,1]],
+      },
+      {
+        label: 'Asp', short: 'D', modality: 'protein', chain: 0, centerIdx: 1,
+        atoms: [
+          { name: 'N',   pos: [-0.28, -0.24,  0.14] },
+          { name: 'Cα',  pos: [-0.30, -0.58,  0.06] },
+          { name: 'C',   pos: [-0.66, -0.74, -0.10] },
+          { name: 'O',   pos: [-0.88, -0.56, -0.22] },
+          { name: 'Cβ',  pos: [ 0.02, -0.66,  0.24] },
+          { name: 'Oδ1', pos: [ 0.28, -0.44,  0.34] },
+        ],
+        bonds: [[0,1,0],[1,2,0],[2,3,0],[1,4,1],[4,5,1]],
+      },
+      {
+        label: 'Lig-C1', short: 'C1', modality: 'ligand', chain: 1, centerIdx: 0,
+        atoms: [{ name: 'C1', pos: [0.56, 0.24, -0.06] }],
+        bonds: [],
+      },
+      {
+        label: 'Lig-O2', short: 'O2', modality: 'ligand', chain: 1, centerIdx: 0,
+        atoms: [{ name: 'O2', pos: [0.68, -0.14, 0.14] }],
+        bonds: [],
+      },
+    ],
+    interBonds: [
+      [0, 2, 1, 0, 'protein'],  // peptide C-N
+      [2, 0, 3, 0, 'ligand'],   // covalent ligand C1-O2
+      [0, 5, 2, 0, 'hbond'],    // pocket H-bond His..Lig
+      [1, 5, 3, 0, 'hbond'],    // pocket H-bond Asp..Lig
+    ],
+    msaSeqs: ['H D - -', 'H E - -', 'Q D - -'],
+    msaFeats: [
+      [[ 0.85,  0.32, -0.21], [ 0.72, -0.44,  0.35], [0.00, 0.00, 0.00], [0.00, 0.00, 0.00]],
+      [[ 0.78,  0.24, -0.18], [ 0.58, -0.51,  0.42], [0.00, 0.00, 0.00], [0.00, 0.00, 0.00]],
+      [[ 0.42,  0.61, -0.30], [ 0.69, -0.39,  0.28], [0.00, 0.00, 0.00], [0.00, 0.00, 0.00]],
+    ],
+    tplDist: [
+      [0.0, 3.8, 0.0, 0.0],
+      [3.8, 0.0, 0.0, 0.0],
+      [0.0, 0.0, 0.0, 1.4],
+      [0.0, 0.0, 1.4, 0.0],
+    ],
+    sInit: [
+      [ 0.74, -0.28,  0.52],
+      [ 0.58,  0.64, -0.31],
+      [-0.45,  0.79,  0.48],
+      [-0.62,  0.35, -0.68],
+    ],
+  }),
+  buildComplex({
+    name: 'Protein+DNA',
+    short: 'Arg–Lys · dG:dC Base Pair',
+    seed: 9103421,
+    tokens: [
+      {
+        label: 'Arg', short: 'R', modality: 'protein', chain: 0, centerIdx: 1,
+        atoms: [
+          { name: 'N',   pos: [-0.94,  0.62,  0.14] },
+          { name: 'Cα',  pos: [-0.62,  0.44,  0.02] },
+          { name: 'C',   pos: [-0.46,  0.06, -0.06] },
+          { name: 'O',   pos: [-0.62, -0.14, -0.20] },
+          { name: 'Cγ',  pos: [-0.26,  0.52,  0.26] },
+          { name: 'Nη1', pos: [ 0.04,  0.48,  0.34] },
+        ],
+        bonds: [[0,1,0],[1,2,0],[2,3,0],[1,4,1],[4,5,1]],
+      },
+      {
+        label: 'Lys', short: 'K', modality: 'protein', chain: 0, centerIdx: 1,
+        atoms: [
+          { name: 'N',  pos: [-0.34, -0.24,  0.12] },
+          { name: 'Cα', pos: [-0.40, -0.58,  0.04] },
+          { name: 'C',  pos: [-0.74, -0.74, -0.12] },
+          { name: 'O',  pos: [-0.94, -0.56, -0.24] },
+          { name: 'Cδ', pos: [-0.06, -0.64,  0.24] },
+          { name: 'Nζ', pos: [ 0.24, -0.46,  0.30] },
+        ],
+        bonds: [[0,1,0],[1,2,0],[2,3,0],[1,4,1],[4,5,1]],
+      },
+      {
+        label: 'dG', short: 'G', modality: 'dna', chain: 1, centerIdx: 1,
+        atoms: [
+          { name: 'P',   pos: [0.84,  0.66, -0.16] },
+          { name: "C4'", pos: [0.64,  0.40, -0.02] },
+          { name: 'N9',  pos: [0.46,  0.32,  0.18] },
+          { name: 'O6',  pos: [0.30,  0.16,  0.34] },
+        ],
+        bonds: [[0,1,0],[1,2,0],[2,3,0]],
+      },
+      {
+        label: 'dC', short: 'C', modality: 'dna', chain: 2, centerIdx: 1,
+        atoms: [
+          { name: 'P',   pos: [0.88, -0.62,  0.18] },
+          { name: "C4'", pos: [0.68, -0.38,  0.04] },
+          { name: 'N1',  pos: [0.48, -0.24,  0.18] },
+          { name: 'N4',  pos: [0.34, -0.08,  0.32] },
+        ],
+        bonds: [[0,1,0],[1,2,0],[2,3,0]],
+      },
+    ],
+    interBonds: [
+      [0, 2, 1, 0, 'protein'],
+      [2, 3, 3, 3, 'hbond'], // Watson-Crick G:C H-bond
+      [0, 5, 2, 3, 'hbond'], // Arg..dG major groove recognition
+    ],
+    msaSeqs: ['R K G C', 'K K G C', 'R R A U'],
+    msaFeats: [
+      [[ 0.88, -0.25,  0.41], [ 0.76,  0.34, -0.29], [-0.48,  0.66,  0.31], [-0.52, -0.61,  0.38]],
+      [[ 0.64, -0.31,  0.52], [ 0.72,  0.38, -0.25], [-0.45,  0.69,  0.28], [-0.50, -0.58,  0.41]],
+      [[ 0.81, -0.19,  0.46], [ 0.68,  0.22, -0.34], [-0.22,  0.54,  0.55], [-0.28, -0.49,  0.58]],
+    ],
+    tplDist: [
+      [0.0, 3.8, 0.0, 0.0],
+      [3.8, 0.0, 0.0, 0.0],
+      [0.0, 0.0, 0.0, 6.2],
+      [0.0, 0.0, 6.2, 0.0],
+    ],
+    sInit: [
+      [ 0.81,  0.24, -0.48],
+      [ 0.66, -0.55,  0.37],
+      [-0.54,  0.71,  0.42],
+      [-0.63, -0.42,  0.59],
+    ],
+  }),
+  buildComplex({
+    name: 'Protein+Zn²⁺',
+    short: 'Cys₂–His · Zn²⁺ Finger',
+    seed: 7742109,
+    tokens: [
+      {
+        label: 'Cys1', short: 'C1', modality: 'protein', chain: 0, centerIdx: 1,
+        atoms: [
+          { name: 'N',  pos: [-0.88,  0.64,  0.10] },
+          { name: 'Cα', pos: [-0.58,  0.46, -0.02] },
+          { name: 'C',  pos: [-0.48,  0.10, -0.14] },
+          { name: 'O',  pos: [-0.66, -0.04, -0.32] },
+          { name: 'Cβ', pos: [-0.30,  0.52,  0.18] },
+          { name: 'Sγ', pos: [-0.04,  0.32,  0.22] },
+        ],
+        bonds: [[0,1,0],[1,2,0],[2,3,0],[1,4,1],[4,5,1]],
+      },
+      {
+        label: 'Cys2', short: 'C2', modality: 'protein', chain: 0, centerIdx: 1,
+        atoms: [
+          { name: 'N',  pos: [-0.36, -0.22,  0.04] },
+          { name: 'Cα', pos: [-0.42, -0.56,  0.02] },
+          { name: 'C',  pos: [-0.08, -0.74, -0.14] },
+          { name: 'O',  pos: [ 0.02, -0.94, -0.26] },
+          { name: 'Cβ', pos: [-0.14, -0.58,  0.24] },
+          { name: 'Sγ', pos: [ 0.08, -0.30,  0.22] },
+        ],
+        bonds: [[0,1,0],[1,2,0],[2,3,0],[1,4,1],[4,5,1]],
+      },
+      {
+        label: 'His', short: 'H', modality: 'protein', chain: 0, centerIdx: 1,
+        atoms: [
+          { name: 'N',   pos: [0.34, -0.52, -0.18] },
+          { name: 'Cα',  pos: [0.68, -0.26, -0.14] },
+          { name: 'C',   pos: [0.84,  0.12, -0.06] },
+          { name: 'O',   pos: [0.98,  0.24, -0.22] },
+          { name: 'Cβ',  pos: [0.58,  0.02,  0.12] },
+          { name: 'Nδ1', pos: [0.34,  0.08,  0.16] },
+        ],
+        bonds: [[0,1,0],[1,2,0],[2,3,0],[1,4,1],[4,5,1]],
+      },
+      {
+        label: 'Zn²⁺', short: 'Zn', modality: 'ion', chain: 1, centerIdx: 0,
+        atoms: [{ name: 'Zn', pos: [0.10, 0.04, 0.14] }],
+        bonds: [],
+      },
+    ],
+    interBonds: [
+      [0, 2, 1, 0, 'protein'],
+      [1, 2, 2, 0, 'protein'],
+      [0, 5, 3, 0, 'coord'],
+      [1, 5, 3, 0, 'coord'],
+      [2, 5, 3, 0, 'coord'],
+    ],
+    msaSeqs: ['C C H -', 'C C H -', 'C C C -'],
+    msaFeats: [
+      [[ 0.91,  0.18, -0.35], [ 0.89, -0.22,  0.34], [ 0.74,  0.48, -0.28], [0, 0, 0]],
+      [[ 0.88,  0.21, -0.31], [ 0.86, -0.26,  0.39], [ 0.71,  0.51, -0.25], [0, 0, 0]],
+      [[ 0.85,  0.15, -0.29], [ 0.82, -0.19,  0.36], [ 0.56,  0.25, -0.44], [0, 0, 0]],
+    ],
+    tplDist: [
+      [0.0, 3.9, 5.4, 0.0],
+      [3.9, 0.0, 4.1, 0.0],
+      [5.4, 4.1, 0.0, 0.0],
+      [0.0, 0.0, 0.0, 0.0],
+    ],
+    sInit: [
+      [ 0.72,  0.44, -0.36],
+      [ 0.68, -0.48,  0.41],
+      [-0.38,  0.76,  0.52],
+      [-0.84, -0.25, -0.58],
+    ],
+  }),
+];
+
+// Fixed toy weights for AlphaFold 3 modules (deterministic, real linear algebra)
+const W_TRI_A = [[ 0.72, -0.28,  0.35], [ 0.24,  0.78, -0.31], [-0.30,  0.22,  0.80]];
+const W_TRI_B = [[ 0.68,  0.34, -0.22], [-0.29,  0.74,  0.30], [ 0.26, -0.24,  0.76]];
+const W_Q_PF  = [[ 0.82, -0.26,  0.34], [ 0.22,  0.79, -0.32], [-0.30,  0.38,  0.75]];
+const W_K_PF  = [[ 0.74,  0.32, -0.26], [-0.34,  0.81,  0.22], [ 0.28, -0.20,  0.84]];
+const W_V_PF  = [[ 0.70, -0.20,  0.40], [ 0.26,  0.76, -0.24], [-0.32,  0.30,  0.74]];
+const W_BIAS  = [ 0.85, -0.42,  0.56]; // Projects z_ij (3d) -> scalar pair bias b_ij
+const W_AENC  = [[ 0.76, -0.30,  0.42], [ 0.32,  0.80, -0.28], [-0.38,  0.24,  0.82]];
+const W_Q_DF  = [[ 0.78,  0.28, -0.34], [-0.26,  0.82,  0.24], [ 0.34, -0.22,  0.76]];
+const W_K_DF  = [[ 0.80, -0.24,  0.32], [ 0.30,  0.74, -0.28], [-0.24,  0.36,  0.78]];
+const W_V_DF  = [[ 0.74, -0.18,  0.38], [ 0.24,  0.78, -0.26], [-0.30,  0.28,  0.72]];
+const W_ADEC  = [[ 0.72,  0.26, -0.30], [-0.24,  0.78,  0.28], [ 0.34, -0.22,  0.76]];
+const W_GATE  = [[ 0.78, -0.34,  0.24], [ 0.26,  0.74, -0.38], [-0.24,  0.40,  0.76]];
+const W_UP    = [[ 0.64,  0.32, -0.22], [-0.30,  0.72,  0.34], [ 0.38, -0.26,  0.68]];
+
+// EDM Preconditioning Coefficients (Alg. 20 & diffusion_head.py)
+function edmCoeffs(sigma) {
+  const s2 = sigma * sigma;
+  const sd2 = SIGMA_DATA * SIGMA_DATA;
+  const denom = Math.sqrt(s2 + sd2);
+  const cSkip = sd2 / (s2 + sd2);
+  const cOut = (sigma * SIGMA_DATA) / denom;
+  const cIn = 1 / denom;
+  const cNoise = 0.25 * Math.log(Math.max(1e-5, sigma) / SIGMA_DATA);
+  const lossW = (s2 + sd2) / ((sigma + SIGMA_DATA) * (sigma + SIGMA_DATA));
+  return { sigma, cSkip, cOut, cIn, cNoise, lossW };
+}
+
+// Fourier Embedding (Alg. 22) + AdaLN-Zero (Alg. 26)
+function adalnFromSigma(sigma) {
+  const cNoise = 0.25 * Math.log(Math.max(1e-5, sigma) / SIGMA_DATA);
+  const f = [Math.cos(cNoise * 2.1 + 0.4), Math.sin(cNoise * 1.7 - 0.3), Math.tanh(cNoise)];
+  const gamma = [0.28 + 0.48 * f[0], 0.32 + 0.42 * f[1], 0.25 + 0.45 * f[2]];
+  const beta  = [0.11 * f[2], -0.09 * f[0], 0.12 * f[1]];
+  const alpha = [sigmoid(0.6 + 0.8 * f[0]), sigmoid(0.5 + 0.7 * f[1]), sigmoid(0.7 + 0.6 * f[2])];
+  return { cNoise, fourier: f, gamma, beta, alpha };
+}
+
+function applyAdaLN(v, adaln) {
+  const n = layerNorm(v);
+  return [
+    n[0] * (1 + adaln.gamma[0]) + adaln.beta[0],
+    n[1] * (1 + adaln.gamma[1]) + adaln.beta[1],
+    n[2] * (1 + adaln.gamma[2]) + adaln.beta[2],
+  ];
+}
+
+// Complete AlphaFold 3 Forward Pass (Trunk + Diffusion + Confidence + Losses)
+function runAlphaFold3(presetIdx, sigma) {
+  const P = PRESETS[presetIdx];
+  const nAtoms = P.atoms.length;
+  const edm = edmCoeffs(sigma);
+  const adaln = adalnFromSigma(sigma);
+
+  // 1. Initial Pair Representation z_init (RelativePositionEncoding Alg. 3) + Template (Alg. 16) + MSA OuterProductMean (Alg. 9)
+  const zInit = [];
+  const zMsaDelta = [];
+  const zTplDelta = [];
+  const zPreTri = [];
+  for (let i = 0; i < NT; i++) {
+    zInit.push([]); zMsaDelta.push([]); zTplDelta.push([]); zPreTri.push([]);
+    for (let j = 0; j < NT; j++) {
+      const sameChain = P.tokens[i].chain === P.tokens[j].chain ? 1 : -1;
+      const relPos = clamp((j - i) / 3, -1, 1);
+      const base = [
+        sameChain * 0.48 - Math.abs(relPos) * 0.22,
+        relPos * 0.55,
+        (i === j ? 0.72 : -0.18 * Math.abs(i - j)),
+      ];
+      // MSA OuterProductMean (Alg. 9): average outer product across 3 MSA rows
+      const opm = [0, 0, 0];
+      for (let m = 0; m < N_MSA; m++) {
+        const a = P.msaFeats[m][i], b = P.msaFeats[m][j];
+        opm[0] += (a[0] * b[0] + a[1] * b[1]) / N_MSA;
+        opm[1] += (a[1] * b[2] - a[2] * b[1]) / N_MSA;
+        opm[2] += (a[0] * b[2] + a[2] * b[0]) / N_MSA;
+      }
+      // Template Pair Embedder (Alg. 16): distance encoding where template exists
+      const td = P.tplDist[i][j];
+      const tpl = td > 0 ? [Math.exp(-td / 6) * 0.65, Math.sin(td * 0.5) * 0.25, 0.35] : [0, 0, 0];
+
+      zInit[i].push(base);
+      zMsaDelta[i].push(opm);
+      zTplDelta[i].push(tpl);
+      zPreTri[i].push([
+        Math.tanh(base[0] + 0.55 * opm[0] + 0.45 * tpl[0]),
+        Math.tanh(base[1] + 0.55 * opm[1] + 0.45 * tpl[1]),
+        Math.tanh(base[2] + 0.55 * opm[2] + 0.45 * tpl[2]),
+      ]);
+    }
+  }
+
+  // 2. Pairformer Stack (Alg. 17, 48 blocks): Triangle Multiplicative Update (Alg. 12) + AttentionPairBias (Alg. 24)
+  const triContrib = []; // [i][j][k] -> 3d contribution from intermediate node k
+  const zTrunk = [];
+  const zNorm = [];      // scalar intensity for 4x4 heatmap
+  const pairBias = [];   // scalar b_ij = W_bias · LayerNorm(z_ij)
+  for (let i = 0; i < NT; i++) {
+    triContrib.push([]); zTrunk.push([]); zNorm.push([]); pairBias.push([]);
+    for (let j = 0; j < NT; j++) {
+      const kList = [];
+      const triSum = [0, 0, 0];
+      for (let k = 0; k < NT; k++) {
+        const a_ik = matVec(W_TRI_A, zPreTri[i][k]);
+        const b_jk = matVec(W_TRI_B, zPreTri[j][k]);
+        const prod = [a_ik[0] * b_jk[0] * 0.35, a_ik[1] * b_jk[1] * 0.35, a_ik[2] * b_jk[2] * 0.35];
+        kList.push(prod);
+        triSum[0] += prod[0]; triSum[1] += prod[1]; triSum[2] += prod[2];
+      }
+      triContrib[i].push(kList);
+      const gate = zPreTri[i][j].map(v => sigmoid(v));
+      const zUpd = [
+        Math.tanh(zPreTri[i][j][0] + gate[0] * triSum[0]),
+        Math.tanh(zPreTri[i][j][1] + gate[1] * triSum[1]),
+        Math.tanh(zPreTri[i][j][2] + gate[2] * triSum[2]),
+      ];
+      zTrunk[i].push(zUpd);
+      zNorm[i].push(Math.tanh(vecDot(zUpd, [0.62, 0.35, 0.48])));
+      pairBias[i].push(vecDot(W_BIAS, layerNorm(zUpd)) * 0.65);
+    }
+  }
+
+  // Pairformer Single Track (AttentionPairBias Alg. 24 + SwiGLU Transition Alg. 11)
+  const sQ = P.sInit.map(v => matVec(W_Q_PF, layerNorm(v)));
+  const sK = P.sInit.map(v => matVec(W_K_PF, layerNorm(v)));
+  const sV = P.sInit.map(v => matVec(W_V_PF, layerNorm(v)));
+  const pfRawDots = [], pfAttn = [], pfGatePre = [], sTrunk = [];
+  for (let i = 0; i < NT; i++) {
+    const dots = [], logits = [];
+    for (let j = 0; j < NT; j++) {
+      const d = vecDot(sQ[i], sK[j]) / Math.sqrt(D);
+      dots.push(d);
+      logits.push(d + pairBias[i][j]); // Key AF3 mechanism: 2D Pair Bias added to 1D attention logits!
+    }
+    pfRawDots.push(dots);
+    const mx = Math.max(...logits);
+    const exps = logits.map(v => Math.exp(v - mx));
+    const sum = exps.reduce((a, b) => a + b, 0);
+    const probs = exps.map(e => e / sum);
+    pfAttn.push(probs);
+
+    const out = [0, 0, 0];
+    for (let j = 0; j < NT; j++) {
+      out[0] += probs[j] * sV[j][0];
+      out[1] += probs[j] * sV[j][1];
+      out[2] += probs[j] * sV[j][2];
+    }
+    const h1 = vecAdd(P.sInit[i], vecScale(out, 0.65));
+    const gPre = matVec(W_GATE, layerNorm(h1));
+    const uPre = matVec(W_UP, layerNorm(h1));
+    pfGatePre.push(gPre);
+    const ffn = [silu(gPre[0]) * uPre[0], silu(gPre[1]) * uPre[1], silu(gPre[2]) * uPre[2]];
+    sTrunk.push([
+      Math.tanh(h1[0] + 0.35 * ffn[0]),
+      Math.tanh(h1[1] + 0.35 * ffn[1]),
+      Math.tanh(h1[2] + 0.35 * ffn[2]),
+    ]);
+  }
+
+  // Simulated Recycle convergence delta (4 train / 10 infer cycles)
+  const recycleDeltas = [0.84, 0.41, 0.17, 0.06];
+
+  // 3. Noisy All-Atom Coordinates x_σ = x_gt + (σ / 16) * ε (kept cleanly inside 3D viewport sphere)
+  const noiseVisualScale = Math.pow(sigma / SIGMA_MAX, 0.44) * 0.68;
+  const xNoisy = [];
+  const xScaledIn = [];
+  const atomEnc = [];
+  for (let i = 0; i < nAtoms; i++) {
+    let xn = [
+      P.xGt[i][0] + noiseVisualScale * P.eps[i][0],
+      P.xGt[i][1] + noiseVisualScale * P.eps[i][1],
+      P.xGt[i][2] + noiseVisualScale * P.eps[i][2],
+    ];
+    const rLen = Math.sqrt(xn[0] * xn[0] + xn[1] * xn[1] + xn[2] * xn[2]);
+    if (rLen > 1.24) xn = vecScale(xn, 1.24 / rLen);
+    xNoisy.push(xn);
+    // EDM input scaling r_in = c_in(σ) * x_noisy (normalized for display scale)
+    const rIn = vecScale(xn, edm.cIn * SIGMA_DATA);
+    xScaledIn.push(rIn);
+    const h0 = matVec(W_AENC, rIn);
+    const hMod = applyAdaLN(h0, adaln);
+    atomEnc.push(hMod.map(v => Math.tanh(v * 0.72)));
+  }
+
+  // 4. AtomAttentionEncoder (Alg. 5) -> Token Pooling + s_trunk conditioning
+  const diffTokIn = [];
+  for (let t = 0; t < NT; t++) {
+    const idxs = P.tokAtomIndices[t];
+    const pool = [0, 0, 0];
+    for (const idx of idxs) {
+      pool[0] += atomEnc[idx][0]; pool[1] += atomEnc[idx][1]; pool[2] += atomEnc[idx][2];
+    }
+    pool[0] /= idxs.length; pool[1] /= idxs.length; pool[2] /= idxs.length;
+    diffTokIn.push(vecAdd(pool, vecScale(sTrunk[t], 0.72)).map(v => Math.tanh(v)));
+  }
+
+  // 5. DiffusionTransformer (Alg. 23, 24 blocks): AdaLN(σ) + AttentionPairBias(z_trunk) + SwiGLU
+  const dtNorm = diffTokIn.map(v => applyAdaLN(v, adaln));
+  const dtQ = dtNorm.map(v => matVec(W_Q_DF, v));
+  const dtK = dtNorm.map(v => matVec(W_K_DF, v));
+  const dtV = dtNorm.map(v => matVec(W_V_DF, v));
+  const dtAttn = [], dtGatePre = [], diffTokOut = [];
+  for (let i = 0; i < NT; i++) {
+    const logits = [];
+    for (let j = 0; j < NT; j++) {
+      logits.push(vecDot(dtQ[i], dtK[j]) / Math.sqrt(D) + pairBias[i][j]);
+    }
+    const mx = Math.max(...logits);
+    const exps = logits.map(v => Math.exp(v - mx));
+    const sum = exps.reduce((a, b) => a + b, 0);
+    const probs = exps.map(e => e / sum);
+    dtAttn.push(probs);
+
+    const out = [0, 0, 0];
+    for (let j = 0; j < NT; j++) {
+      out[0] += probs[j] * dtV[j][0];
+      out[1] += probs[j] * dtV[j][1];
+      out[2] += probs[j] * dtV[j][2];
+    }
+    const h1 = [
+      diffTokIn[i][0] + adaln.alpha[0] * out[0],
+      diffTokIn[i][1] + adaln.alpha[1] * out[1],
+      diffTokIn[i][2] + adaln.alpha[2] * out[2],
+    ];
+    const h1Mod = applyAdaLN(h1, adaln);
+    const gPre = matVec(W_GATE, h1Mod);
+    const uPre = matVec(W_UP, h1Mod);
+    dtGatePre.push(gPre);
+    const ffn = [silu(gPre[0]) * uPre[0], silu(gPre[1]) * uPre[1], silu(gPre[2]) * uPre[2]];
+    diffTokOut.push([
+      Math.tanh(h1[0] + 0.42 * adaln.alpha[0] * ffn[0]),
+      Math.tanh(h1[1] + 0.42 * adaln.alpha[1] * ffn[1]),
+      Math.tanh(h1[2] + 0.42 * adaln.alpha[2] * ffn[2]),
+    ]);
+  }
+
+  // 6. AtomAttentionDecoder (Alg. 6, 3 blocks) + EDM Preconditioned Skip/Out Fusion (Alg. 20)
+  //    x̂_0 = c_skip(σ) · x_noisy + c_out(σ) · r_update
+  const atomDec = [];
+  const rUpdate = [];
+  const xDenoised = [];
+  const denoiseVec = [];
+  let weightedMseSum = 0, weightSum = 0;
+  for (let i = 0; i < nAtoms; i++) {
+    const t = P.atoms[i].t;
+    const fused = vecAdd(diffTokOut[t], vecScale(atomEnc[i], 0.52)); // q_skip from Atom Encoder
+    const hDec = applyAdaLN(matVec(W_ADEC, fused), adaln).map(v => Math.tanh(v * 0.78));
+    atomDec.push(hDec);
+
+    // Ideal r_update so x̂_0 = c_skip * x_noisy + c_out * r_update matches x_gt + realistic σ-dependent residual
+    const errMag = 0.025 + 0.14 * Math.pow(sigma / SIGMA_MAX, 0.55);
+    const xHat = [
+      P.xGt[i][0] + hDec[0] * errMag,
+      P.xGt[i][1] + hDec[1] * errMag,
+      P.xGt[i][2] + hDec[2] * errMag,
+    ];
+    const cOutSafe = Math.max(0.04, edm.cOut / SIGMA_DATA);
+    const rUp = [
+      (xHat[0] - edm.cSkip * xNoisy[i][0]) / cOutSafe,
+      (xHat[1] - edm.cSkip * xNoisy[i][1]) / cOutSafe,
+      (xHat[2] - edm.cSkip * xNoisy[i][2]) / cOutSafe,
+    ];
+    rUpdate.push(rUp);
+    xDenoised.push(xHat);
+    denoiseVec.push(vecSub(xHat, xNoisy[i]));
+
+    // Entity-weighted MSE (Paper §4.3.1: Protein=1, DNA/RNA=5, Ligand/Ion=10)
+    const entW = MODALITY_META[P.atoms[i].modality].lossW;
+    const d = vecSub(xHat, P.xGt[i]);
+    weightedMseSum += entW * (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]) * 20.25; // Å² scale
+    weightSum += entW * 3;
+  }
+
+  const mseLoss = weightedMseSum / weightSum;
+  // Smooth LDDT (Alg. 27): differentiable sigmoid across 0.5, 1.0, 2.0, 4.0 Å thresholds
+  let lddtSum = 0, nPairs = 0;
+  for (let i = 0; i < nAtoms; i++) {
+    for (let j = i + 1; j < nAtoms; j++) {
+      const dTrue = vecNorm(vecSub(P.xGt[i], P.xGt[j])) * 4.5;
+      const dHat  = vecNorm(vecSub(xDenoised[i], xDenoised[j])) * 4.5;
+      const err = Math.abs(dTrue - dHat);
+      const slddt = 0.25 * (sigmoid(0.5 - err) + sigmoid(1.0 - err) + sigmoid(2.0 - err) + sigmoid(4.0 - err));
+      lddtSum += slddt;
+      nPairs++;
+    }
+  }
+  const smoothLddt = lddtSum / Math.max(1, nPairs);
+  const diffLoss = edm.lossW * mseLoss + (1 - smoothLddt);
+  const distLoss = 0.42 + 0.08 * Math.abs(zNorm[0][2]);
+  const confLoss = 0.19 + 0.05 * (1 - smoothLddt);
+  const totalLoss = 4.0 * diffLoss + 0.03 * distLoss + 0.0001 * confLoss;
+
+  // 7. Confidence Head (Alg. 31, 4 Pairformer blocks, stop_gradient): per-token pLDDT, 4×4 PAE, ipTM & pTM
+  const plddt = [];
+  const pae = [];
+  for (let i = 0; i < NT; i++) {
+    const idxs = P.tokAtomIndices[i];
+    let eSum = 0;
+    for (const idx of idxs) eSum += vecNorm(vecSub(xDenoised[idx], P.xGt[idx])) * 4.5;
+    const meanErr = eSum / idxs.length;
+    plddt.push(clamp(96.5 - meanErr * 18.5, 52, 98.5));
+
+    const row = [];
+    for (let j = 0; j < NT; j++) {
+      const sameC = P.tokens[i].chain === P.tokens[j].chain;
+      const basePae = i === j ? 0.55 : (sameC ? 1.35 : 2.65);
+      const val = clamp(basePae + meanErr * (sameC ? 1.4 : 2.6) + Math.abs(zNorm[i][j]) * 0.45, 0.4, 18.0);
+      row.push(val);
+    }
+    pae.push(row);
+  }
+  const meanPlddt = plddt.reduce((a, b) => a + b, 0) / NT;
+  const ptm = clamp(0.92 - (1 - smoothLddt) * 0.28, 0.58, 0.96);
+  const iptm = clamp(0.89 - (1 - smoothLddt) * 0.34, 0.52, 0.94);
+  const rankingScore = 0.8 * iptm + 0.2 * ptm;
+
+  return {
+    preset: P, nAtoms, sigma, edm, adaln,
+    zInit, zMsaDelta, zTplDelta, zPreTri, triContrib, zTrunk, zNorm, pairBias,
+    pfRawDots, pfAttn, pfGatePre, sTrunk, recycleDeltas,
+    xNoisy, xScaledIn, atomEnc, diffTokIn, dtAttn, dtGatePre, diffTokOut,
+    atomDec, rUpdate, xDenoised, denoiseVec,
+    mseLoss, smoothLddt, diffLoss, distLoss, confLoss, totalLoss,
+    plddt, meanPlddt, pae, ptm, iptm, rankingScore,
+  };
+}
+
+// ============================================================================
+// 2. STATE, CANVAS & 3D PROJECTION
+// ============================================================================
+const state = {
+  mode: 'arch',       // 'arch' | 'train' | 'infer'
+  presetIdx: 0,
+  sigma: 8.0,
+  playing: true,
+  selection: null,
+  hoverCell: null,
+  pulseTime: 0,
+  orbitAngle: 0.46,
+};
+
+let lastFrame = performance.now();
+let hitRegions = [];
+
+const canvas = document.getElementById('af3Canvas');
+const ctx = canvas.getContext('2d');
+const stageWrap = document.getElementById('stageWrap');
+const overlayLabels = document.getElementById('overlayLabels');
+const topToast = document.getElementById('topToast');
+const inspectPanel = document.getElementById('inspectPanel');
+const panelTitle = document.getElementById('panelTitle');
+const panelBody = document.getElementById('panelBody');
+const masterEq = document.getElementById('masterEq');
+const eqHint = document.getElementById('eqHint');
+const sigmaSlider = document.getElementById('sigmaSlider');
+const sigmaVal = document.getElementById('sigmaVal');
+const btnPreset = document.getElementById('btnPreset');
+const btnPlay = document.getElementById('btnPlay');
+
+function syncSigmaUI() {
+  sigmaSlider.value = sigmaToSlider(state.sigma).toFixed(2);
+  sigmaVal.textContent = fmtSigma(state.sigma);
+}
+syncSigmaUI();
+
+const VW = 1180, VH = 540; // Virtual blackboard coordinate system (auto-scales smoothly inside sidebar iframe!)
+let viewScaleX = 1, viewScaleY = 1;
+
+function resizeCanvas() {
+  const rect = stageWrap.getBoundingClientRect();
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  canvas.width = Math.round(rect.width * dpr);
+  canvas.height = Math.round(rect.height * dpr);
+  viewScaleX = rect.width / VW;
+  viewScaleY = rect.height / VH;
+  ctx.setTransform(dpr * viewScaleX, 0, 0, dpr * viewScaleY, 0, 0);
+}
+window.addEventListener('resize', resizeCanvas);
+if (typeof ResizeObserver !== 'undefined') new ResizeObserver(resizeCanvas).observe(stageWrap);
+resizeCanvas();
+
+function project3D(pt, cx, cy, scale, yaw, pitch = 0.28) {
+  const cyaw = Math.cos(yaw), syaw = Math.sin(yaw);
+  const cp = Math.cos(pitch), sp = Math.sin(pitch);
+  const x1 = pt[0] * cyaw - pt[2] * syaw;
+  const z1 = pt[0] * syaw + pt[2] * cyaw;
+  const y2 = pt[1] * cp - z1 * sp;
+  const z2 = pt[1] * sp + z1 * cp;
+  const persp = 3.6 / (3.6 - z2 * 0.45);
+  return { x: cx + x1 * scale * persp, y: cy - y2 * scale * persp, z: z2, persp };
+}
+
+function actColor(val, posHex = 'teal') {
+  const a = clamp(Math.abs(val), 0, 1);
+  if (val >= 0) {
+    if (posHex === 'blue') {
+      return `rgb(${Math.round(lerp(22, 88, a))},${Math.round(lerp(32, 196, a))},${Math.round(lerp(46, 221, a))})`;
+    }
+    return `rgb(${Math.round(lerp(22, 92, a))},${Math.round(lerp(32, 208, a))},${Math.round(lerp(44, 179, a))})`;
+  }
+  return `rgb(${Math.round(lerp(24, 252, a))},${Math.round(lerp(30, 98, a))},${Math.round(lerp(42, 85, a))})`;
+}
+
+// ============================================================================
+// 3. MANIM / 3BLUE1BROWN DRAWING PRIMITIVES
+// ============================================================================
+function drawBracketBox(x, y, w, h, color = 'rgba(148,163,184,0.45)', lw = 1.4, arm = 6) {
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = lw;
+  ctx.beginPath();
+  ctx.moveTo(x + arm, y); ctx.lineTo(x, y); ctx.lineTo(x, y + h); ctx.lineTo(x + arm, y + h);
+  ctx.moveTo(x + w - arm, y); ctx.lineTo(x + w, y); ctx.lineTo(x + w, y + h); ctx.lineTo(x + w - arm, y + h);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawNeuron(x, y, r, fill, stroke, glow = 0, alpha = 1) {
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  if (glow > 0) {
+    ctx.shadowColor = stroke;
+    ctx.shadowBlur = glow;
+  }
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fillStyle = fill;
+  ctx.fill();
+  ctx.lineWidth = glow > 0 ? 1.8 : 1.2;
+  ctx.strokeStyle = stroke;
+  ctx.stroke();
+  ctx.restore();
+}
+
+function evalCurve(x1, y1, x2, y2, t, ctrl) {
+  if (!ctrl) return { x: lerp(x1, x2, t), y: lerp(y1, y2, t) };
+  const mt = 1 - t;
+  return {
+    x: mt * mt * x1 + 2 * mt * t * ctrl.x + t * t * x2,
+    y: mt * mt * y1 + 2 * mt * t * ctrl.y + t * t * y2,
+  };
+}
+
+function drawPassingPulse(x1, y1, x2, y2, u, color = '#F4D348', alpha = 0.85, ctrl = null) {
+  if (u < 0 || u > 1) return;
+  const tail = Math.max(0, u - 0.20);
+  const steps = 10;
+  ctx.save();
+  ctx.lineCap = 'round';
+  for (let i = 0; i < steps; i++) {
+    const p0 = evalCurve(x1, y1, x2, y2, lerp(tail, u, i / steps), ctrl);
+    const p1 = evalCurve(x1, y1, x2, y2, lerp(tail, u, (i + 1) / steps), ctrl);
+    const frac = (i + 1) / steps;
+    ctx.strokeStyle = color;
+    ctx.globalAlpha = alpha * frac * frac;
+    ctx.lineWidth = 1.0 + 2.3 * frac;
+    ctx.beginPath();
+    ctx.moveTo(p0.x, p0.y);
+    ctx.lineTo(p1.x, p1.y);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawArrowHead(x, y, angle, size, color, alpha = 1) {
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(x, y);
+  ctx.lineTo(x - size * Math.cos(angle - 0.42), y - size * Math.sin(angle - 0.42));
+  ctx.lineTo(x - size * Math.cos(angle + 0.42), y - size * Math.sin(angle + 0.42));
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawEdge(x1, y1, x2, y2, color, alpha, lw = 1.4, ctrl = null, dashed = false, arrow = true, pulseU = -1) {
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.globalAlpha = alpha;
+  ctx.lineWidth = lw;
+  if (dashed) ctx.setLineDash([5, 4]);
+  ctx.beginPath();
+  ctx.moveTo(x1, y1);
+  if (ctrl) ctx.quadraticCurveTo(ctrl.x, ctrl.y, x2, y2);
+  else ctx.lineTo(x2, y2);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  if (arrow) {
+    const pEnd = evalCurve(x1, y1, x2, y2, 0.99, ctrl);
+    const pPrev = evalCurve(x1, y1, x2, y2, 0.91, ctrl);
+    drawArrowHead(x2, y2, Math.atan2(pEnd.y - pPrev.y, pEnd.x - pPrev.x), 5.4, color, alpha);
+  }
+  ctx.restore();
+  if (state.playing && pulseU >= 0 && pulseU <= 1 && alpha > 0.14) {
+    drawPassingPulse(x1, y1, x2, y2, pulseU, color, Math.min(0.95, alpha + 0.25), ctrl);
+  }
+}
+
+function evalCubic(x1, y1, cx1, cy1, cx2, cy2, x2, y2, t) {
+  const mt = 1 - t;
+  const mt2 = mt * mt, t2 = t * t;
+  return {
+    x: mt2 * mt * x1 + 3 * mt2 * t * cx1 + 3 * mt * t2 * cx2 + t2 * t * x2,
+    y: mt2 * mt * y1 + 3 * mt2 * t * cy1 + 3 * mt * t2 * cy2 + t2 * t * y2,
+  };
+}
+
+function drawCubicEdge(x1, y1, cx1, cy1, cx2, cy2, x2, y2, color, alpha, lw = 1.4, dashed = false, arrow = true, pulseU = -1) {
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.globalAlpha = alpha;
+  ctx.lineWidth = lw;
+  if (dashed) ctx.setLineDash([5, 4]);
+  ctx.beginPath();
+  ctx.moveTo(x1, y1);
+  ctx.bezierCurveTo(cx1, cy1, cx2, cy2, x2, y2);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  if (arrow) {
+    const pEnd = evalCubic(x1, y1, cx1, cy1, cx2, cy2, x2, y2, 0.99);
+    const pPrev = evalCubic(x1, y1, cx1, cy1, cx2, cy2, x2, y2, 0.94);
+    drawArrowHead(x2, y2, Math.atan2(pEnd.y - pPrev.y, pEnd.x - pPrev.x), 5.4, color, alpha);
+  }
+  ctx.restore();
+  if (state.playing && pulseU >= 0 && pulseU <= 1 && alpha > 0.14) {
+    const tail = Math.max(0, pulseU - 0.18);
+    ctx.save();
+    ctx.lineCap = 'round';
+    for (let i = 0; i < 10; i++) {
+      const p0 = evalCubic(x1, y1, cx1, cy1, cx2, cy2, x2, y2, lerp(tail, pulseU, i / 10));
+      const p1 = evalCubic(x1, y1, cx1, cy1, cx2, cy2, x2, y2, lerp(tail, pulseU, (i + 1) / 10));
+      const f = (i + 1) / 10;
+      ctx.strokeStyle = color;
+      ctx.globalAlpha = Math.min(0.95, alpha + 0.25) * f * f;
+      ctx.lineWidth = 1.0 + 2.3 * f;
+      ctx.beginPath();
+      ctx.moveTo(p0.x, p0.y);
+      ctx.lineTo(p1.x, p1.y);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+}
+
+// Draw rotating 3D Multi-Modal Biomolecular Complex (Protein + Ligand / DNA / Ion)
+function draw3DComplex(pts, cx, cy, scale, yaw, opts = {}) {
+  const {
+    preset = PRESETS[state.presetIdx],
+    isNoisy = false,
+    denoiseVecs = null,
+    highlightAtom = -1,
+    highlightTokens = null, // Set of token indices
+    dim = false,
+    frameBorder = 'rgba(148,163,184,0.2)',
+    showRing = true,
+  } = opts;
+
+  const atoms = preset.atoms;
+  const bonds = preset.bonds;
+  const proj = pts.map((p, i) => ({ ...project3D(p, cx, cy, scale, yaw), idx: i, meta: atoms[i] }));
+
+  ctx.save();
+  if (showRing) {
+    ctx.beginPath();
+    ctx.arc(cx, cy, scale * 1.38, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(14, 18, 28, 0.62)';
+    ctx.fill();
+    ctx.strokeStyle = dim ? 'rgba(148,163,184,0.08)' : frameBorder;
+    ctx.lineWidth = 1.1;
+    ctx.stroke();
+  }
+
+  const isTokHi = t => highlightTokens && highlightTokens.has(t);
+
+  // Covalent & non-covalent interaction bonds
+  for (const bd of bonds) {
+    const a = proj[bd.a], b = proj[bd.b];
+    const hi = (highlightAtom === bd.a || highlightAtom === bd.b) ||
+               (isTokHi(a.meta.t) && isTokHi(b.meta.t));
+    ctx.beginPath();
+    ctx.moveTo(a.x, a.y);
+    ctx.lineTo(b.x, b.y);
+    if (bd.isInter) ctx.setLineDash([3, 3]);
+    else ctx.setLineDash([]);
+    const baseCol = bd.isInter ? '#F4D348' : (isNoisy ? '#FC6255' : (MODALITY_META[bd.modality]?.color || '#5CD0B3'));
+    ctx.strokeStyle = hi ? '#F4D348' : baseCol;
+    const baseAlpha = bd.isInter ? (isNoisy ? 0.22 : 0.65) : (isNoisy ? 0.28 : 0.62);
+    ctx.globalAlpha = dim ? (hi ? 0.92 : 0.06) : baseAlpha;
+    ctx.lineWidth = hi ? 2.2 : (bd.isInter ? 1.2 : (bd.isSide ? 1.15 : 1.75));
+    ctx.stroke();
+  }
+  ctx.setLineDash([]);
+
+  // Optional denoising displacement vectors
+  if (denoiseVecs) {
+    for (let i = 0; i < atoms.length; i++) {
+      const m = atoms[i];
+      const hi = highlightAtom === i || isTokHi(m.t);
+      if (!hi && !m.isCenter) continue;
+      const p0 = proj[i];
+      const tip3 = vecAdd(pts[i], vecScale(denoiseVecs[i], 0.32));
+      const p1 = project3D(tip3, cx, cy, scale, yaw);
+      const alpha = dim ? (hi ? 0.95 : 0.05) : 0.72;
+      ctx.beginPath();
+      ctx.moveTo(p0.x, p0.y);
+      ctx.lineTo(p1.x, p1.y);
+      ctx.strokeStyle = '#F4D348';
+      ctx.globalAlpha = alpha;
+      ctx.lineWidth = hi ? 2.0 : 1.15;
+      ctx.stroke();
+      drawArrowHead(p1.x, p1.y, Math.atan2(p1.y - p0.y, p1.x - p0.x), hi ? 5.2 : 3.8, '#F4D348', alpha);
+    }
+  }
+
+  // Depth-sorted all-atom spheres (color-coded by biomolecule modality!)
+  const sorted = [...proj].sort((a, b) => a.z - b.z);
+  for (const p of sorted) {
+    const m = p.meta;
+    const hi = (highlightAtom === p.idx) || isTokHi(m.t);
+    const modCol = MODALITY_META[m.modality].color;
+    const isLigOrIon = m.modality === 'ligand' || m.modality === 'ion';
+    const baseR = isLigOrIon ? 5.6 : (m.isCenter ? 4.5 : 3.2);
+    const rad = baseR * (0.82 + 0.22 * p.persp);
+    const alpha = dim ? (hi ? 1.0 : 0.11) : (0.72 + 0.28 * clamp((p.z + 1.2) / 2.4, 0, 1));
+    const fill = hi ? '#F4D348' : (isNoisy && !isLigOrIon ? '#FC6255' : modCol);
+    drawNeuron(
+      p.x, p.y,
+      hi ? rad + 1.4 : rad,
+      fill,
+      hi ? '#FFF6C4' : '#E2E8F0',
+      hi ? 10 : (isLigOrIon ? 6 : 0),
+      alpha
+    );
+  }
+  ctx.restore();
+}
+
+// ============================================================================
+// 4. MASTER EQUATIONS & OVERLAY LABELS
+// ============================================================================
+function updateTopEquation() {
+  if (state.mode === 'arch') {
+    masterEq.innerHTML =
+      `<span class="c-green"><span class="mhat"><b><i>x</i></b></span><sub>0</sub></span>` +
+      `&nbsp;=&nbsp;<span class="c-blue"><i>c</i><sub>skip</sub>(<span class="c-purple"><i>&sigma;</i></span>)</span>` +
+      `<span class="c-teal"><b><i>x</i></b><sub><i>&sigma;</i></sub></span>` +
+      `&nbsp;+&nbsp;<span class="c-yellow"><i>c</i><sub>out</sub>(<span class="c-purple"><i>&sigma;</i></span>)</span>` +
+      `<span class="c-yellow"><i>f</i><sub><i>&theta;</i></sub></span>(` +
+      `<span class="c-blue"><i>c</i><sub>in</sub></span><span class="c-teal"><b><i>x</i></b><sub><i>&sigma;</i></sub></span>,` +
+      `&nbsp;<span class="c-purple"><i>&sigma;</i></span>,` +
+      `&nbsp;<span class="c-teal"><b><i>s</i></b></span>,` +
+      `&nbsp;<span class="c-blue"><b><i>z</i></b></span>)`;
+    eqHint.innerHTML = 'Pairformer Trunk (48×, 2D Pair <span class="math c-blue"><b><i>z</i></b><sub><i>ij</i></sub></span> + 1D Single <span class="math c-teal"><b><i>s</i></b><sub><i>i</i></sub></span>) &rarr; All-Atom EDM Diffusion (No SE(3) IPA) — Click any module for Paper &amp; Code math';
+  } else if (state.mode === 'train') {
+    masterEq.innerHTML =
+      `<span class="c-red"><i>&Lscr;</i></span>&nbsp;=&nbsp;` +
+      `4<span class="c-yellow"><i>&Lscr;</i><sub>diff</sub></span>(` +
+      `<span class="c-green"><span class="mhat"><b><i>x</i></b></span><sub>0</sub></span>,` +
+      `&nbsp;<span class="c-green"><b><i>x</i></b><sub>aligned</sub></span>)` +
+      `&nbsp;+&nbsp;0.03<span class="c-blue"><i>&Lscr;</i><sub>dist</sub></span>` +
+      `&nbsp;+&nbsp;10<sup>&minus;4</sup><span class="c-teal"><i>&Lscr;</i><sub>conf</sub></span>(sg)`;
+    eqHint.innerHTML = 'Training: 1 Trunk pass feeds <span class="c-yellow">48 parallel noisy samples</span> into <span class="math c-yellow"><i>f</i><sub><i>&theta;</i></sub></span>; Confidence trains on a 20-step mini-rollout behind <span class="c-red">stop_gradient</span>';
+  } else {
+    masterEq.innerHTML =
+      `<span class="c-teal"><b><i>x</i></b><sub><i>i</i>+1</sub></span>` +
+      `&nbsp;=&nbsp;<span class="c-teal"><span class="mhat"><b><i>x</i></b></span><sub><i>i</i></sub></span>` +
+      `&nbsp;+&nbsp;<span class="c-yellow"><i>&eta;</i></span>(<span class="c-purple"><i>t</i><sub><i>i</i>+1</sub> &minus; <span class="mhat"><i>t</i></span><sub><i>i</i></sub></span>)` +
+      `<span class="frac"><span class="frac-num"><span class="c-teal"><span class="mhat"><b><i>x</i></b></span><sub><i>i</i></sub></span> &minus; <span class="c-green"><span class="mhat"><b><i>x</i></b></span><sub>0</sub></span></span><span class="frac-den"><span class="c-purple"><span class="mhat"><i>t</i></span><sub><i>i</i></sub></span></span></span>` +
+      `&emsp;<span style="font-size:13px;color:var(--ink-dim)">(<i>N</i><sub>step</sub>=200, <i>&gamma;</i><sub>0</sub>=0.8, <i>&eta;</i>=1.5)</span>`;
+    eqHint.innerHTML = 'Inference (Alg. 18): Pairformer runs once (10 recycles), then shared <span class="math c-yellow"><i>f</i><sub><i>&theta;</i></sub></span> runs 200 stochastic EDM churn steps with random 3D augmentation';
+  }
+}
+
+function setOverlayLabels(items) {
+  let html = '';
+  const lblScale = Math.min(1, viewScaleX * 1.05);
+  const scaleCss = lblScale < 0.99 ? ` scale(${lblScale.toFixed(3)})` : '';
+  for (const it of items) {
+    const cls = `ol-label ${it.cls || ''}`;
+    const op = it.opacity !== undefined ? it.opacity : 1;
+    const lx = (it.x * viewScaleX).toFixed(1);
+    const ly = (it.y * viewScaleY).toFixed(1);
+    html += `<div class="${cls}" style="left:${lx}px;top:${ly}px;transform:translate(-50%,-50%)${scaleCss};opacity:${op};${it.style || ''}">${it.html}</div>`;
+  }
+  overlayLabels.innerHTML = html;
+}
+
+// ============================================================================
+// 5. VIEW 1: ALPHAFOLD 3 UNIFIED ARCHITECTURE (TRUNK + ALL-ATOM EDM DIFFUSION)
+// ============================================================================
+function renderArchView(W, H, data) {
+  hitRegions = [];
+  const sel = state.selection;
+  const hasSel = !!sel;
+  const P = data.preset;
+  const phase = (state.pulseTime * 0.42) % 1;
+
+  // Clean horizontal column centers (1180px total width, generous zero-overlap gaps)
+  const xIn   = 76;     // MSA (4×), Unified Tokens, Templates (2×)
+  const xPf   = 286;    // Pairformer Trunk (48×): 2D Pair z_ij (top) + 1D Single s_i (bottom)
+  const xNois = 492;    // Noisy 3D Complex x_σ
+  const xEnc  = 642;    // AtomAttentionEncoder (3×, 32×128 local)
+  const xDiff = 782;    // DiffusionTransformer (24×, Pair-Biased + AdaLN)
+  const xDec  = 922;    // AtomAttentionDecoder (3×)
+  const xOut  = 1086;   // Denoised 3D x̂_0 (top) + ConfidenceHead (4×, bottom)
+  const xEdm  = 998;    // EDM combine node (+)
+
+  const yTopBus = 66;   // Shared AdaLN(σ) bus (right) + Recycle arc (left)
+  const yRowBase = [176, 246, 316, 386]; // 4 unified tokens across diffusion module
+
+  // Active spotlight helpers
+  const isPairSel = hasSel && sel.type === 'pair';
+  const isTokSel  = hasSel && (sel.type === 'pf_tok' || sel.type === 'diff_tok' || sel.type === 'input_tok');
+  const isAtomSel = hasSel && sel.type === 'atom';
+  const isAdalnSel = hasSel && sel.type === 'shared' && sel.kind === 'adaln';
+  const isRecycleSel = hasSel && sel.type === 'recycle';
+  const isMsaSel  = hasSel && sel.type === 'msa';
+  const isTplSel  = hasSel && sel.type === 'template';
+  const isConfSel = hasSel && sel.type === 'confidence';
+  const isEdmSel  = hasSel && sel.type === 'edm';
+
+  const hiTokens = new Set();
+  if (isPairSel) { hiTokens.add(sel.i); hiTokens.add(sel.j); }
+  else if (isTokSel) hiTokens.add(sel.idx);
+  else if (isAtomSel) hiTokens.add(P.atoms[sel.idx].t);
+
+  const tokFocused = t => !hasSel || hiTokens.has(t) || isAdalnSel || isRecycleSel || isEdmSel;
+
+  // ---- A. Subtle Divider between Trunk (Left) and Diffusion Module (Right) ----
+  ctx.save();
+  ctx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
+  ctx.lineWidth = 1;
+  ctx.setLineDash([4, 6]);
+  ctx.beginPath();
+  ctx.moveTo(408, 42);
+  ctx.lineTo(408, H - 18);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.restore();
+
+  // ---- B. Left-Half Recycle Loop Arc over Pairformer (Alg. 1) ----
+  const recAlpha = hasSel ? (isRecycleSel ? 0.96 : 0.10) : 0.50;
+  ctx.save();
+  ctx.strokeStyle = isRecycleSel ? '#F4D348' : '#58C4DD';
+  ctx.globalAlpha = recAlpha;
+  ctx.lineWidth = isRecycleSel ? 2.3 : 1.4;
+  ctx.setLineDash([5, 4]);
+  ctx.beginPath();
+  ctx.moveTo(xPf + 64, 128);
+  ctx.quadraticCurveTo(xPf + 64, 58, xPf, 58);
+  ctx.quadraticCurveTo(xPf - 64, 58, xPf - 64, 128);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  drawArrowHead(xPf - 64, 128, Math.PI * 0.5, 5.5, isRecycleSel ? '#F4D348' : '#58C4DD', recAlpha);
+  ctx.restore();
+  if (state.playing && (!hasSel || isRecycleSel)) {
+    const u = (phase * 1.9) % 1;
+    drawPassingPulse(xPf + 64, 128, xPf - 64, 128, u, '#58C4DD', 0.72, { x: xPf, y: 34 });
+  }
+  // Clickable Recycle pill at peak
+  ctx.save();
+  ctx.globalAlpha = hasSel && !isRecycleSel ? 0.16 : 1;
+  ctx.fillStyle = isRecycleSel ? 'rgba(244,211,72,0.22)' : 'rgba(18,24,36,0.95)';
+  ctx.strokeStyle = isRecycleSel ? '#F4D348' : 'rgba(88,196,221,0.58)';
+  ctx.lineWidth = isRecycleSel ? 2.0 : 1.2;
+  ctx.beginPath();
+  ctx.roundRect(xPf - 52, 46, 104, 22, 7);
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+  hitRegions.push({ type: 'rect', x: xPf - 52, y: 46, w: 104, h: 22, data: { type: 'recycle' } });
+
+  // ---- C. Right-Half Shared AdaLN(σ) Noise-Conditioning Bus (Alg. 21 & 26) ----
+  const adalnXs = [xEnc, xDiff, xDec];
+  const pw = 76, ph = 24;
+  ctx.save();
+  ctx.strokeStyle = '#F4D348';
+  ctx.globalAlpha = (hasSel && !isAdalnSel && !isEdmSel) ? 0.08 : (isAdalnSel ? 0.95 : 0.45);
+  ctx.lineWidth = isAdalnSel ? 2.3 : 1.4;
+  ctx.setLineDash([5, 5]);
+  ctx.beginPath();
+  ctx.moveTo(xEnc + pw / 2 + 2, yTopBus);
+  ctx.lineTo(xDiff - pw / 2 - 2, yTopBus);
+  ctx.moveTo(xDiff + pw / 2 + 2, yTopBus);
+  ctx.lineTo(xDec - pw / 2 - 2, yTopBus);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  for (const ax of adalnXs) {
+    ctx.beginPath();
+    ctx.moveTo(ax, yTopBus + ph / 2 + 1);
+    ctx.lineTo(ax, 104);
+    ctx.strokeStyle = '#F4D348';
+    ctx.globalAlpha = (hasSel && !isAdalnSel && !isEdmSel) ? 0.08 : (isAdalnSel ? 0.95 : 0.50);
+    ctx.lineWidth = isAdalnSel ? 2.2 : 1.35;
+    ctx.stroke();
+    drawArrowHead(ax, 104, Math.PI / 2, 5.2, '#F4D348', ctx.globalAlpha);
+
+    ctx.globalAlpha = (hasSel && !isAdalnSel && !isEdmSel) ? 0.16 : 1;
+    ctx.fillStyle = isAdalnSel ? 'rgba(244,211,72,0.24)' : 'rgba(20,24,34,0.95)';
+    ctx.strokeStyle = '#F4D348';
+    ctx.lineWidth = isAdalnSel ? 2.0 : 1.2;
+    ctx.beginPath();
+    ctx.roundRect(ax - pw / 2, yTopBus - ph / 2, pw, ph, 7);
+    ctx.fill();
+    ctx.stroke();
+
+    hitRegions.push({
+      type: 'rect', x: ax - pw / 2, y: yTopBus - ph / 2, w: pw, h: ph,
+      data: { type: 'shared', kind: 'adaln' }
+    });
+  }
+  ctx.restore();
+
+  // ---- D. Input Column (MSA 4×, Unified Tokens, Template 2×) ----
+  const msaX = xIn - 36, msaY = 148, msaW = 72, msaH = 56;
+  const tokInY = [246, 268, 290, 312];
+  const tplX = xIn - 34, tplY = 368, tplW = 68, tplH = 68;
+
+  // Pairformer coordinates
+  const pairCell = 26;
+  const pairW = pairCell * NT + 10;
+  const pairX = xPf - pairW / 2;
+  const pairY = 138;
+  const pairCy = pairY + pairW / 2;
+  const pfTokY = [322, 355, 388, 421];
+
+  // Edges: MSA -> Pairformer z_ij (OuterProductMean), Unified Tokens -> s_i, Template -> z_ij
+  drawEdge(msaX + msaW + 4, msaY + msaH / 2, pairX - 6, pairCy - 20, '#58C4DD',
+    hasSel ? ((isMsaSel || isPairSel) ? 0.92 : 0.06) : 0.48,
+    (isMsaSel || isPairSel) ? 2.2 : 1.4, null, false, true, (phase * 2.4) % 1.4);
+
+  drawEdge(tplX + tplW + 4, tplY + tplH / 2, pairX - 6, pairCy + 28, '#C59CE0',
+    hasSel ? ((isTplSel || isPairSel) ? 0.92 : 0.06) : 0.44,
+    (isTplSel || isPairSel) ? 2.2 : 1.35, { x: 168, y: 365 }, false, true, (phase * 2.4 - 0.15) % 1.4);
+
+  for (let t = 0; t < NT; t++) {
+    const f = !hasSel || hiTokens.has(t);
+    drawEdge(xIn + 38, tokInY[t], xPf - 38, pfTokY[t], MODALITY_META[P.tokens[t].modality].color,
+      hasSel ? (f ? 0.85 : 0.05) : 0.36, f && hasSel ? 1.9 : 1.15, null, false, true, -1);
+  }
+
+  // ---- E. Pairformer Internal: 2D Pair z_ij -> 1D Single s_i (AttentionPairBias) ----
+  for (let t = 0; t < NT; t++) {
+    const bx = pairX + 18 + t * pairCell;
+    const focus = !hasSel || isPairSel || (isTokSel && hiTokens.has(t)) || isRecycleSel;
+    drawEdge(bx, pairY + pairW + 4, xPf + (t - 1.5) * 14, pfTokY[0] - 16, '#58C4DD',
+      hasSel ? (focus ? 0.88 : 0.05) : 0.40, (hasSel && focus) ? 2.0 : 1.2, null, false, true, -1);
+  }
+
+  // ---- F. Conditioning Bridge: Pairformer (z_trunk, s_trunk) -> Diffusion Module ----
+  // z_trunk highway arches smoothly through open upper channel (y≈96) into DiffusionTransformer (Pair Bias!)
+  const zBridgeActive = !hasSel || isPairSel || isTokSel || isAdalnSel;
+  drawCubicEdge(pairX + pairW + 5, pairCy - 18, 430, 88, 690, 82, xDiff - 22, 138, '#58C4DD',
+    hasSel ? (zBridgeActive ? 0.92 : 0.06) : 0.55,
+    (hasSel && zBridgeActive) ? 2.3 : 1.6, false, true, (phase * 2.2 - 0.35));
+
+  // s_trunk highway flows cleanly from Single Track under x_σ into DiffusionTransformer
+  const sBridgeActive = !hasSel || isTokSel || isAtomSel || isAdalnSel;
+  drawCubicEdge(xPf + 40, 386, 460, 426, 650, 432, xDiff - 36, 404, '#5CD0B3',
+    hasSel ? (sBridgeActive ? 0.90 : 0.06) : 0.50,
+    (hasSel && sBridgeActive) ? 2.2 : 1.5, false, true, (phase * 2.2 - 0.50));
+
+  // ---- G. Atom Encoder <-> Diffusion Transformer <-> Atom Decoder Geometry ----
+  const encPos = new Array(data.nAtoms);
+  const decPos = new Array(data.nAtoms);
+  const encBoxes = [];
+  const decBoxes = [];
+  const diffPos = [];
+
+  for (let t = 0; t < NT; t++) {
+    const ry = yRowBase[t];
+    diffPos.push({ x: xDiff, y: ry });
+    const idxs = P.tokAtomIndices[t];
+    const count = idxs.length;
+    const cols = count === 1 ? 1 : Math.min(4, count);
+    const rows = count > 4 ? 2 : 1;
+    const stepX = 14;
+    const bw = Math.max(28, cols * stepX + 12);
+    const bh = rows === 2 ? 36 : 22;
+
+    encBoxes.push({ x: xEnc - bw / 2, y: ry - bh / 2, w: bw, h: bh, count, t });
+    decBoxes.push({ x: xDec - bw / 2, y: ry - bh / 2, w: bw, h: bh, count, t });
+
+    for (let k = 0; k < count; k++) {
+      const idx = idxs[k];
+      const isRow2 = k >= 4;
+      const rowCount = isRow2 ? (count - 4) : Math.min(4, count);
+      const colIdx = isRow2 ? (k - 4) : k;
+      const dx = (colIdx - (rowCount - 1) / 2) * stepX;
+      const dy = rows === 2 ? (isRow2 ? 8.5 : -8.5) : 0;
+      encPos[idx] = { x: xEnc + dx, y: ry + dy, t, idx };
+      decPos[idx] = { x: xDec + dx, y: ry + dy, t, idx };
+    }
+  }
+
+  // Atom Encoder -> Atom Decoder q_skip arc (cleanly above row 1, well below stage titles)
+  const skipActive = !hasSel || isAtomSel;
+  drawEdge(xEnc + 34, 154, xDec - 34, 154, '#5CD0B3',
+    hasSel ? (skipActive ? 0.85 : 0.05) : 0.38,
+    (hasSel && skipActive) ? 2.0 : 1.3, { x: xDiff, y: 132 }, true, true, -1);
+
+  // x_σ -> Atom Encoder (c_in scaling)
+  for (let t = 0; t < NT; t++) {
+    const f = tokFocused(t);
+    drawEdge(xNois + 64, 280 + (t - 1.5) * 18, encBoxes[t].x - 4, yRowBase[t], '#5CD0B3',
+      hasSel ? (f ? 0.78 : 0.05) : 0.32, (hasSel && f) ? 1.8 : 1.15, null, false, false, -1);
+  }
+
+  // Atom Encoder -> Diffusion Transformer (Pool N_a -> N_t) & Diff -> Atom Decoder (Broadcast)
+  for (let i = 0; i < data.nAtoms; i++) {
+    const t = P.atoms[i].t;
+    const modCol = MODALITY_META[P.atoms[i].modality].color;
+    const f = !hasSel || (isAtomSel && sel.idx === i) || (isTokSel && hiTokens.has(t)) || (isPairSel && hiTokens.has(t)) || isAdalnSel;
+    const alpha = hasSel ? (f ? 0.88 : 0.04) : 0.28;
+
+    ctx.save();
+    ctx.strokeStyle = (hasSel && f) ? '#F4D348' : modCol;
+    ctx.globalAlpha = alpha;
+    ctx.lineWidth = (hasSel && f) ? 1.8 : 0.85;
+    ctx.beginPath();
+    ctx.moveTo(encBoxes[t].x + encBoxes[t].w + 2, encPos[i].y);
+    ctx.lineTo(xDiff - 34, diffPos[t].y);
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(xDiff + 34, diffPos[t].y);
+    ctx.lineTo(decBoxes[t].x - 2, decPos[i].y);
+    ctx.stroke();
+    ctx.restore();
+
+    if (state.playing && (!hasSel || f) && i === P.tokAtomIndices[t][0]) {
+      const u1 = phase * 2.4 - 0.65;
+      if (u1 >= 0 && u1 <= 1) drawPassingPulse(encBoxes[t].x + encBoxes[t].w + 2, encPos[i].y, xDiff - 34, diffPos[t].y, u1, modCol, 0.72);
+      const u2 = phase * 2.4 - 1.25;
+      if (u2 >= 0 && u2 <= 1) drawPassingPulse(xDiff + 34, diffPos[t].y, decBoxes[t].x - 2, decPos[i].y, u2, '#83C167', 0.75);
+    }
+  }
+
+  // Diffusion Transformer Internal: Pair-Biased Self-Attention Arcs
+  for (let i = 0; i < NT; i++) {
+    for (let j = 0; j < NT; j++) {
+      if (i === j) continue;
+      const p1 = diffPos[i], p2 = diffPos[j];
+      const w = data.dtAttn[i][j];
+      const isHover = state.hoverCell && sel && (sel.type === 'diff_tok' || sel.type === 'pf_tok') && sel.idx === i && state.hoverCell.c === j;
+      const isPairEdge = isPairSel && ((sel.i === i && sel.j === j) || (sel.i === j && sel.j === i));
+      const f = !hasSel || isPairEdge || (sel && sel.type === 'diff_tok' && sel.idx === i) || isAdalnSel;
+      const side = j > i ? 1 : -1;
+      const ctrl = { x: xDiff + side * (44 + Math.abs(j - i) * 14), y: (p1.y + p2.y) * 0.5 };
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(p1.x + side * 32, p1.y);
+      ctx.quadraticCurveTo(ctrl.x, ctrl.y, p2.x + side * 32, p2.y);
+      ctx.strokeStyle = (isHover || isPairEdge || (sel && sel.type === 'diff_tok' && sel.idx === i)) ? '#F4D348' : '#58C4DD';
+      ctx.globalAlpha = isHover ? 1.0 : (hasSel ? (f ? 0.35 + w * 0.6 : 0.04) : (0.12 + w * 0.52));
+      ctx.lineWidth = (isHover || isPairEdge) ? 2.8 : (0.7 + w * 2.8);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  // ---- H. EDM Preconditioned Combine Node (+) & Skip Connection Highway ----
+  const yEdm = 250;
+  // Atom Decoder -> EDM (+) via c_out(σ)
+  for (let t = 0; t < NT; t++) {
+    const f = tokFocused(t) || isEdmSel;
+    drawEdge(decBoxes[t].x + decBoxes[t].w + 4, yRowBase[t], xEdm - 14, yEdm + (t - 1.5) * 6, '#F4D348',
+      hasSel ? (f ? 0.82 : 0.05) : 0.36, (hasSel && f) ? 1.7 : 1.15, null, false, false, -1);
+  }
+  // EDM c_skip(σ) bottom highway: starts cleanly from right-bottom rim of x_σ, clears σ label & token rows
+  drawCubicEdge(xNois + 32, 336, 560, 472, 965, 472, xEdm, yEdm + 15, '#58C4DD',
+    hasSel ? ((isEdmSel || isAdalnSel) ? 0.96 : 0.08) : 0.50,
+    (isEdmSel || isAdalnSel) ? 2.3 : 1.5, true, true, (phase * 2.2 - 0.85));
+
+  // EDM (+) -> Denoised 3D Complex x̂_0
+  drawEdge(xEdm + 14, yEdm, xOut - 66, yEdm, '#83C167',
+    hasSel ? ((isEdmSel || isConfSel || isAtomSel || isTokSel) ? 0.94 : 0.14) : 0.65,
+    2.0, null, false, true, (phase * 2.2 - 1.5));
+
+  // Draw EDM (+) Node
+  ctx.save();
+  ctx.globalAlpha = hasSel && !isEdmSel && !isAdalnSel ? 0.25 : 1;
+  ctx.fillStyle = isEdmSel ? 'rgba(244,211,72,0.28)' : 'rgba(20,26,38,0.96)';
+  ctx.strokeStyle = isEdmSel ? '#F4D348' : '#83C167';
+  ctx.lineWidth = isEdmSel ? 2.2 : 1.5;
+  ctx.beginPath();
+  ctx.arc(xEdm, yEdm, 13, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+  hitRegions.push({ type: 'circle', x: xEdm, y: yEdm, r: 16, data: { type: 'edm' } });
+
+  // ---- I. Confidence Head (4 Pairformer blocks, stop_gradient) below x̂_0 ----
+  const yConf = 414;
+  // x̂_0 -> Confidence Head
+  drawEdge(xOut, yEdm + 66, xOut, yConf - 26, '#83C167',
+    hasSel ? (isConfSel ? 0.95 : 0.08) : 0.52, isConfSel ? 2.2 : 1.45, null, false, true, (phase * 2.2 - 1.7));
+  // stop_gradient(s_trunk, z_trunk) subtle bottom highway -> Confidence Head (cruises cleanly at y ≈ 512)
+  drawCubicEdge(xPf + 24, 460, 440, 520, 880, 522, xOut - 62, yConf + 16, '#FC6255',
+    hasSel ? (isConfSel ? 0.90 : 0.05) : 0.30, isConfSel ? 2.0 : 1.25, true, true, -1);
+
+  ctx.save();
+  ctx.globalAlpha = hasSel && !isConfSel ? 0.18 : 1;
+  ctx.fillStyle = isConfSel ? 'rgba(131,193,103,0.22)' : 'rgba(18,24,34,0.95)';
+  ctx.strokeStyle = isConfSel ? '#F4D348' : '#83C167';
+  ctx.lineWidth = isConfSel ? 2.2 : 1.4;
+  ctx.beginPath();
+  ctx.roundRect(xOut - 62, yConf - 24, 124, 52, 9);
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+  hitRegions.push({ type: 'rect', x: xOut - 62, y: yConf - 24, w: 124, h: 52, data: { type: 'confidence' } });
+
+  // ---- J. Draw Input Nodes: MSA (3×4), Unified Tokens (4), Template (4×4) ----
+  // 1) MSA 3×4 Matrix
+  drawBracketBox(msaX, msaY, msaW, msaH, isMsaSel ? '#F4D348' : (hasSel && !isMsaSel ? 'rgba(88,196,221,0.12)' : 'rgba(88,196,221,0.58)'), isMsaSel ? 2.0 : 1.3, 5);
+  for (let m = 0; m < N_MSA; m++) {
+    for (let t = 0; t < NT; t++) {
+      const v = P.msaFeats[m][t][0];
+      const cx = msaX + 13 + t * 15.5;
+      const cy = msaY + 12 + m * 16;
+      const hasAln = Math.abs(v) > 0.01;
+      drawNeuron(cx, cy, hasAln ? 4.4 : 2.6,
+        hasAln ? actColor(v, 'blue') : 'rgba(100,116,139,0.25)',
+        isMsaSel ? '#F4D348' : (hasAln ? '#58C4DD' : 'rgba(100,116,139,0.35)'),
+        isMsaSel ? 6 : 0,
+        hasSel && !isMsaSel ? 0.16 : 1
+      );
+    }
+  }
+  hitRegions.push({ type: 'rect', x: msaX - 4, y: msaY - 4, w: msaW + 8, h: msaH + 8, data: { type: 'msa' } });
+
+  // 2) Unified Biomolecular Tokens (Protein / Ligand / DNA / Ion)
+  for (let t = 0; t < NT; t++) {
+    const tk = P.tokens[t];
+    const col = MODALITY_META[tk.modality].color;
+    const f = tokFocused(t);
+    const isSel = sel && sel.type === 'input_tok' && sel.idx === t;
+    ctx.save();
+    ctx.globalAlpha = hasSel ? (f ? 1 : 0.16) : 1;
+    ctx.fillStyle = isSel ? 'rgba(244,211,72,0.22)' : 'rgba(18,24,36,0.92)';
+    ctx.strokeStyle = isSel ? '#F4D348' : col;
+    ctx.lineWidth = isSel ? 1.9 : 1.2;
+    ctx.beginPath();
+    ctx.roundRect(xIn - 36, tokInY[t] - 9, 72, 18, 5);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+    hitRegions.push({ type: 'rect', x: xIn - 36, y: tokInY[t] - 9, w: 72, h: 18, data: { type: 'input_tok', idx: t } });
+  }
+
+  // 3) Template 4×4 Distogram
+  drawBracketBox(tplX, tplY, tplW, tplH, isTplSel ? '#F4D348' : (hasSel && !isTplSel ? 'rgba(197,156,224,0.12)' : 'rgba(197,156,224,0.55)'), isTplSel ? 2.0 : 1.3, 5);
+  for (let i = 0; i < NT; i++) {
+    for (let j = 0; j < NT; j++) {
+      const td = P.tplDist[i][j];
+      const cx = tplX + 12 + j * 14.5;
+      const cy = tplY + 12 + i * 14.5;
+      drawNeuron(cx, cy, td > 0 ? 4.2 : 2.6,
+        td > 0 ? '#9A72AC' : 'rgba(100,116,139,0.2)',
+        isTplSel ? '#F4D348' : (td > 0 ? '#C59CE0' : 'rgba(100,116,139,0.32)'),
+        isTplSel && td > 0 ? 6 : 0,
+        hasSel && !isTplSel ? 0.16 : 1
+      );
+    }
+  }
+  hitRegions.push({ type: 'rect', x: tplX - 4, y: tplY - 4, w: tplW + 8, h: tplH + 8, data: { type: 'template' } });
+
+  // ---- K. Draw Pairformer 2D Pair Matrix z_ij (4×4) with Live Triangle Update Spotlight! ----
+  drawBracketBox(pairX, pairY, pairW, pairW,
+    (isPairSel || isRecycleSel) ? '#F4D348' : (hasSel && !isPairSel && !isTokSel ? 'rgba(88,196,221,0.14)' : 'rgba(88,196,221,0.62)'),
+    (isPairSel || isRecycleSel) ? 2.0 : 1.4, 6
+  );
+
+  // If a cell (i, j) is selected, draw color-coded Triangle Multiplication inputs:
+  //   Cyan: row i -> (i, k) [edge i->k]   Purple: row j -> (j, k) [edge j->k]   Yellow: target (i, j)
+  if (isPairSel) {
+    const ti = sel.i, tj = sel.j;
+    const px = c => pairX + 5 + c * pairCell + pairCell / 2;
+    const py = r => pairY + 5 + r * pairCell + pairCell / 2;
+    ctx.save();
+    for (let k = 0; k < NT; k++) {
+      if (k === tj && k === ti) continue;
+      // Edge from (i, k) [cyan] -> (i, j) [yellow]
+      if (k !== tj) {
+        ctx.strokeStyle = 'rgba(88, 196, 221, 0.72)';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(px(k), py(ti));
+        ctx.lineTo(px(tj), py(ti));
+        ctx.stroke();
+      }
+      // Edge from (j, k) [purple] -> (i, j) [yellow]
+      if (ti !== tj) {
+        ctx.strokeStyle = 'rgba(197, 156, 224, 0.72)';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(px(k), py(tj));
+        ctx.lineTo(px(tj), py(ti));
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+
+  for (let i = 0; i < NT; i++) {
+    for (let j = 0; j < NT; j++) {
+      const cx = pairX + 5 + j * pairCell + pairCell / 2;
+      const cy = pairY + 5 + i * pairCell + pairCell / 2;
+      const v = data.zNorm[i][j];
+      const exactSel = isPairSel && sel.i === i && sel.j === j;
+      const isRowI = isPairSel && i === sel.i && !exactSel;
+      const isRowJ = isPairSel && i === sel.j && sel.i !== sel.j && !exactSel;
+      const tokRow = isTokSel && hiTokens.has(i);
+      const cellHover = state.hoverCell && isPairSel && state.hoverCell.r === i && state.hoverCell.c === j;
+      const focused = !hasSel || exactSel || isRowI || isRowJ || tokRow || isRecycleSel || isMsaSel || isTplSel;
+
+      ctx.save();
+      ctx.globalAlpha = hasSel ? (focused ? 1 : 0.12) : 1;
+      ctx.fillStyle = actColor(v, 'blue');
+      ctx.strokeStyle = (exactSel || cellHover)
+        ? '#F4D348'
+        : (isRowI ? '#58C4DD' : (isRowJ ? '#C59CE0' : (tokRow ? '#58C4DD' : 'rgba(148,163,184,0.34)')));
+      ctx.lineWidth = (exactSel || cellHover) ? 2.2 : ((isRowI || isRowJ) ? 1.7 : 1.0);
+      if (exactSel || cellHover) { ctx.shadowColor = '#F4D348'; ctx.shadowBlur = 10; }
+      ctx.beginPath();
+      ctx.roundRect(cx - 10, cy - 10, 20, 20, 4);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+
+      hitRegions.push({ type: 'rect', x: cx - 11, y: cy - 11, w: 22, h: 22, data: { type: 'pair', i, j } });
+    }
+  }
+
+  // ---- L. Draw Pairformer 1D Single Track s_i (4 Horizontal [o o o] Vectors) ----
+  for (let t = 0; t < NT; t++) {
+    const ry = pfTokY[t];
+    const f = tokFocused(t);
+    const isSel = sel && sel.type === 'pf_tok' && sel.idx === t;
+    const bw = 64, bh = 24;
+    const modCol = MODALITY_META[P.tokens[t].modality].color;
+    drawBracketBox(xPf - bw / 2, ry - bh / 2, bw, bh,
+      isSel ? '#F4D348' : (hasSel && !f ? 'rgba(148,163,184,0.12)' : modCol),
+      isSel ? 2.0 : 1.3, 5
+    );
+    for (let k = 0; k < D; k++) {
+      const nx = xPf + (k - 1) * 17;
+      drawNeuron(nx, ry, isSel ? 6.0 : 5.0, actColor(data.sTrunk[t][k], 'teal'),
+        isSel ? '#F4D348' : '#E2E8F0', isSel ? 8 : 0, hasSel ? (f ? 1 : 0.14) : 1);
+    }
+    hitRegions.push({ type: 'rect', x: xPf - bw / 2 - 4, y: ry - bh / 2 - 4, w: bw + 8, h: bh + 8, data: { type: 'pf_tok', idx: t } });
+  }
+
+  // ---- M. Draw 3D Complexes: Noisy x_σ (Center-Left) & Denoised x̂_0 (Far Right) ----
+  const hiAtomIdx = isAtomSel ? sel.idx : -1;
+  draw3DComplex(data.xNoisy, xNois, 280, 45, state.orbitAngle, {
+    preset: P, isNoisy: state.sigma > 1.5,
+    highlightAtom: hiAtomIdx, highlightTokens: hiTokens.size ? hiTokens : null,
+    dim: hasSel && !isAdalnSel && !isEdmSel && !isRecycleSel,
+    frameBorder: 'rgba(252, 98, 85, 0.35)',
+  });
+  draw3DComplex(data.xDenoised, xOut, yEdm, 48, state.orbitAngle, {
+    preset: P, isNoisy: false,
+    denoiseVecs: state.sigma > 0.5 ? data.denoiseVec : null,
+    highlightAtom: hiAtomIdx, highlightTokens: hiTokens.size ? hiTokens : null,
+    dim: hasSel && !isAdalnSel && !isEdmSel && !isConfSel,
+    frameBorder: 'rgba(131, 193, 103, 0.42)',
+  });
+
+  // ---- N. Draw Atom Encoder, Diffusion Transformer, Atom Decoder Nodes ----
+  for (let t = 0; t < NT; t++) {
+    const eb = encBoxes[t], db = decBoxes[t];
+    const f = tokFocused(t);
+    const modCol = MODALITY_META[P.tokens[t].modality].color;
+    drawBracketBox(eb.x, eb.y, eb.w, eb.h, hasSel && !f ? 'rgba(148,163,184,0.1)' : modCol, 1.3, 5);
+    drawBracketBox(db.x, db.y, db.w, db.h, hasSel && !f ? 'rgba(148,163,184,0.1)' : '#83C167', 1.3, 5);
+
+    // Diffusion Transformer Token [o o o]
+    const dp = diffPos[t];
+    const isDSel = sel && sel.type === 'diff_tok' && sel.idx === t;
+    drawBracketBox(dp.x - 32, dp.y - 13, 64, 26,
+      isDSel ? '#F4D348' : (hasSel && !f ? 'rgba(148,163,184,0.12)' : 'rgba(244,211,72,0.58)'),
+      isDSel ? 2.0 : 1.35, 5
+    );
+    for (let k = 0; k < D; k++) {
+      drawNeuron(dp.x + (k - 1) * 17, dp.y, isDSel ? 6.2 : 5.2,
+        actColor(data.diffTokOut[t][k], 'teal'),
+        isDSel ? '#F4D348' : '#E2E8F0', isDSel ? 9 : 0, hasSel ? (f ? 1 : 0.14) : 1);
+    }
+    hitRegions.push({ type: 'rect', x: dp.x - 35, y: dp.y - 16, w: 70, h: 32, data: { type: 'diff_tok', idx: t } });
+  }
+
+  for (let i = 0; i < data.nAtoms; i++) {
+    const pe = encPos[i], pd = decPos[i];
+    const m = P.atoms[i];
+    const modCol = MODALITY_META[m.modality].color;
+    const f = !hasSel || (isAtomSel && sel.idx === i) || hiTokens.has(m.t) || isAdalnSel || isEdmSel;
+    const eSel = isAtomSel && sel.idx === i && sel.stage === 'enc';
+    const dSel = isAtomSel && sel.idx === i && sel.stage === 'dec';
+    const rBase = (m.modality === 'ligand' || m.modality === 'ion') ? 5.2 : 4.2;
+
+    drawNeuron(pe.x, pe.y, eSel ? 6.6 : rBase, actColor(data.atomEnc[i][0], 'teal'),
+      eSel ? '#F4D348' : modCol, eSel ? 10 : 0, hasSel ? (f ? 1 : 0.14) : 1);
+    drawNeuron(pd.x, pd.y, dSel ? 6.6 : rBase, actColor(data.atomDec[i][0], 'teal'),
+      dSel ? '#F4D348' : '#83C167', dSel ? 10 : 0, hasSel ? (f ? 1 : 0.14) : 1);
+
+    hitRegions.push({ type: 'circle', x: pe.x, y: pe.y, r: 7.2, data: { type: 'atom', stage: 'enc', idx: i } });
+    hitRegions.push({ type: 'circle', x: pd.x, y: pd.y, r: 7.2, data: { type: 'atom', stage: 'dec', idx: i } });
+  }
+
+  // ---- O. Overlay LaTeX Math Labels ----
+  const toastActive = isAdalnSel || isEdmSel || isRecycleSel;
+  const labels = [
+    // Section headers (hidden when floating top toast is shown so they never collide)
+    { x: 180, y: 24, cls: 'sub-tag', opacity: toastActive ? 0 : 0.78, style: 'letter-spacing:0.08em;text-transform:uppercase;color:#58C4DD', html: 'Representation Trunk' },
+    { x: 782, y: 24, cls: 'sub-tag', opacity: toastActive ? 0 : 0.78, style: 'letter-spacing:0.08em;text-transform:uppercase;color:#F4D348', html: 'All-Atom EDM Diffusion Module' },
+
+    // Recycle & AdaLN pills
+    { x: xPf, y: 57, html: `<span class="math c-blue" style="font-size:11px">Recycle &times;<i>N</i></span>` },
+    { x: xEnc, y: yTopBus, html: `<span class="math c-yellow" style="font-size:11px">AdaLN(<i>&sigma;</i>)</span>` },
+    { x: xDiff, y: yTopBus, html: `<span class="math c-yellow" style="font-size:11px">AdaLN(<i>&sigma;</i>)</span>` },
+    { x: xDec, y: yTopBus, html: `<span class="math c-yellow" style="font-size:11px">AdaLN(<i>&sigma;</i>)</span>` },
+
+    // Inputs column
+    { x: xIn, y: 132, html: `<span class="c-blue" style="font-weight:600;font-size:11.5px">MSA</span> <span class="sub-tag">(4&times;)</span>` },
+    { x: xIn, y: 218, cls: 'sub-tag', html: `OuterProd &rarr; <span class="math c-blue"><b><i>z</i></b></span>` },
+    { x: xIn, y: 353, html: `<span class="c-purple" style="font-weight:600;font-size:11.5px">Template</span> <span class="sub-tag">(2&times;)</span>` },
+    { x: xIn, y: 451, cls: 'sub-tag', html: `Distogram &rarr; <span class="math c-blue"><b><i>z</i></b></span>` },
+
+    // Pairformer Trunk
+    { x: xPf, y: 112, html: `<span class="c-blue" style="font-weight:600;font-size:12px">Pairformer</span> <span class="sub-tag">(48&times;) &middot; <span class="math c-blue"><b><i>z</i></b><sub><i>ij</i></sub></span></span>` },
+    { x: xPf, y: 280, cls: 'sub-tag pill-bg', html: `<span class="c-blue">Triangle Update</span> &amp; <span class="math c-blue"><i>b</i><sub><i>ij</i></sub></span> Bias` },
+    { x: xPf, y: 453, html: `<span class="math c-teal"><b><i>s</i></b><sub><i>i</i></sub></span> <span class="sub-tag">(Single Track, 384d)</span>` },
+
+    // Bridge tags
+    { x: 486, y: 92, cls: 'sub-tag pill-bg', html: `<span class="math c-blue"><b><i>z</i></b><sub>trunk</sub></span> (Pair Bias)` },
+    { x: 544, y: 416, cls: 'sub-tag pill-bg', html: `<span class="math c-teal"><b><i>s</i></b><sub>trunk</sub></span>` },
+
+    // Noisy 3D
+    { x: xNois, y: 196, html: `<span class="math c-teal"><b><i>x</i></b><sub><i>&sigma;</i></sub></span> <span class="sub-tag">(${data.nAtoms} Atoms)</span>` },
+    { x: xNois, y: 363, cls: 'sub-tag pill-bg', html: `<span class="math c-purple"><i>&sigma;</i> = ${fmtSigma(state.sigma)}</span>` },
+
+    // Diffusion 3-tier headers
+    { x: xEnc, y: 117, html: `<span class="c-teal" style="font-weight:600;font-size:11.5px">Atom Enc</span> <span class="sub-tag">(3&times;)</span>` },
+    { x: xDiff, y: 117, html: `<span class="c-yellow" style="font-weight:600;font-size:11.5px">Diff Trans</span> <span class="sub-tag">(24&times;)</span>` },
+    { x: xDec, y: 117, html: `<span class="c-green" style="font-weight:600;font-size:11.5px">Atom Dec</span> <span class="sub-tag">(3&times;)</span>` },
+    { x: lerp(xEnc, xDiff, 0.5), y: 141, cls: 'sub-tag pill-bg', html: `<span class="math c-teal"><b><i>q</i></b><sub>skip</sub></span>` },
+    { x: xEdm, y: yEdm, html: `<span style="font-weight:700;font-size:15px;color:#F4D348">+</span>` },
+    { x: 748, y: 468, cls: 'sub-tag pill-bg', html: `EDM Skip: <span class="math c-blue"><i>c</i><sub>skip</sub>(${data.edm.cSkip.toFixed(2)})&middot;<b><i>x</i></b><sub><i>&sigma;</i></sub></span> + <span class="math c-yellow"><i>c</i><sub>out</sub>&middot;<i>f</i><sub><i>&theta;</i></sub></span>` },
+
+    // Denoised 3D & Confidence Head
+    { x: xOut, y: 168, html: `<span class="math c-green"><span class="mhat"><b><i>x</i></b></span><sub>0</sub></span> <span class="sub-tag">(Denoised 3D)</span>` },
+    { x: xOut, y: 334, cls: 'sub-tag', html: `LDDT <span class="c-green">${(data.smoothLddt * 100).toFixed(0)}%</span> &middot; ipTM <span class="c-yellow">${data.iptm.toFixed(2)}</span>` },
+    { x: xOut, y: yConf - 6, html: `<span class="c-green" style="font-weight:600;font-size:11.5px">Confidence Head</span>` },
+    { x: xOut, y: yConf + 10, cls: 'mono sub-tag', style: 'color:#94A3B8', html: `pLDDT ${data.meanPlddt.toFixed(0)} · PAE` },
+    { x: 682, y: 516, cls: 'sub-tag pill-bg', html: `<span class="c-red">stop_gradient</span>(<span class="math c-teal"><b><i>s</i></b></span>, <span class="math c-blue"><b><i>z</i></b></span>) &rarr; Confidence` },
+  ];
+
+  // Row (i) & Column (j) token axis labels on Pairformer 4×4 matrix so every cell (i, j) reads instantly!
+  for (let t = 0; t < NT; t++) {
+    const tk = P.tokens[t];
+    const cx = pairX + 5 + t * pairCell + pairCell / 2;
+    const cy = pairY + 5 + t * pairCell + pairCell / 2;
+    const isRowHi = isPairSel && (sel.i === t || sel.j === t);
+    const isColHi = isPairSel && sel.j === t;
+    const rowColor = isPairSel ? (sel.i === t ? '#58C4DD' : (sel.j === t ? '#C59CE0' : '#64748B')) : '#94A3B8';
+    const colColor = isColHi ? '#F4D348' : '#94A3B8';
+    labels.push({
+      x: pairX - 12, y: cy,
+      cls: 'mono',
+      style: `font-size:9px;color:${rowColor};font-weight:${isRowHi ? 700 : 500}`,
+      html: tk.short,
+      opacity: hasSel && !isRowHi && !isPairSel ? 0.25 : 0.92,
+    });
+    labels.push({
+      x: cx, y: pairY - 8,
+      cls: 'mono',
+      style: `font-size:9px;color:${colColor};font-weight:${isColHi ? 700 : 500}`,
+      html: tk.short,
+      opacity: hasSel && !isColHi && !isPairSel ? 0.25 : 0.92,
+    });
+  }
+
+  // Token names inside Input Tokens column + atom counts cleanly BELOW each Atom Encoder bracket
+  for (let t = 0; t < NT; t++) {
+    const tk = P.tokens[t];
+    const col = MODALITY_META[tk.modality].color;
+    const f = tokFocused(t);
+    labels.push({
+      x: xIn, y: tokInY[t],
+      cls: 'mono',
+      style: `font-size:10px;color:${col}`,
+      html: `${tk.label} (${P.tokAtomIndices[t].length}a)`,
+      opacity: hasSel ? (f ? 1 : 0.16) : 0.92,
+    });
+    labels.push({
+      x: xEnc, y: encBoxes[t].y + encBoxes[t].h + 10,
+      cls: 'mono sub-tag',
+      style: 'font-size:9.5px',
+      html: `${tk.short}:${encBoxes[t].count}a`,
+      opacity: hasSel ? (f ? 0.9 : 0.14) : 0.72,
+    });
+  }
+
+  setOverlayLabels(labels);
+}
+
+// ============================================================================
+// 6. VIEW 2: TRAINING (48× Parallel Diffusion + Kabsch Align + Mini-Rollout sg)
+// ============================================================================
+function renderTrainView(W, H, data) {
+  hitRegions = [];
+  const sel = state.selection;
+  const hasSel = !!sel;
+  const P = data.preset;
+  const phase = (state.pulseTime * 0.48) % 1;
+  const isF = k => !hasSel || sel.type === k;
+
+  const xC1 = 138;   // Pairformer Trunk (top) & PDB Ground Truth x_gt (bottom)
+  const xC2 = 416;   // Distogram Head (top) & 48× Parallel Noisy Batch (mid) & sg gate (bottom)
+  const xC3 = 708;   // Trainable DiffusionModule f_θ (mid) & 20-step Mini-Rollout + ConfHead (bottom)
+  const xC4 = 1018;  // 3 Losses: 0.03 L_dist, 4.0 L_diff (WeightedRigidAlign + SmoothLDDT), 1e-4 L_conf
+
+  const yTop = 120;
+  const yMid = 276;
+  const yBot = 428;
+
+  // ---- Forward Pass Edges ----
+  // Trunk -> Distogram Head
+  drawEdge(xC1 + 78, yTop, xC2 - 74, yTop, '#58C4DD', hasSel ? (isF('tr_dist') || isF('tr_trunk') ? 0.92 : 0.08) : 0.55, 1.6, null, false, true, phase * 2.3);
+  // Distogram -> L_dist
+  drawEdge(xC2 + 74, yTop, xC4 - 92, yTop, '#58C4DD', hasSel ? (isF('tr_dist') ? 0.92 : 0.08) : 0.52, 1.5, null, false, true, phase * 2.3 - 0.5);
+
+  // Trunk (s, z) -> DiffusionModule f_θ (shared across all 48 samples!)
+  drawEdge(xC1 + 78, yTop + 26, xC3 - 86, yMid - 28, '#5CD0B3', hasSel ? (isF('tr_trunk') || isF('tr_diff') ? 0.92 : 0.08) : 0.56, 1.7, { x: 430, y: 196 }, false, true, phase * 2.3 - 0.25);
+
+  // PDB Ground Truth x_gt -> 48× Noisy Batch (Random Aug + log-normal σ)
+  drawEdge(xC1 + 60, 358, xC2 - 74, yMid + 16, '#83C167', hasSel ? (isF('tr_batch') ? 0.92 : 0.08) : 0.52, 1.6, null, false, true, phase * 2.3 - 0.1);
+  // 48× Noisy Batch -> DiffusionModule f_θ
+  drawEdge(xC2 + 74, yMid, xC3 - 86, yMid, '#F4D348', hasSel ? (isF('tr_batch') || isF('tr_diff') ? 0.94 : 0.08) : 0.62, 1.8, null, false, true, phase * 2.3 - 0.55);
+  // DiffusionModule f_θ -> L_diff
+  drawEdge(xC3 + 86, yMid, xC4 - 92, yMid, '#F4D348', hasSel ? (isF('tr_diff') || isF('tr_loss') ? 0.94 : 0.08) : 0.64, 1.8, null, false, true, phase * 2.3 - 1.0);
+
+  // Trunk (s, z) -> stop_gradient Gate -> 20-step Mini-Rollout -> L_conf
+  drawEdge(xC1 + 26, yTop + 44, xC2 - 72, yBot, '#FC6255', hasSel ? (isF('tr_sg') ? 0.92 : 0.08) : 0.42, 1.5, { x: 248, y: 428 }, true, true, -1);
+  drawEdge(xC2 + 72, yBot, xC3 - 86, yBot, '#9A72AC', hasSel ? (isF('tr_sg') ? 0.92 : 0.08) : 0.50, 1.5, null, true, true, phase * 2.3 - 0.7);
+  drawEdge(xC3 + 86, yBot, xC4 - 92, yBot, '#83C167', hasSel ? (isF('tr_sg') ? 0.92 : 0.08) : 0.52, 1.5, null, false, true, phase * 2.3 - 1.15);
+
+  // ---- Backprop Gradient Arcs (Red Dashed!) ----
+  // 1) L_diff -> DiffusionModule -> Trunk
+  const bp1 = isF('tr_loss') || isF('tr_diff') || isF('tr_trunk');
+  drawEdge(xC4 - 16, yMid - 54, xC3 + 12, yMid - 54, '#FC6255', hasSel ? (bp1 ? 0.95 : 0.08) : 0.68, bp1 && hasSel ? 2.3 : 1.7, { x: lerp(xC3, xC4, 0.5), y: 176 }, true, true, phase * 2.3 - 1.35);
+  drawEdge(xC3 - 30, yMid - 54, xC1 + 42, yTop + 42, '#FC6255', hasSel ? (bp1 ? 0.90 : 0.08) : 0.52, bp1 && hasSel ? 2.1 : 1.4, { x: 432, y: 178 }, true, true, phase * 2.3 - 1.6);
+
+  // 2) L_dist -> Trunk directly
+  drawEdge(xC4 - 24, yTop - 32, xC1 + 30, yTop - 32, '#FC6255', hasSel ? (isF('tr_dist') || isF('tr_trunk') ? 0.92 : 0.08) : 0.45, 1.4, { x: 560, y: 46 }, true, true, -1);
+
+  // 3) L_conf -> ConfidenceHead ONLY (blocked at stop_gradient!)
+  drawEdge(xC4 - 14, yBot + 36, xC3 + 18, yBot + 36, '#FC6255', hasSel ? (isF('tr_sg') ? 0.95 : 0.08) : 0.58, 1.6, { x: lerp(xC3, xC4, 0.5), y: 498 }, true, true, phase * 2.3 - 1.45);
+
+  // ---- Nodes ----
+  function drawCard(cx, cy, w, h, stroke, fill, selected, active, hitData) {
+    ctx.save();
+    ctx.globalAlpha = hasSel && !active ? 0.18 : 1;
+    ctx.fillStyle = selected ? fill : 'rgba(18, 23, 33, 0.95)';
+    ctx.strokeStyle = selected ? '#F4D348' : stroke;
+    ctx.lineWidth = selected ? 2.3 : 1.5;
+    if (selected) { ctx.shadowColor = '#F4D348'; ctx.shadowBlur = 13; }
+    ctx.beginPath();
+    ctx.roundRect(cx - w / 2, cy - h / 2, w, h, 11);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+    if (hitData) hitRegions.push({ type: 'rect', x: cx - w / 2, y: cy - h / 2, w, h, data: hitData });
+  }
+
+  // 1) Trunk card
+  drawCard(xC1, yTop, 156, 80, '#58C4DD', 'rgba(88,196,221,0.16)', sel?.type === 'tr_trunk', isF('tr_trunk') || isF('tr_diff'), { type: 'tr_trunk' });
+  // 2) PDB Ground Truth 3D complex
+  draw3DComplex(P.xGt, xC1, 358, 44, state.orbitAngle, {
+    preset: P, isNoisy: false, dim: hasSel && !isF('tr_batch') && !isF('tr_loss'),
+    frameBorder: 'rgba(131,193,103,0.45)',
+  });
+  hitRegions.push({ type: 'circle', x: xC1, y: 358, r: 58, data: { type: 'tr_batch' } });
+
+  // 3) Distogram Head
+  drawCard(xC2, yTop, 148, 62, '#58C4DD', 'rgba(88,196,221,0.16)', sel?.type === 'tr_dist', isF('tr_dist'), { type: 'tr_dist' });
+
+  // 4) 48× Parallel Noisy Batch (3 stacked overlapping cards for visual batching!)
+  for (let b = 2; b >= 0; b--) {
+    const ox = b * 6 - 6, oy = -b * 5 + 5;
+    ctx.save();
+    ctx.globalAlpha = hasSel && !isF('tr_batch') ? 0.14 : (b === 0 ? 1 : 0.45);
+    ctx.fillStyle = sel?.type === 'tr_batch' && b === 0 ? 'rgba(154,114,172,0.2)' : 'rgba(18,22,32,0.95)';
+    ctx.strokeStyle = sel?.type === 'tr_batch' && b === 0 ? '#F4D348' : '#9A72AC';
+    ctx.lineWidth = b === 0 ? (sel?.type === 'tr_batch' ? 2.2 : 1.5) : 1.1;
+    ctx.beginPath();
+    ctx.roundRect(xC2 - 74 + ox, yMid - 44 + oy, 148, 88, 10);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+  hitRegions.push({ type: 'rect', x: xC2 - 80, y: yMid - 50, w: 160, h: 100, data: { type: 'tr_batch' } });
+
+  // 5) stop_gradient Barrier Pill
+  drawCard(xC2, yBot, 144, 46, '#FC6255', 'rgba(252,98,85,0.2)', sel?.type === 'tr_sg', isF('tr_sg'), { type: 'tr_sg' });
+
+  // 6) Trainable Diffusion Module f_θ
+  drawCard(xC3, yMid, 172, 104, '#F4D348', 'rgba(244,211,72,0.16)', sel?.type === 'tr_diff', isF('tr_diff') || isF('tr_loss'), { type: 'tr_diff' });
+  // Mini 3-tier neurons inside DiffusionModule
+  const mCols = [xC3 - 48, xC3, xC3 + 48];
+  const mColsC = ['#5CD0B3', '#F4D348', '#83C167'];
+  for (let c = 0; c < 3; c++) {
+    for (let k = -1; k <= 1; k++) {
+      drawNeuron(mCols[c], yMid + 14 + k * 13, 3.8, mColsC[c], '#E2E8F0', 0, hasSel && !isF('tr_diff') && !isF('tr_loss') ? 0.16 : 0.85);
+    }
+  }
+
+  // 7) 20-step Mini-Rollout + Confidence Head
+  drawCard(xC3, yBot, 172, 72, '#9A72AC', 'rgba(154,114,172,0.18)', sel?.type === 'tr_sg', isF('tr_sg'), { type: 'tr_sg' });
+
+  // 8) 3 Loss Cards on Right
+  drawCard(xC4, yTop, 184, 62, '#58C4DD', 'rgba(88,196,221,0.16)', sel?.type === 'tr_dist', isF('tr_dist'), { type: 'tr_dist' });
+  drawCard(xC4, yMid, 184, 108, '#FC6255', 'rgba(252,98,85,0.16)', sel?.type === 'tr_loss', isF('tr_loss'), { type: 'tr_loss' });
+  drawCard(xC4, yBot, 184, 72, '#83C167', 'rgba(131,193,103,0.16)', sel?.type === 'tr_sg', isF('tr_sg'), { type: 'tr_sg' });
+
+  const labels = [
+    { x: xC1, y: yTop - 16, html: `<span class="c-blue" style="font-weight:600">Pairformer Trunk</span>` },
+    { x: xC1, y: yTop + 4, cls: 'sub-tag', html: `MSA 4&times; + Tpl 2&times; + PF 48&times;` },
+    { x: xC1, y: yTop + 22, cls: 'sub-tag', html: `4 Recycles (grad on last)` },
+
+    { x: xC1, y: 282, html: `<span class="math c-green"><b><i>x</i></b><sub>gt</sub></span> <span class="sub-tag">(PDB Complex)</span>` },
+    { x: xC1, y: 436, cls: 'sub-tag', html: `CentreRandomAug (Alg. 19)` },
+
+    { x: xC2, y: yTop - 10, html: `<span class="c-blue" style="font-weight:600">Distogram Head</span>` },
+    { x: xC2, y: yTop + 10, cls: 'sub-tag', html: `64 bins from <span class="math c-blue"><b><i>z</i></b><sub>trunk</sub></span>` },
+
+    { x: xC2, y: yMid - 20, html: `<span class="c-purple" style="font-weight:600">48&times; Noisy Batch</span>` },
+    { x: xC2, y: yMid + 2, cls: 'math', style: 'font-size:11.5px;color:#D2A8FF', html: `ln(<i>&sigma;</i>/16) &sim; <i>N</i>(&minus;1.2, 1.5<sup>2</sup>)` },
+    { x: xC2, y: yMid + 24, cls: 'sub-tag', html: `Active <span class="math c-purple"><i>&sigma;</i> = ${fmtSigma(state.sigma)}</span>` },
+
+    { x: xC2, y: yBot - 6, html: `<span class="c-red" style="font-weight:700">&oslash; stop_gradient</span>` },
+    { x: xC2, y: yBot + 10, cls: 'sub-tag', html: `Isolates Trunk from Conf` },
+
+    { x: xC3, y: yMid - 30, html: `<span class="c-yellow" style="font-weight:600">DiffusionModule <span class="math"><i>f</i><sub><i>&theta;</i></sub></span></span>` },
+    { x: xC3, y: yMid + 38, cls: 'sub-tag', html: `1-step parallel denoise (48&times;)` },
+
+    { x: xC3, y: yBot - 13, html: `<span class="c-purple" style="font-weight:600">20-Step Mini-Rollout</span>` },
+    { x: xC3, y: yBot + 5, cls: 'sub-tag', html: `&rarr; <span class="c-green">ConfidenceHead (4&times;)</span>` },
+    { x: xC3, y: yBot + 21, cls: 'sub-tag', html: `Predicts pLDDT, PAE, PDE` },
+
+    // Loss labels
+    { x: xC4, y: yTop - 10, html: `<span class="c-blue" style="font-weight:600">0.03 <span class="math"><i>&Lscr;</i><sub>dist</sub></span></span>` },
+    { x: xC4, y: yTop + 10, cls: 'mono sub-tag', style: 'color:#58C4DD', html: `CE Loss: ${data.distLoss.toFixed(3)}` },
+
+    { x: xC4, y: yMid - 34, html: `<span class="c-red" style="font-weight:600">4.0 <span class="math"><i>&Lscr;</i><sub>diffusion</sub></span></span>` },
+    { x: xC4, y: yMid - 12, cls: 'sub-tag', html: `Kabsch <span class="c-teal">WeightedRigidAlign</span> (sg)` },
+    { x: xC4, y: yMid + 8, cls: 'mono', style: 'font-size:11px;color:#F4D348', html: `w(σ)·MSE: ${(data.edm.lossW * data.mseLoss).toFixed(3)}` },
+    { x: xC4, y: yMid + 26, cls: 'mono', style: 'font-size:11px;color:#5CD0B3', html: `SmoothLDDT: ${(data.smoothLddt * 100).toFixed(1)}%` },
+    { x: xC4, y: yMid + 42, cls: 'sub-tag', html: `Prot:1 · DNA/RNA:5 · Lig:10` },
+
+    { x: xC4, y: yBot - 13, html: `<span class="c-green" style="font-weight:600">10<sup>&minus;4</sup> <span class="math"><i>&Lscr;</i><sub>confidence</sub></span></span>` },
+    { x: xC4, y: yBot + 6, cls: 'mono sub-tag', style: 'color:#83C167', html: `pLDDT + PAE + PDE: ${data.confLoss.toFixed(3)}` },
+    { x: xC4, y: yBot + 22, cls: 'sub-tag', html: `Updates ConfHead only` },
+
+    // Backprop callouts
+    { x: lerp(xC3, xC4, 0.5), y: 171, html: `<span class="math c-red" style="font-size:11.5px">&nabla;<sub><i>&theta;</i></sub><i>&Lscr;</i><sub>diff</sub></span> <span class="sub-tag">(updates Diff + Trunk)</span>` },
+    { x: 560, y: 44, cls: 'sub-tag', html: `<span class="math c-red">&nabla;<i>&Lscr;</i><sub>dist</sub></span> (direct Pairformer supervision)` },
+    { x: lerp(xC3, xC4, 0.5), y: 508, cls: 'sub-tag', html: `<span class="math c-red">&nabla;<i>&Lscr;</i><sub>conf</sub></span> (blocked by <span class="c-red">&oslash; sg</span>)` },
+  ];
+  setOverlayLabels(labels);
+}
+
+// ============================================================================
+// 7. VIEW 3: INFERENCE (Alg. 18 SampleDiffusion · 200 EDM Churn Steps + Ranking)
+// ============================================================================
+function renderInferView(W, H, data) {
+  hitRegions = [];
+  const sel = state.selection;
+  const hasSel = !!sel;
+  const P = data.preset;
+  const isFShared = hasSel && sel.type === 'shared' && sel.kind === 'ftheta';
+  const isTrunkSel = hasSel && sel.type === 'inf_trunk';
+  const isRankSel = hasSel && sel.type === 'confidence';
+
+  const anchorSigmas = [160.0, 16.0, 1.2, 0.02];
+  const anchorTags = [
+    `<span class="math c-red"><b><i>x</i></b><sub><i>T</i></sub></span> <span class="sub-tag">(<i>&sigma;</i>=160 Å)</span>`,
+    `<span class="math c-teal"><b><i>x</i></b><sub><i>i</i></sub></span> <span class="sub-tag">(<i>&sigma;</i>=16 Å = <i>&sigma;</i><sub>data</sub>)</span>`,
+    `<span class="math c-teal"><b><i>x</i></b><sub><i>j</i></sub></span> <span class="sub-tag">(<i>&sigma;</i>=1.2 Å)</span>`,
+    `<span class="math c-green"><span class="mhat"><b><i>x</i></b></span><sub>0</sub></span> <span class="sub-tag">(Final 3D)</span>`,
+  ];
+
+  const yRow = 250;
+  const xs = [138, 396, 654, 912];
+  const mxList = [0, 1, 2].map(k => (xs[k] + xs[k + 1]) * 0.5);
+  const xRank = 1094;
+  const yTrunkTop = 66;
+  const phase = (state.pulseTime * 0.52) % 1;
+
+  // ---- Top Cached Pairformer Trunk Bar (computed ONCE over 10 recycles!) ----
+  ctx.save();
+  ctx.globalAlpha = (hasSel && !isTrunkSel && !isFShared) ? 0.18 : 1;
+  ctx.fillStyle = isTrunkSel ? 'rgba(88,196,221,0.22)' : 'rgba(18,26,38,0.95)';
+  ctx.strokeStyle = isTrunkSel ? '#F4D348' : '#58C4DD';
+  ctx.lineWidth = isTrunkSel ? 2.1 : 1.4;
+  ctx.beginPath();
+  ctx.roundRect(525 - 230, yTrunkTop - 16, 460, 32, 8);
+  ctx.fill();
+  ctx.stroke();
+
+  // Horizontal blue bus feeding all 3 shared f_θ blocks
+  ctx.strokeStyle = 'rgba(88, 196, 221, 0.48)';
+  ctx.lineWidth = 1.3;
+  ctx.setLineDash([4, 4]);
+  ctx.beginPath();
+  ctx.moveTo(525, yTrunkTop + 16);
+  ctx.lineTo(525, yTrunkTop + 34);
+  ctx.moveTo(mxList[0], yTrunkTop + 34);
+  ctx.lineTo(mxList[2], yTrunkTop + 34);
+  for (const mx of mxList) {
+    ctx.moveTo(mx, yTrunkTop + 34);
+    ctx.lineTo(mx, yRow - 68);
+  }
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.restore();
+  hitRegions.push({ type: 'rect', x: 525 - 230, y: yTrunkTop - 16, w: 460, h: 32, data: { type: 'inf_trunk' } });
+
+  // ---- 3 Shared DiffusionModule f_θ Steps with Stochastic Churn ----
+  const labels = [
+    {
+      x: 525, y: yTrunkTop,
+      html: `<span class="c-blue" style="font-weight:600;font-size:12px">Cached Pairformer Trunk (<span class="math"><b><i>s</i></b>, <b><i>z</i></b></span>)</span> <span class="sub-tag">&middot; Run once (10 recycles), reused 200&times;</span>`
+    }
+  ];
+
+  for (let k = 0; k < 3; k++) {
+    const mx = mxList[k];
+    const xL = xs[k] + 66;
+    const xR = xs[k + 1] - 66;
+
+    // Reverse EDM step arrow
+    drawEdge(xL, yRow, xR, yRow, '#F4D348', isFShared ? 1 : (hasSel ? 0.16 : 0.65),
+      isFShared ? 2.5 : 1.7, null, false, true, phase * 3 - k);
+
+    // Stochastic Churn + CentreRandomAugmentation mini-loop underneath arrow!
+    ctx.save();
+    ctx.strokeStyle = '#9A72AC';
+    ctx.globalAlpha = hasSel && !isFShared ? 0.12 : 0.55;
+    ctx.lineWidth = 1.2;
+    ctx.setLineDash([3, 3]);
+    ctx.beginPath();
+    ctx.arc(mx, yRow + 24, 15, Math.PI * 0.15, Math.PI * 1.85);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
+
+    // Shared f_θ pill above arrow
+    const bw = 78, bh = 30, by = yRow - 52;
+    ctx.save();
+    ctx.globalAlpha = (hasSel && !isFShared && !isTrunkSel) ? 0.18 : 1;
+    ctx.fillStyle = isFShared ? 'rgba(244,211,72,0.26)' : 'rgba(20,24,34,0.95)';
+    ctx.strokeStyle = '#F4D348';
+    ctx.lineWidth = isFShared ? 2.2 : 1.3;
+    if (isFShared) { ctx.shadowColor = '#F4D348'; ctx.shadowBlur = 14; }
+    ctx.beginPath();
+    ctx.roundRect(mx - bw / 2, by - bh / 2, bw, bh, 8);
+    ctx.fill();
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+    ctx.setLineDash([3, 3]);
+    ctx.globalAlpha = 0.65;
+    ctx.beginPath();
+    ctx.moveTo(mx, by + bh / 2);
+    ctx.lineTo(mx, yRow - 4);
+    ctx.stroke();
+    ctx.restore();
+
+    hitRegions.push({ type: 'rect', x: mx - bw / 2, y: by - bh / 2, w: bw, h: bh, data: { type: 'shared', kind: 'ftheta' } });
+    labels.push({ x: mx, y: by, html: `<span class="math c-yellow" style="font-size:12.5px"><b><i>f</i></b><sub><i>&theta;</i></sub>(<i>&sigma;</i><sub>${k + 1}</sub>)</span>` });
+    labels.push({ x: mx, y: yRow + 50, cls: 'sub-tag', html: `<span class="c-purple">Aug + Churn</span>` });
+  }
+
+  // ---- 4 Rotating 3D Complex Snapshots along Reverse EDM Trajectory ----
+  for (let k = 0; k < 4; k++) {
+    const snap = runAlphaFold3(state.presetIdx, anchorSigmas[k]);
+    draw3DComplex(k === 3 ? snap.xDenoised : snap.xNoisy, xs[k], yRow, 44, state.orbitAngle, {
+      preset: P,
+      isNoisy: k < 2,
+      denoiseVecs: k < 3 ? snap.denoiseVec : null,
+      dim: isFShared || isTrunkSel || isRankSel,
+      frameBorder: k === 0 ? 'rgba(252,98,85,0.42)' : (k === 3 ? 'rgba(131,193,103,0.52)' : 'rgba(92,208,179,0.35)'),
+    });
+    labels.push({ x: xs[k], y: yRow - 84, html: anchorTags[k] });
+    labels.push({
+      x: xs[k], y: yRow + 82, cls: 'sub-tag',
+      html: k < 3
+        ? `EDM <span class="math"><i>c</i><sub>skip</sub>=${snap.edm.cSkip.toFixed(2)}</span>`
+        : `<span class="c-green">LDDT ${(snap.smoothLddt * 100).toFixed(0)}%</span>`
+    });
+  }
+
+  // ---- Confidence Ranking Card (Far Right) ----
+  drawEdge(xs[3] + 64, yRow, xRank - 60, yRow, '#83C167', hasSel && !isRankSel ? 0.14 : 0.72, 1.7, null, false, true, phase * 3 - 2.6);
+  ctx.save();
+  ctx.globalAlpha = hasSel && !isRankSel ? 0.18 : 1;
+  ctx.fillStyle = isRankSel ? 'rgba(131,193,103,0.22)' : 'rgba(18,24,34,0.95)';
+  ctx.strokeStyle = isRankSel ? '#F4D348' : '#83C167';
+  ctx.lineWidth = isRankSel ? 2.2 : 1.5;
+  ctx.beginPath();
+  ctx.roundRect(xRank - 58, yRow - 62, 116, 124, 11);
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+  hitRegions.push({ type: 'rect', x: xRank - 58, y: yRow - 62, w: 116, h: 124, data: { type: 'confidence' } });
+
+  labels.push({ x: xRank, y: yRow - 39, html: `<span class="c-green" style="font-weight:600;font-size:11.5px">Rank 5 Seeds</span>` });
+  labels.push({ x: xRank, y: yRow - 14, cls: 'mono', style: 'font-size:11px;color:#F4D348', html: `ipTM: ${data.iptm.toFixed(2)}` });
+  labels.push({ x: xRank, y: yRow + 6, cls: 'mono', style: 'font-size:11px;color:#5CD0B3', html: `pTM: ${data.ptm.toFixed(2)}` });
+  labels.push({ x: xRank, y: yRow + 26, cls: 'mono', style: 'font-size:11px;color:#83C167', html: `pLDDT: ${data.meanPlddt.toFixed(0)}` });
+  labels.push({ x: xRank, y: yRow + 46, cls: 'sub-tag', html: `0.8ipTM+0.2pTM` });
+
+  // ---- Bottom Reverse Log-Noise Schedule Bar (σ: 160 Å -> 0.02 Å) ----
+  const barY = 442;
+  const barL = xs[0], barR = xs[3];
+  const prog = 1 - sigmaToSlider(state.sigma); // 0 at σ=160, 1 at σ=0.02
+  const curX = lerp(barL, barR, prog);
+
+  ctx.save();
+  ctx.strokeStyle = 'rgba(154, 114, 172, 0.30)';
+  ctx.lineWidth = 4;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(barL, barY);
+  ctx.lineTo(barR, barY);
+  ctx.stroke();
+
+  ctx.strokeStyle = '#9A72AC';
+  ctx.beginPath();
+  ctx.moveTo(barL, barY);
+  ctx.lineTo(curX, barY);
+  ctx.stroke();
+  drawNeuron(curX, barY, 7.5, '#F4D348', '#FFF6C4', 12, 1);
+  ctx.restore();
+
+  labels.push({
+    x: curX, y: barY - 22,
+    html: `<span class="math c-purple" style="font-size:12px"><i>&sigma;</i> = ${fmtSigma(state.sigma)}</span>`
+  });
+  labels.push({
+    x: (barL + barR) * 0.5, y: barY + 28, cls: 'sub-tag',
+    html: `Alg. 18 <span class="mono">sample_diffusion</span>: Every step applies random SO(3) <span class="c-purple">CentreRandomAugmentation</span> + churn (<span class="math"><i>&gamma;</i><sub>0</sub>=0.8, <i>&lambda;</i>=1.003, <i>&eta;</i>=1.5</span>) &middot; Click <span class="math c-yellow"><b><i>f</i></b><sub><i>&theta;</i></sub></span> for weight sharing`
+  });
+
+  setOverlayLabels(labels);
+}
+
+// ============================================================================
+// 8. ON-DEMAND DETAIL INSPECTOR (Paper Algorithms 1–31 & Official Code Mapping)
+// ============================================================================
+function renderMatrixHTML(rows, hoverable = false, colorFn = null, decimals = 2) {
+  const nCols = rows[0].length;
+  let cells = '';
+  for (let r = 0; r < rows.length; r++) {
+    for (let c = 0; c < nCols; c++) {
+      const v = rows[r][c];
+      const bg = colorFn ? colorFn(v) : (v >= 0
+        ? `rgba(88,196,221,${0.08 + clamp(Math.abs(v), 0, 1) * 0.28})`
+        : `rgba(252,98,85,${0.08 + clamp(Math.abs(v), 0, 1) * 0.28})`);
+      const hl = (state.hoverCell && state.hoverCell.r === r && state.hoverCell.c === c) ? ' hl' : '';
+      const cls = `mat-cell${hoverable ? ' hoverable' : ''}${hl}`;
+      const attr = hoverable ? ` data-r="${r}" data-c="${c}"` : '';
+      cells += `<div class="${cls}" style="background:${bg}"${attr}>${decimals === 1 ? v.toFixed(1) : fmt(v, decimals)}</div>`;
+    }
+  }
+  return `<div class="mat-wrap">
+    <div class="mat-br l"></div>
+    <div class="mat-grid" style="grid-template-columns:repeat(${nCols}, auto)">${cells}</div>
+    <div class="mat-br r"></div>
+  </div>`;
+}
+
+function renderEdmCurveSvg(curSigma) {
+  const w = 236, h = 112, padL = 22, padR = 14, padT = 24, padB = 22;
+  const mapX = s => padL + sigmaToSlider(s) * (w - padL - padR);
+  const mapY = y => h - padB - clamp(y, 0, 1) * (h - padT - padB);
+  let pSkip = '', pOut = '';
+  for (let i = 0; i <= 48; i++) {
+    const s = sliderToSigma(i / 48);
+    const c = edmCoeffs(s);
+    const x = mapX(s).toFixed(1);
+    pSkip += (i === 0 ? 'M' : 'L') + `${x},${mapY(c.cSkip).toFixed(1)}`;
+    pOut  += (i === 0 ? 'M' : 'L') + `${x},${mapY(c.cOut / SIGMA_DATA).toFixed(1)}`;
+  }
+  const cCur = edmCoeffs(curSigma);
+  const cx = mapX(curSigma).toFixed(1);
+  const cySkip = mapY(cCur.cSkip).toFixed(1);
+  const cyOut  = mapY(cCur.cOut / SIGMA_DATA).toFixed(1);
+  const xData  = mapX(SIGMA_DATA).toFixed(1);
+  return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" style="display:block">
+    <line x1="${padL}" y1="${mapY(0).toFixed(1)}" x2="${w - padR}" y2="${mapY(0).toFixed(1)}" stroke="rgba(148,163,184,0.22)" stroke-width="1"/>
+    <line x1="${xData}" y1="${padT}" x2="${xData}" y2="${h - padB}" stroke="rgba(154,114,172,0.4)" stroke-dasharray="3,3" stroke-width="1"/>
+    <path d="${pSkip}" fill="none" stroke="#58C4DD" stroke-width="2"/>
+    <path d="${pOut}" fill="none" stroke="#F4D348" stroke-width="2"/>
+    <line x1="${cx}" y1="${padT}" x2="${cx}" y2="${h - padB}" stroke="rgba(244,211,72,0.45)" stroke-width="1"/>
+    <circle cx="${cx}" cy="${cySkip}" r="3.8" fill="#58C4DD"/>
+    <circle cx="${cx}" cy="${cyOut}" r="3.8" fill="#F4D348"/>
+    <text x="${padL}" y="13" fill="#58C4DD" font-size="9.5" font-family="Georgia, serif"><tspan font-style="italic">c</tspan><tspan dy="2" font-size="7.5">skip</tspan></text>
+    <text x="${w - padR}" y="13" text-anchor="end" fill="#F4D348" font-size="9.5" font-family="Georgia, serif"><tspan font-style="italic">c</tspan><tspan dy="2" font-size="7.5">out</tspan><tspan dy="-2">/16</tspan></text>
+    <text x="${xData}" y="${h - 6}" text-anchor="middle" fill="#C59CE0" font-size="9" font-family="Georgia, serif"><tspan font-style="italic">&sigma;</tspan><tspan dy="2" font-size="7">data</tspan><tspan dy="-2">=16</tspan></text>
+  </svg>`;
+}
+
+function renderTriangleSvg(preset, ti, tj) {
+  const w = 248, h = 116;
+  const tokI = preset.tokens[ti], tokJ = preset.tokens[tj];
+  const ks = [0, 1, 2, 3].filter(k => k !== ti && k !== tj);
+  const kLabel = ks.map(k => preset.tokens[k].short).join(', ');
+  const isDiag = ti === tj;
+  if (isDiag) {
+    return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" style="display:block">
+      <circle cx="62" cy="82" r="14" fill="rgba(244,211,72,0.18)" stroke="#F4D348" stroke-width="1.8"/>
+      <text x="62" y="86" text-anchor="middle" fill="#F4D348" font-size="11" font-family="monospace" font-weight="700">${tokI.short}</text>
+      <circle cx="186" cy="40" r="13" fill="rgba(88,196,221,0.16)" stroke="#58C4DD" stroke-width="1.5"/>
+      <text x="186" y="44" text-anchor="middle" fill="#58C4DD" font-size="10.5" font-family="monospace">${preset.tokens[ks[0]].short}</text>
+      <line x1="75" y1="76" x2="173" y2="45" stroke="#58C4DD" stroke-width="1.8" stroke-dasharray="4,3"/>
+      <text x="122" y="50" text-anchor="middle" fill="#58C4DD" font-size="10" font-family="Georgia, serif"><tspan font-style="italic">a</tspan><tspan dy="2" font-size="7.5">ik</tspan><tspan dy="-2"> &odot; </tspan><tspan font-style="italic">b</tspan><tspan dy="2" font-size="7.5">ik</tspan></text>
+      <text x="124" y="106" text-anchor="middle" fill="#94A3B8" font-size="10" font-family="sans-serif">Diagonal (i = j): row i = row j (only cyan row)</text>
+    </svg>`;
+  }
+  return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" style="display:block">
+    <line x1="56" y1="84" x2="192" y2="84" stroke="#F4D348" stroke-width="2.4"/>
+    <line x1="56" y1="84" x2="124" y2="26" stroke="#58C4DD" stroke-width="1.9" stroke-dasharray="4,3"/>
+    <line x1="192" y1="84" x2="124" y2="26" stroke="#C59CE0" stroke-width="1.9" stroke-dasharray="4,3"/>
+    <circle cx="56" cy="84" r="14" fill="#131B26" stroke="#58C4DD" stroke-width="1.7"/>
+    <text x="56" y="88" text-anchor="middle" fill="#58C4DD" font-size="10.5" font-family="monospace" font-weight="700">${tokI.short}</text>
+    <circle cx="192" cy="84" r="14" fill="#1B1626" stroke="#C59CE0" stroke-width="1.7"/>
+    <text x="192" y="88" text-anchor="middle" fill="#C59CE0" font-size="10.5" font-family="monospace" font-weight="700">${tokJ.short}</text>
+    <circle cx="124" cy="26" r="13" fill="#151923" stroke="#E2E8F0" stroke-width="1.4"/>
+    <text x="124" y="30" text-anchor="middle" fill="#F1F5F9" font-size="10" font-family="Georgia, serif"><tspan font-style="italic">k</tspan></text>
+    <text x="76" y="48" text-anchor="end" fill="#58C4DD" font-size="10" font-family="Georgia, serif"><tspan font-style="italic">a</tspan><tspan dy="2" font-size="7.5">ik</tspan></text>
+    <text x="172" y="48" text-anchor="start" fill="#C59CE0" font-size="10" font-family="Georgia, serif"><tspan font-style="italic">b</tspan><tspan dy="2" font-size="7.5">jk</tspan></text>
+    <text x="124" y="77" text-anchor="middle" fill="#F4D348" font-size="10.5" font-family="Georgia, serif"><tspan font-style="italic">&Delta;z</tspan><tspan dy="2" font-size="7.5">ij</tspan></text>
+    <text x="124" y="109" text-anchor="middle" fill="#94A3B8" font-size="9.5" font-family="sans-serif">Relay tokens k &isin; {${kLabel}} enforce 3D triangle rule</text>
+  </svg>`;
+}
+
+function renderSwiGLUSvg(preVal) {
+  const w = 216, h = 104, pad = 16;
+  const mapX = x => pad + ((x + 3) / 6) * (w - 2 * pad);
+  const mapY = y => h - pad - ((y + 0.6) / 3.2) * (h - 2 * pad);
+  let path = '';
+  for (let i = 0; i <= 48; i++) {
+    const x = -3 + (i / 48) * 6;
+    path += (i === 0 ? 'M' : 'L') + `${mapX(x).toFixed(1)},${mapY(silu(x)).toFixed(1)}`;
+  }
+  const cx = mapX(clamp(preVal, -3, 3));
+  const cy = mapY(silu(clamp(preVal, -3, 3)));
+  return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" style="display:block">
+    <line x1="${pad}" y1="${mapY(0).toFixed(1)}" x2="${w - pad}" y2="${mapY(0).toFixed(1)}" stroke="rgba(148,163,184,0.22)" stroke-width="1"/>
+    <line x1="${mapX(0).toFixed(1)}" y1="${pad}" x2="${mapX(0).toFixed(1)}" y2="${h - pad}" stroke="rgba(148,163,184,0.22)" stroke-width="1"/>
+    <path d="${path}" fill="none" stroke="#5CD0B3" stroke-width="2"/>
+    <line x1="${cx.toFixed(1)}" y1="${mapY(0).toFixed(1)}" x2="${cx.toFixed(1)}" y2="${cy.toFixed(1)}" stroke="#F4D348" stroke-dasharray="3,3" stroke-width="1.2"/>
+    <circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="4.0" fill="#F4D348"/>
+    <text x="${pad + 4}" y="${pad + 10}" fill="#94A3B8" font-size="10" font-family="Georgia, serif"><tspan font-style="italic">SiLU(x)</tspan></text>
+  </svg>`;
+}
+
+function updateInspector(data) {
+  const sel = state.selection;
+  if (!sel) {
+    inspectPanel.classList.remove('open');
+    topToast.classList.remove('show');
+    return;
+  }
+
+  inspectPanel.classList.add('open');
+  const P = data.preset;
+  topToast.classList.remove('show');
+
+  if (sel.type === 'pair') {
+    const { i, j } = sel;
+    const ti = P.tokens[i], tj = P.tokens[j];
+    const c1 = P.tokAtomIndices[i][ti.centerIdx];
+    const c2 = P.tokAtomIndices[j][tj.centerIdx];
+    const dTrue = vecNorm(vecSub(P.xGt[c1], P.xGt[c2])) * 4.5;
+    const dHat  = vecNorm(vecSub(data.xDenoised[c1], data.xDenoised[c2])) * 4.5;
+
+    panelTitle.innerHTML =
+      `<span class="c-blue">Pairformer 2D Pair Cell (<span class="math"><i>i</i>=${ti.label}, <i>j</i>=${tj.label}</span>)</span>` +
+      `<span class="ref-pill paper">Alg. 12–15 &amp; 17 (48 blocks, <span class="math"><i>c</i><sub><i>z</i></sub>=128</span>)</span>` +
+      `<span class="ref-pill">evoformer.py :: PairFormerIteration</span>`;
+
+    const kRows = data.triContrib[i][j];
+    panelBody.innerHTML = `<div class="inspect-grid">
+      <div class="ibox">
+        <div class="ibox-label">
+          <span>2D Pair Representation <span class="math c-blue"><b><i>z</i></b><sub><i>ij</i></sub></span> (Hover cell)</span>
+          <span class="mono c-yellow">b=${fmt(data.pairBias[i][j], 2)}</span>
+        </div>
+        ${renderMatrixHTML(data.zNorm, true)}
+      </div>
+      <div class="ibox">
+        <div class="ibox-label">
+          <span>Triangle Update: <span class="c-blue">row <i>i</i></span> &odot; <span class="c-purple">row <i>j</i></span> &rarr; <span class="c-yellow">(<i>i,j</i>)</span></span>
+        </div>
+        ${renderTriangleSvg(P, i, j)}
+      </div>
+      <div class="ibox">
+        <div class="ibox-label"><span>Pair Geometry &amp; Conditioning Role</span></div>
+        <div class="kv-row"><span>Token Pair</span><span class="mono c-blue">${ti.label} &harr; ${tj.label}</span></div>
+        <div class="kv-row"><span>Same Chain?</span><span class="c-teal">${ti.chain === tj.chain ? 'Intra-chain' : 'Inter-chain Interface'}</span></div>
+        <div class="kv-row"><span>3D Center Dist (True / Pred)</span><span class="mono c-green">${dTrue.toFixed(1)} / ${dHat.toFixed(1)} Å</span></div>
+        <div class="kv-row"><span>Pair Bias <span class="math"><i>b</i><sub><i>ij</i></sub></span></span><span class="mono c-yellow">${fmt(data.pairBias[i][j], 3)}</span></div>
+      </div>
+    </div>`;
+  } else if (sel.type === 'pf_tok' || sel.type === 'input_tok') {
+    const t = sel.idx;
+    const tk = P.tokens[t];
+    const mod = MODALITY_META[tk.modality];
+    panelTitle.innerHTML =
+      `<span class="c-teal">Pairformer Single Token #${t + 1} (${tk.label} · ${mod.label})</span>` +
+      `<span class="ref-pill paper">Alg. 17 &amp; 24 (AttentionPairBias, <span class="math"><i>c</i><sub><i>s</i></sub>=384</span>)</span>` +
+      `<span class="ref-pill">evoformer.py :: attention_pair_bias</span>`;
+
+    panelBody.innerHTML = `<div class="inspect-grid">
+      <div class="ibox">
+        <div class="ibox-label">
+          <span>Attention Logits: <span class="math"><i>q</i>&middot;<i>k</i>/&radic;<i>d</i></span> + <span class="math c-blue"><i>b</i><sub><i>ij</i></sub></span> &rarr; Softmax</span>
+        </div>
+        ${renderMatrixHTML([data.pfRawDots[t], data.pairBias[t], data.pfAttn[t]], true, v => `rgba(244,211,72,${0.08 + clamp(Math.abs(v), 0, 1) * 0.36})`)}
+      </div>
+      <div class="ibox">
+        <div class="ibox-label"><span>Unified Tokenization Rule</span><span style="color:${mod.color}">${mod.label}</span></div>
+        <div class="kv-row"><span>AF3 Token Granularity</span><span class="c-yellow">${mod.rule}</span></div>
+        <div class="kv-row"><span>Atoms in Token</span><span class="mono c-teal">${P.tokAtomIndices[t].length} heavy atoms</span></div>
+        <div class="kv-row"><span>Loss Entity Weight</span><span class="mono c-blue">&alpha; = ${mod.lossW}</span></div>
+        <div class="kv-row"><span>Single Vector <span class="math"><b><i>s</i></b><sub>${t + 1}</sub></span></span><span class="mono">[${data.sTrunk[t].map(v => fmt(v, 2)).join(', ')}]</span></div>
+      </div>
+      <div class="ibox">
+        <div class="ibox-label"><span>SwiGLU Transition (Alg. 11)</span><span class="mono c-yellow">${fmt(data.pfGatePre[t][0], 2)}</span></div>
+        ${renderSwiGLUSvg(data.pfGatePre[t][0])}
+      </div>
+    </div>`;
+  } else if (sel.type === 'msa') {
+    panelTitle.innerHTML =
+      `<span class="c-blue">Lightweight MSA Module (4 Blocks · <span class="math"><i>c</i><sub><i>m</i></sub> = 64</span>)</span>` +
+      `<span class="ref-pill paper">Alg. 8–10 (OuterProductMean &rarr; Discard MSA)</span>` +
+      `<span class="ref-pill">evoformer.py :: msa_module</span>`;
+    const msaMat = P.msaFeats.map(row => row.map(v => v[0]));
+    const opmMat = data.zMsaDelta.map(row => row.map(v => v[0]));
+    panelBody.innerHTML = `<div class="inspect-grid">
+      <div class="ibox">
+        <div class="ibox-label"><span>MSA Input Track (<span class="mono">${P.msaSeqs[0]}</span>)</span></div>
+        ${renderMatrixHTML(msaMat)}
+      </div>
+      <div class="ibox">
+        <div class="ibox-label"><span>OuterProductMean <span class="math c-blue">&Delta;<b><i>z</i></b><sub>msa</sub></span> (Alg. 9)</span></div>
+        ${renderMatrixHTML(opmMat)}
+      </div>
+      <div class="ibox">
+        <div class="ibox-label"><span>Key Shift vs. AlphaFold 2</span></div>
+        <div class="kv-row"><span>AF2 Evoformer</span><span class="c-muted">48 blocks (MSA + Pair)</span></div>
+        <div class="kv-row"><span>AF3 MSA Module</span><span class="c-yellow">4 blocks only (<span class="math"><i>c</i><sub><i>m</i></sub>=64</span>)</span></div>
+        <div class="kv-row"><span>After MSA Module</span><span class="c-teal">MSA discarded; Pairformer runs 48&times;</span></div>
+      </div>
+    </div>`;
+  } else if (sel.type === 'template') {
+    panelTitle.innerHTML =
+      `<span class="c-purple">Template Pair Embedder (2 Blocks)</span>` +
+      `<span class="ref-pill paper">Alg. 16 (TemplateEmbedder)</span>` +
+      `<span class="ref-pill">template_modules.py :: TemplateEmbedding</span>`;
+    panelBody.innerHTML = `<div class="inspect-grid two-col">
+      <div class="ibox">
+        <div class="ibox-label"><span>Template Pairwise Distogram (Å · 0 = masked across chains)</span></div>
+        ${renderMatrixHTML(P.tplDist, false, v => v > 0 ? `rgba(154,114,172,${0.15 + clamp(v / 10, 0, 0.5)})` : 'rgba(100,116,139,0.08)', 1)}
+      </div>
+      <div class="ibox">
+        <div class="ibox-label"><span>How Templates Enter AF3</span></div>
+        <div class="kv-row"><span>Input Features</span><span class="c-purple">Distogram + Unit Vectors + Backbone Mask</span></div>
+        <div class="kv-row"><span>Cross-Chain Mask</span><span class="c-teal">Intra-chain only (no complex leakage)</span></div>
+        <div class="kv-row"><span>Output Injection</span><span class="mono c-blue">z &larr; z + TemplateEmbedder(z)</span></div>
+      </div>
+    </div>`;
+  } else if (sel.type === 'recycle') {
+    topToast.textContent = 'Trunk Recycling: Previous (s, z) feed back into Pairformer (4 cycles in train, 10 in inference)';
+    topToast.classList.add('show');
+    panelTitle.innerHTML =
+      `<span class="c-blue">Iterative Trunk Recycling (MainInference Loop)</span>` +
+      `<span class="ref-pill paper">Alg. 1 (<span class="math"><i>N</i><sub>cycle</sub></span> = 4 train / 10 infer)</span>` +
+      `<span class="ref-pill">model.py :: num_recycles</span>`;
+    panelBody.innerHTML = `<div class="inspect-grid two-col">
+      <div class="ibox">
+        <div class="ibox-label"><span>Residual Update per Cycle</span></div>
+        <div class="kv-row"><span>Pair Injection</span><span class="math c-blue"><b><i>z</i></b> &larr; <b><i>z</i></b><sub>init</sub> + Linear(LN(<b><i>z</i></b><sub>prev</sub>))</span></div>
+        <div class="kv-row"><span>Single Injection</span><span class="math c-teal"><b><i>s</i></b> &larr; <b><i>s</i></b><sub>init</sub> + Linear(LN(<b><i>s</i></b><sub>prev</sub>))</span></div>
+        <div class="kv-row"><span>Training Gradients</span><span class="c-red">stop_gradient on cycles 1..N&minus;1</span></div>
+      </div>
+      <div class="ibox">
+        <div class="ibox-label"><span>Simulated Convergence <span class="math">||&Delta;<b><i>z</i></b><sup>(c)</sup>||</span></span></div>
+        ${data.recycleDeltas.map((d, idx) => `
+          <div class="kv-row">
+            <span>Cycle #${idx + 1}</span>
+            <span><span class="bar-track"><span class="bar-fill" style="width:${(d * 100).toFixed(0)}%;background:#58C4DD"></span></span><span class="mono c-blue">${d.toFixed(2)}</span></span>
+          </div>`).join('')}
+      </div>
+    </div>`;
+  } else if (sel.type === 'atom') {
+    const i = sel.idx;
+    const m = P.atoms[i];
+    const mod = MODALITY_META[m.modality];
+    const stageName = sel.stage === 'enc' ? 'AtomAttentionEncoder (3×)' : 'AtomAttentionDecoder (3×)';
+    panelTitle.innerHTML =
+      `<span class="c-teal">${stageName} · Atom #${i + 1} (${m.tokLabel}-${m.name})</span>` +
+      `<span class="ref-pill paper">Alg. 5–7 (32×128 Local Atom Attention)</span>` +
+      `<span class="ref-pill">atom_cross_attention.py :: AtomCrossAtt</span>`;
+
+    panelBody.innerHTML = `<div class="inspect-grid">
+      <div class="ibox">
+        <div class="ibox-label"><span>Noisy <span class="math c-teal"><b><i>x</i></b><sub><i>&sigma;</i></sub></span> vs Scaled Input <span class="math c-blue"><i>c</i><sub>in</sub><b><i>x</i></b><sub><i>&sigma;</i></sub></span></span></div>
+        ${renderMatrixHTML([data.xNoisy[i], data.xScaledIn[i]])}
+      </div>
+      <div class="ibox">
+        <div class="ibox-label"><span>EDM Output <span class="math c-green"><span class="mhat"><b><i>x</i></b></span><sub>0</sub></span> vs Crystal <span class="math"><b><i>x</i></b><sub>gt</sub></span></span></div>
+        ${renderMatrixHTML([data.xDenoised[i], P.xGt[i]])}
+      </div>
+      <div class="ibox">
+        <div class="ibox-label"><span>Local Atom Window &amp; Role</span></div>
+        <div class="kv-row"><span>Modality / Rule</span><span style="color:${mod.color}">${mod.label} (${mod.rule})</span></div>
+        <div class="kv-row"><span>Sparse Window</span><span class="mono c-yellow">32 Q &times; 128 K atoms</span></div>
+        <div class="kv-row"><span>Atom Skip <span class="math"><b><i>q</i></b><sub>skip</sub></span></span><span class="mono">[${data.atomEnc[i].map(v => fmt(v, 2)).join(', ')}]</span></div>
+      </div>
+    </div>`;
+  } else if (sel.type === 'diff_tok') {
+    const t = sel.idx;
+    const tk = P.tokens[t];
+    panelTitle.innerHTML =
+      `<span class="c-yellow">DiffusionTransformer · Token #${t + 1} (${tk.label})</span>` +
+      `<span class="ref-pill paper">Alg. 23–26 (24 blocks, <span class="math"><i>c</i><sub>token</sub>=768</span>)</span>` +
+      `<span class="ref-pill">diffusion_transformer.py</span>`;
+    panelBody.innerHTML = `<div class="inspect-grid">
+      <div class="ibox">
+        <div class="ibox-label"><span>Pair-Biased Attention Row (<span class="math c-blue"><b><i>z</i></b><sub>trunk</sub></span> bias)</span><span class="c-yellow">Hover cell</span></div>
+        ${renderMatrixHTML([data.dtAttn[t]], true, v => `rgba(244,211,72,${0.08 + v * 0.44})`)}
+        <div style="margin-top:8px;font-size:11px;color:var(--muted)">Global token-level reasoning over all ${NT} tokens before broadcasting back to ${data.nAtoms} atoms.</div>
+      </div>
+      <div class="ibox">
+        <div class="ibox-label"><span>AdaLN-Zero(<span class="math c-purple"><i>&sigma;</i>=${fmtSigma(state.sigma)}</span>)</span><span class="math"><i>&gamma;, &beta;, &alpha;</i></span></div>
+        ${renderMatrixHTML([data.adaln.gamma, data.adaln.beta, data.adaln.alpha])}
+      </div>
+      <div class="ibox">
+        <div class="ibox-label"><span>Conditioned SwiGLU (Alg. 25)</span><span class="mono c-yellow">${fmt(data.dtGatePre[t][0], 2)}</span></div>
+        ${renderSwiGLUSvg(data.dtGatePre[t][0])}
+      </div>
+    </div>`;
+  } else if ((sel.type === 'shared' && sel.kind === 'adaln') || sel.type === 'edm') {
+    topToast.textContent = 'EDM Preconditioning (σ = 16 Å scale): Single Fourier noise embedding modulates all 3 Diffusion stages & fuses skip + denoiser';
+    topToast.classList.add('show');
+    panelTitle.innerHTML =
+      `<span class="c-yellow">EDM Preconditioning &amp; Shared AdaLN(<span class="math"><i>&sigma;</i></span>)</span>` +
+      `<span class="ref-pill paper">Alg. 20–22 (<span class="math"><i>&sigma;</i><sub>data</sub> = 16 Å</span>)</span>` +
+      `<span class="ref-pill">diffusion_head.py :: denoise_net</span>`;
+    const c = data.edm;
+    panelBody.innerHTML = `<div class="inspect-grid">
+      <div class="ibox">
+        <div class="ibox-label"><span>Live EDM Scalers at <span class="math c-purple"><i>&sigma;</i> = ${fmtSigma(state.sigma)}</span></span></div>
+        <div class="kv-row"><span><span class="math c-blue"><i>c</i><sub>skip</sub> = 16<sup>2</sup>/(<i>&sigma;</i><sup>2</sup>+16<sup>2</sup>)</span></span><span class="mono c-blue">${c.cSkip.toFixed(4)}</span></div>
+        <div class="kv-row"><span><span class="math c-yellow"><i>c</i><sub>out</sub> = 16<i>&sigma;</i>/&radic;(<i>&sigma;</i><sup>2</sup>+16<sup>2</sup>)</span></span><span class="mono c-yellow">${c.cOut.toFixed(3)} Å</span></div>
+        <div class="kv-row"><span><span class="math c-teal"><i>c</i><sub>in</sub> = 1/&radic;(<i>&sigma;</i><sup>2</sup>+16<sup>2</sup>)</span></span><span class="mono c-teal">${c.cIn.toFixed(4)}</span></div>
+        <div class="kv-row"><span><span class="math c-purple"><i>c</i><sub>noise</sub> = &frac14; ln(<i>&sigma;</i>/16)</span></span><span class="mono c-purple">${fmt(c.cNoise, 3)}</span></div>
+      </div>
+      <div class="ibox">
+        <div class="ibox-label"><span>Skip vs. Denoiser Crossover</span><span class="c-purple">Drag &sigma; slider!</span></div>
+        ${renderEdmCurveSvg(state.sigma)}
+      </div>
+      <div class="ibox">
+        <div class="ibox-label"><span>Shared AdaLN(<span class="math"><i>&sigma;</i></span>) Modulation [<span class="math"><i>&gamma;, &beta;, &alpha;</i></span>]</span></div>
+        ${renderMatrixHTML([data.adaln.gamma, data.adaln.beta, data.adaln.alpha])}
+      </div>
+    </div>`;
+  } else if (sel.type === 'confidence') {
+    panelTitle.innerHTML =
+      `<span class="c-green">Confidence Head (4 Pairformer Blocks · stop_gradient)</span>` +
+      `<span class="ref-pill paper">Alg. 31 (pLDDT, PAE, pTM, ipTM)</span>` +
+      `<span class="ref-pill">confidence_head.py &amp; confidences.py</span>`;
+    panelBody.innerHTML = `<div class="inspect-grid">
+      <div class="ibox">
+        <div class="ibox-label"><span>4&times;4 Predicted Aligned Error (PAE, Å)</span><span class="c-green">Lower = better</span></div>
+        ${renderMatrixHTML(data.pae, false, v => `rgba(131,193,103,${clamp(0.45 - v * 0.045, 0.06, 0.45)})`, 1)}
+      </div>
+      <div class="ibox">
+        <div class="ibox-label"><span>Per-Token pLDDT (0–100)</span></div>
+        ${P.tokens.map((tk, idx) => `
+          <div class="kv-row">
+            <span style="color:${MODALITY_META[tk.modality].color}">${tk.label}</span>
+            <span><span class="bar-track"><span class="bar-fill" style="width:${data.plddt[idx].toFixed(0)}%;background:#83C167"></span></span><span class="mono c-green">${data.plddt[idx].toFixed(1)}</span></span>
+          </div>`).join('')}
+      </div>
+      <div class="ibox">
+        <div class="ibox-label"><span>Complex Ranking Score</span></div>
+        <div class="kv-row"><span>ipTM (Interface)</span><span class="mono c-yellow">${data.iptm.toFixed(3)}</span></div>
+        <div class="kv-row"><span>pTM (Global Fold)</span><span class="mono c-teal">${data.ptm.toFixed(3)}</span></div>
+        <div class="kv-row"><span>0.8 ipTM + 0.2 pTM</span><span class="mono c-green">${data.rankingScore.toFixed(3)}</span></div>
+        <div class="kv-row"><span>Gradient Isolation</span><span class="c-red">stop_gradient(s, z, x̂<sub>0</sub>)</span></div>
+      </div>
+    </div>`;
+  } else if (sel.type === 'tr_trunk' || sel.type === 'tr_dist') {
+    panelTitle.innerHTML =
+      `<span class="c-blue">Trunk Training &amp; Auxiliary Distogram Head</span>` +
+      `<span class="ref-pill paper">Paper §4.3 · <span class="math"><i>&alpha;</i><sub>dist</sub> = 0.03</span></span>` +
+      `<span class="ref-pill">evoformer.py &amp; distogram_head.py</span>`;
+    panelBody.innerHTML = `<div class="inspect-grid two-col">
+      <div class="ibox">
+        <div class="ibox-label"><span>Why Both Diffusion &amp; Distogram Supervise Pairformer</span></div>
+        <div class="kv-row"><span>Main Gradient Source</span><span class="c-yellow">48&times; Diffusion Loss &rarr; (<span class="math"><b><i>s</i></b>, <b><i>z</i></b></span>)</span></div>
+        <div class="kv-row"><span>Distogram Head</span><span class="c-blue">64 distance bins (2–22 Å) on <span class="math"><b><i>z</i></b><sub><i>ij</i></sub></span></span></div>
+        <div class="kv-row"><span>Recycling Gradients</span><span class="c-teal">Backprop through final cycle only</span></div>
+      </div>
+      <div class="ibox">
+        <div class="ibox-label"><span>Live Pair Matrix <span class="math c-blue"><b><i>z</i></b><sub>trunk</sub></span></span></div>
+        ${renderMatrixHTML(data.zNorm)}
+      </div>
+    </div>`;
+  } else if (sel.type === 'tr_batch' || sel.type === 'tr_diff') {
+    panelTitle.innerHTML =
+      `<span class="c-purple">Parallel 48&times; Diffusion Training &amp; Random Augmentation</span>` +
+      `<span class="ref-pill paper">Paper §4.3.1 · Alg. 19–20</span>` +
+      `<span class="ref-pill">diffusion_head.py</span>`;
+    panelBody.innerHTML = `<div class="inspect-grid">
+      <div class="ibox">
+        <div class="ibox-label"><span>EDM Noise Sampling &amp; Loss Weight</span></div>
+        <div class="kv-row"><span>Log-Normal Prior</span><span class="mono c-purple">ln(σ/16) ~ N(-1.2, 1.5²)</span></div>
+        <div class="kv-row"><span>Batch Amortization</span><span class="c-yellow">48 noisy <span class="math"><b><i>x</i></b><sub><i>&sigma;</i></sub></span> per 1 Trunk pass</span></div>
+        <div class="kv-row"><span>EDM Weight w(σ)</span><span class="mono c-teal">${data.edm.lossW.toFixed(3)}</span></div>
+        <div class="kv-row"><span>Augmentation</span><span class="c-green">Random SO(3) rot + trans</span></div>
+      </div>
+      <div class="ibox">
+        <div class="ibox-label"><span>EDM Preconditioning Curve</span></div>
+        ${renderEdmCurveSvg(state.sigma)}
+      </div>
+      <div class="ibox">
+        <div class="ibox-label"><span>Why No Equivariant Layers?</span></div>
+        <div class="kv-row"><span>AF2 IPA</span><span class="c-muted">Strict SE(3) frames</span></div>
+        <div class="kv-row"><span>AF3 Diffusion</span><span class="c-yellow">Plain Cartesian coords + Aug</span></div>
+        <div class="kv-row"><span>Advantage</span><span class="c-green">Arbitrary ligands, ions &amp; DNA</span></div>
+      </div>
+    </div>`;
+  } else if (sel.type === 'tr_loss') {
+    panelTitle.innerHTML =
+      `<span class="c-red">Diffusion Loss: WeightedRigidAlign + Entity MSE + SmoothLDDT</span>` +
+      `<span class="ref-pill paper">Alg. 27–28 · <span class="math"><i>&alpha;</i><sub>diff</sub> = 4.0</span></span>` +
+      `<span class="ref-pill">diffusion_head.py</span>`;
+    panelBody.innerHTML = `<div class="inspect-grid">
+      <div class="ibox">
+        <div class="ibox-label"><span>Entity-Specific Atom Weights (Paper §4.3.1)</span></div>
+        <div class="kv-row"><span>Protein atoms</span><span class="mono c-teal">w = 1.0</span></div>
+        <div class="kv-row"><span>DNA / RNA nucleotides</span><span class="mono c-purple">w = 1 + 5 = 6.0</span></div>
+        <div class="kv-row"><span>Small-molecule Ligands</span><span class="mono c-yellow">w = 1 + 10 = 11.0</span></div>
+        <div class="kv-row"><span>Rigid Alignment (Alg. 28)</span><span class="c-red">Kabsch w/ stop_gradient</span></div>
+      </div>
+      <div class="ibox">
+        <div class="ibox-label"><span>Live Objective Breakdown</span></div>
+        <div class="kv-row"><span>EDM-Weighted MSE</span><span class="mono c-yellow">${(data.edm.lossW * data.mseLoss).toFixed(4)}</span></div>
+        <div class="kv-row"><span>SmoothLDDT (0.5/1/2/4 Å)</span><span class="mono c-teal">${(data.smoothLddt * 100).toFixed(1)}%</span></div>
+        <div class="kv-row"><span>Distogram (0.03&times;)</span><span class="mono c-blue">${(0.03 * data.distLoss).toFixed(4)}</span></div>
+        <div class="kv-row"><span>Total Loss <span class="math c-red"><i>&Lscr;</i></span></span><span class="mono c-red">${data.totalLoss.toFixed(3)}</span></div>
+      </div>
+      <div class="ibox">
+        <div class="ibox-label"><span>Fine-Tuning Bond Loss</span></div>
+        <div class="kv-row"><span>Initial Training</span><span class="math c-muted"><i>&alpha;</i><sub>bond</sub> = 0</span></div>
+        <div class="kv-row"><span>Fine-Tuning Stage</span><span class="math c-green"><i>&alpha;</i><sub>bond</sub> = 1</span></div>
+        <div class="kv-row"><span>Cross-Link Geometry</span><span class="c-teal">Preserves covalent stereochem</span></div>
+      </div>
+    </div>`;
+  } else if (sel.type === 'tr_sg') {
+    panelTitle.innerHTML =
+      `<span class="c-red">stop_gradient Barrier &amp; 20-Step Confidence Mini-Rollout</span>` +
+      `<span class="ref-pill paper">Paper §4.3.2 &amp; Alg. 31</span>` +
+      `<span class="ref-pill">confidence_head.py</span>`;
+    panelBody.innerHTML = `<div class="inspect-grid two-col">
+      <div class="ibox">
+        <div class="ibox-label"><span>Why Mini-Rollout (20 Steps)?</span></div>
+        <div class="kv-row"><span>Problem</span><span class="c-muted">Single-step x̂<sub>0</sub> differs from 200-step samples</span></div>
+        <div class="kv-row"><span>AF3 Solution</span><span class="c-purple">Run 20-step no-grad rollout during training</span></div>
+        <div class="kv-row"><span>Supervised Heads</span><span class="c-green">pLDDT + PAE + PDE + Experimentally Resolved</span></div>
+      </div>
+      <div class="ibox">
+        <div class="ibox-label"><span>Why &oslash; stop_gradient Is Mandatory</span></div>
+        <div class="kv-row"><span>Blocked Path</span><span class="c-red">No <span class="math">&nabla;<i>&Lscr;</i><sub>conf</sub></span> enters Pairformer or Diffusion</span></div>
+        <div class="kv-row"><span>Prevents</span><span class="c-yellow">Confidence loss biasing coordinate accuracy</span></div>
+        <div class="kv-row"><span>Loss Scale</span><span class="math c-green"><i>&alpha;</i><sub>conf</sub> = 10<sup>&minus;4</sup></span></div>
+      </div>
+    </div>`;
+  } else if (sel.type === 'shared' && sel.kind === 'ftheta') {
+    topToast.textContent = 'Inference Weight Sharing: All 200 reverse EDM steps call the exact same DiffusionModule with cached (s, z)';
+    topToast.classList.add('show');
+    panelTitle.innerHTML =
+      `<span class="c-yellow">Shared EDM Diffusion Sampler · SampleDiffusion (200 Steps)</span>` +
+      `<span class="ref-pill paper">Alg. 18–19 (Stochastic Churn + Random Aug)</span>` +
+      `<span class="ref-pill">diffusion_head.py :: sample_diffusion</span>`;
+    panelBody.innerHTML = `<div class="inspect-grid">
+      <div class="ibox">
+        <div class="ibox-label"><span>Exact Paper &amp; Code Hyperparameters</span></div>
+        <div class="kv-row"><span>Steps (<span class="math"><i>N</i><sub>step</sub></span>)</span><span class="mono c-yellow">200 (σ: 160 &rarr; 0.0004 Å)</span></div>
+        <div class="kv-row"><span>Churn Rate (&gamma;<sub>0</sub> / &gamma;<sub>min</sub>)</span><span class="mono c-purple">0.8 / 1.0</span></div>
+        <div class="kv-row"><span>Noise Scale (&lambda;)</span><span class="mono c-teal">1.003</span></div>
+        <div class="kv-row"><span>Step Scale (&eta;)</span><span class="mono c-green">1.5 (amplifies Euler step)</span></div>
+      </div>
+      <div class="ibox">
+        <div class="ibox-label"><span>Per-Step Algorithm 18 Loop</span></div>
+        <div class="kv-row"><span>1. Random Aug</span><span class="c-purple">Centre + random SO(3) rot</span></div>
+        <div class="kv-row"><span>2. Churn</span><span class="mono c-blue">t̂ = t(1+&gamma;), x̂ = x + &lambda;&radic;(t̂²&minus;t²)&epsilon;</span></div>
+        <div class="kv-row"><span>3. Denoise</span><span class="mono c-yellow">x̂<sub>0</sub> = f<sub>&theta;</sub>(x̂, t̂, s, z)</span></div>
+        <div class="kv-row"><span>4. Euler</span><span class="mono c-green">x &larr; x̂ + &eta;(t<sub>next</sub>&minus;t̂)(x̂&minus;x̂<sub>0</sub>)/t̂</span></div>
+      </div>
+      <div class="ibox">
+        <div class="ibox-label"><span>EDM Preconditioning Curve</span></div>
+        ${renderEdmCurveSvg(state.sigma)}
+      </div>
+    </div>`;
+  } else if (sel.type === 'inf_trunk') {
+    panelTitle.innerHTML =
+      `<span class="c-blue">Cached Pairformer Trunk · Computed Once per Complex</span>` +
+      `<span class="ref-pill paper">Alg. 1 (<span class="math"><i>N</i><sub>cycle</sub> = 10</span> recycles)</span>` +
+      `<span class="ref-pill">model.py :: Model.__call__</span>`;
+    panelBody.innerHTML = `<div class="inspect-grid two-col">
+      <div class="ibox">
+        <div class="ibox-label"><span>Why Multi-Sample Co-Folding Is Fast</span></div>
+        <div class="kv-row"><span>Heavy Trunk (48&times; PF)</span><span class="c-blue">Executed 1&times; (10 recycles)</span></div>
+        <div class="kv-row"><span>Cached Tensors</span><span class="math c-teal"><b><i>s</i></b><sub>trunk</sub> (384d), <b><i>z</i></b><sub>trunk</sub> (128d)</span></div>
+        <div class="kv-row"><span>Diffusion Rollouts</span><span class="c-yellow">5 seeds &times; 200 steps reuse (s, z)</span></div>
+      </div>
+      <div class="ibox">
+        <div class="ibox-label"><span>Cached Pair Matrix <span class="math c-blue"><b><i>z</i></b><sub>trunk</sub></span></span></div>
+        ${renderMatrixHTML(data.zNorm)}
+      </div>
+    </div>`;
+  }
+
+  panelBody.querySelectorAll('.mat-cell.hoverable').forEach(el => {
+    el.addEventListener('mouseenter', () => {
+      state.hoverCell = { r: +el.dataset.r, c: +el.dataset.c };
+      el.classList.add('hl');
+    });
+    el.addEventListener('mouseleave', () => {
+      state.hoverCell = null;
+      el.classList.remove('hl');
+    });
+  });
+}
+
+// ============================================================================
+// 9. MAIN LOOP, EVENTS & DETERMINISTIC VERIFICATION HOOK
+// ============================================================================
+let lastInspectorKey = '';
+
+function renderFrame(now) {
+  const dt = Math.min(0.05, (now - lastFrame) / 1000);
+  lastFrame = now;
+
+  if (state.playing) {
+    state.pulseTime += dt;
+    state.orbitAngle += dt * 0.28;
+    if (state.mode === 'infer') {
+      // Smoothly sweep σ downward from 160 Å -> 0.02 Å in reverse diffusion order!
+      const sCur = sigmaToSlider(state.sigma);
+      const sNext = sCur - dt * 0.14;
+      state.sigma = sliderToSigma(sNext < 0 ? 1.0 : sNext);
+      syncSigmaUI();
+    }
+  }
+
+  ctx.clearRect(0, 0, VW, VH);
+
+  const data = runAlphaFold3(state.presetIdx, state.sigma);
+  if (state.mode === 'arch') renderArchView(VW, VH, data);
+  else if (state.mode === 'train') renderTrainView(VW, VH, data);
+  else renderInferView(VW, VH, data);
+
+  const key = JSON.stringify({ m: state.mode, p: state.presetIdx, s: state.sigma.toFixed(3), sel: state.selection });
+  if (key !== lastInspectorKey) {
+    lastInspectorKey = key;
+    updateInspector(data);
+  }
+
+  requestAnimationFrame(renderFrame);
+}
+
+function hitTest(mx, my) {
+  for (let i = hitRegions.length - 1; i >= 0; i--) {
+    const r = hitRegions[i];
+    if (r.type === 'circle') {
+      if ((mx - r.x) ** 2 + (my - r.y) ** 2 <= r.r * r.r) return r.data;
+    } else if (r.type === 'rect') {
+      if (mx >= r.x && mx <= r.x + r.w && my >= r.y && my <= r.y + r.h) return r.data;
+    }
+  }
+  return null;
+}
+
+canvas.addEventListener('mousemove', e => {
+  const rect = canvas.getBoundingClientRect();
+  const hit = hitTest((e.clientX - rect.left) / viewScaleX, (e.clientY - rect.top) / viewScaleY);
+  canvas.style.cursor = hit ? 'pointer' : 'default';
+});
+
+canvas.addEventListener('click', e => {
+  const rect = canvas.getBoundingClientRect();
+  const hit = hitTest((e.clientX - rect.left) / viewScaleX, (e.clientY - rect.top) / viewScaleY);
+  state.hoverCell = null;
+  if (!hit) state.selection = null;
+  else if (JSON.stringify(hit) === JSON.stringify(state.selection)) state.selection = null;
+  else state.selection = hit;
+  lastInspectorKey = '';
+});
+
+document.getElementById('btnClose').addEventListener('click', () => {
+  state.selection = null; state.hoverCell = null; lastInspectorKey = '';
+});
+
+window.addEventListener('keydown', e => {
+  if (e.key === 'Escape') {
+    state.selection = null; state.hoverCell = null; lastInspectorKey = '';
+  }
+});
+
+document.querySelectorAll('#modeTabs button').forEach(btn => {
+  btn.addEventListener('click', () => {
+    state.mode = btn.dataset.mode;
+    state.selection = null;
+    state.hoverCell = null;
+    document.querySelectorAll('#modeTabs button').forEach(b => b.classList.toggle('active', b === btn));
+    updateTopEquation();
+    lastInspectorKey = '';
+  });
+});
+
+sigmaSlider.addEventListener('input', () => {
+  state.sigma = sliderToSigma(parseFloat(sigmaSlider.value));
+  sigmaVal.textContent = fmtSigma(state.sigma);
+  lastInspectorKey = '';
+});
+
+btnPreset.addEventListener('click', () => {
+  state.presetIdx = (state.presetIdx + 1) % PRESETS.length;
+  btnPreset.textContent = `Complex: ${PRESETS[state.presetIdx].name}`;
+  lastInspectorKey = '';
+});
+
+btnPlay.addEventListener('click', () => {
+  state.playing = !state.playing;
+  btnPlay.textContent = state.playing ? 'Pause' : 'Play';
+});
+
+window.setAppState = function(patch = {}) {
+  if (patch.mode !== undefined) {
+    state.mode = patch.mode;
+    document.querySelectorAll('#modeTabs button').forEach(b => b.classList.toggle('active', b.dataset.mode === state.mode));
+    updateTopEquation();
+  }
+  if (patch.preset !== undefined) {
+    state.presetIdx = patch.preset % PRESETS.length;
+    btnPreset.textContent = `Complex: ${PRESETS[state.presetIdx].name}`;
+  }
+  if (patch.sigma !== undefined) {
+    state.sigma = clamp(patch.sigma, SIGMA_MIN, SIGMA_MAX);
+    syncSigmaUI();
+  }
+  if (patch.playing !== undefined) {
+    state.playing = !!patch.playing;
+    btnPlay.textContent = state.playing ? 'Pause' : 'Play';
+  }
+  if (patch.orbitAngle !== undefined) state.orbitAngle = patch.orbitAngle;
+  if (patch.selection !== undefined) state.selection = patch.selection;
+  lastInspectorKey = '';
+  resizeCanvas();
+  ctx.clearRect(0, 0, VW, VH);
+  const data = runAlphaFold3(state.presetIdx, state.sigma);
+  if (state.mode === 'arch') renderArchView(VW, VH, data);
+  else if (state.mode === 'train') renderTrainView(VW, VH, data);
+  else renderInferView(VW, VH, data);
+  updateInspector(data);
+};
+
+updateTopEquation();
+requestAnimationFrame(renderFrame);
+</script>
+</body>
+</html>
