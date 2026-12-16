@@ -1,0 +1,2128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AlphaProtein Novo · Visual Atlas</title>
+<style>
+  :root {
+    --bg: #0B0D11;
+    --bg-panel: rgba(16, 20, 28, 0.96);
+    --grid: #141923;
+    --border: rgba(148, 163, 184, 0.18);
+    --ink: #F1F5F9;
+    --ink-dim: #94A3B8;
+    --muted: #64748B;
+
+    /* Authentic 3Blue1Brown (Manim) Semantic Palette */
+    --blue: #58C4DD;     /* Catalytic Motif M & AF3 Oracle */
+    --teal: #5CD0B3;     /* 3D Structure Coords x_t & Backbone B */
+    --yellow: #F4D348;   /* Sequence Ensemble (MR/MPD) & Active Focal Highlights */
+    --red: #FC6255;      /* Inactive / Rejected / Gradients & Losses */
+    --green: #83C167;    /* Functional Basin & Confirmed Active Enzymes */
+    --purple: #C59CE0;   /* Masked Discrete Sequence s_t & Partial Diffusion */
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    min-height: 100vh;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
+  }
+
+  /* Computer Modern / LaTeX Math Typography */
+  .math {
+    font-family: "Latin Modern Math", "Computer Modern Serif", "STIX Two Math", "Cambria Math", "Times New Roman", Georgia, serif;
+    letter-spacing: 0.01em;
+  }
+  .math i { font-style: italic; }
+  .math sub { font-size: 0.68em; vertical-align: -0.24em; margin-left: 0.02em; }
+  .math sup { font-size: 0.68em; vertical-align: 0.44em; }
+  .mhat {
+    position: relative;
+    display: inline-block;
+  }
+  .mhat::before {
+    content: "\02C6";
+    position: absolute;
+    top: -0.26em;
+    left: 55%;
+    transform: translateX(-50%);
+    font-style: normal;
+    font-size: 0.9em;
+    line-height: 1;
+    pointer-events: none;
+  }
+  .mono {
+    font-family: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .app {
+    min-height: 100vh;
+    max-width: 1240px;
+    margin: 0 auto;
+    padding: 16px 24px 36px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+  }
+
+  /* ---- Top Bar ---- */
+  .topbar {
+    width: 100%;
+    max-width: 1180px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 10px;
+    flex-wrap: wrap;
+  }
+  .eq-group {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 3px;
+  }
+  .eq-main {
+    font-size: 16.5px;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    white-space: nowrap;
+  }
+  .eq-hint {
+    font-size: 12px;
+    color: var(--muted);
+  }
+
+  .controls {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    flex-wrap: wrap;
+  }
+  .pill-group {
+    display: inline-flex;
+    background: rgba(255, 255, 255, 0.045);
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    padding: 2px;
+  }
+  .pill-group button {
+    border: none;
+    background: transparent;
+    color: var(--ink-dim);
+    font-size: 11.8px;
+    font-weight: 500;
+    padding: 5px 10px;
+    border-radius: 7px;
+    cursor: pointer;
+    transition: all 0.16s ease;
+    white-space: nowrap;
+  }
+  .pill-group button:hover { color: var(--ink); }
+  .pill-group button.active {
+    background: rgba(244, 211, 72, 0.15);
+    color: var(--yellow);
+    font-weight: 600;
+  }
+  .btn-ghost {
+    border: 1px solid var(--border);
+    background: rgba(255, 255, 255, 0.035);
+    color: var(--ink-dim);
+    font-size: 11.8px;
+    padding: 5px 10px;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: all 0.16s ease;
+    white-space: nowrap;
+  }
+  .btn-ghost:hover {
+    color: var(--ink);
+    border-color: rgba(148, 163, 184, 0.36);
+    background: rgba(255, 255, 255, 0.06);
+  }
+  .btn-ghost.active-green {
+    border-color: rgba(131, 193, 103, 0.65);
+    background: rgba(131, 193, 103, 0.18);
+    color: #DCFCE7;
+    font-weight: 600;
+  }
+  .btn-ghost.active-red {
+    border-color: rgba(252, 98, 85, 0.65);
+    background: rgba(252, 98, 85, 0.18);
+    color: #FEE2E2;
+    font-weight: 600;
+  }
+  .slider-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: 8px;
+    border: 1px solid rgba(197, 156, 224, 0.36);
+    background: rgba(197, 156, 224, 0.10);
+    font-size: 11.8px;
+    color: #D2A8FF;
+  }
+  .slider-pill.yellow {
+    border-color: rgba(244, 211, 72, 0.38);
+    background: rgba(244, 211, 72, 0.08);
+    color: var(--yellow);
+  }
+  .slider-pill input[type="range"] {
+    width: 66px;
+    accent-color: #C59CE0;
+    cursor: pointer;
+    margin: 0;
+  }
+  .slider-pill.yellow input[type="range"] {
+    accent-color: #F4D348;
+  }
+
+  /* ---- Blackboard Stage ---- */
+  .stage-wrap {
+    position: relative;
+    width: 100%;
+    max-width: 1180px;
+    aspect-ratio: 1180 / 540;
+    border-radius: 14px;
+    border: 1px solid var(--border);
+    background-color: var(--bg);
+    background-image:
+      linear-gradient(to right, var(--grid) 1px, transparent 1px),
+      linear-gradient(to bottom, var(--grid) 1px, transparent 1px);
+    background-size: 40px 40px;
+    overflow: hidden;
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
+  }
+  #apnCanvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    cursor: default;
+  }
+  .top-toast {
+    position: absolute;
+    top: 10px;
+    left: 50%;
+    transform: translateX(-50%);
+    padding: 4px 14px;
+    border-radius: 999px;
+    border: 1px solid rgba(244, 211, 72, 0.48);
+    background: rgba(16, 20, 28, 0.95);
+    color: var(--yellow);
+    font-size: 11.5px;
+    font-weight: 500;
+    letter-spacing: 0.01em;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s ease;
+    white-space: nowrap;
+    z-index: 5;
+  }
+  .top-toast.show { opacity: 1; }
+
+  /* ---- Click-to-Inspect Detail Drawer (Starts Closed) ---- */
+  .detail-panel {
+    width: 100%;
+    max-width: 1180px;
+    margin-top: 12px;
+    border-radius: 12px;
+    border: 1px solid var(--border);
+    background: var(--bg-panel);
+    padding: 16px 20px;
+    display: none;
+    animation: fadeSlide 0.18s ease-out;
+  }
+  .detail-panel.open { display: block; }
+  @keyframes fadeSlide {
+    from { opacity: 0; transform: translateY(-6px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  .detail-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding-bottom: 10px;
+    margin-bottom: 12px;
+    border-bottom: 1px solid var(--border);
+  }
+  .detail-title {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 14.5px;
+    font-weight: 600;
+    color: var(--ink);
+  }
+  .detail-dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+  .detail-tag {
+    font-size: 10.5px;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    color: var(--ink-dim);
+  }
+  .detail-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .btn-jump {
+    border: 1px solid rgba(88, 196, 221, 0.5);
+    background: rgba(88, 196, 221, 0.12);
+    color: var(--blue);
+    font-size: 11.5px;
+    font-weight: 600;
+    padding: 4px 10px;
+    border-radius: 7px;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    text-decoration: none;
+  }
+  .btn-jump:hover {
+    background: rgba(88, 196, 221, 0.24);
+    border-color: var(--blue);
+  }
+  .btn-close {
+    border: 1px solid var(--border);
+    background: rgba(255, 255, 255, 0.04);
+    color: var(--ink-dim);
+    width: 26px;
+    height: 26px;
+    border-radius: 7px;
+    cursor: pointer;
+    font-size: 14px;
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .btn-close:hover { color: var(--ink); background: rgba(255, 255, 255, 0.1); }
+
+  .detail-grid {
+    display: grid;
+    grid-template-columns: 1.15fr 1fr;
+    gap: 18px;
+    align-items: start;
+  }
+  @media (max-width: 860px) {
+    .detail-grid { grid-template-columns: 1fr; }
+  }
+  .detail-body {
+    font-size: 12.8px;
+    line-height: 1.6;
+    color: var(--ink-dim);
+  }
+  .detail-body p { margin: 0 0 8px; }
+  .detail-body p:last-child { margin-bottom: 0; }
+  .eq-box {
+    margin: 8px 0;
+    padding: 8px 12px;
+    border-radius: 8px;
+    background: rgba(11, 13, 17, 0.78);
+    border: 1px solid var(--border);
+    font-size: 14px;
+    color: var(--ink);
+    display: inline-block;
+  }
+  .metric-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12px;
+  }
+  .metric-table th, .metric-table td {
+    padding: 6px 8px;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.12);
+    text-align: left;
+  }
+  .metric-table th {
+    color: var(--muted);
+    font-weight: 600;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+  .metric-table td { color: var(--ink); }
+  .metric-table tr:last-child td { border-bottom: none; }
+  .pill-inline {
+    display: inline-block;
+    padding: 1px 6px;
+    border-radius: 5px;
+    font-size: 11px;
+    font-weight: 600;
+  }
+  .c-blue { color: var(--blue); }
+  .c-teal { color: var(--teal); }
+  .c-yellow { color: var(--yellow); }
+  .c-red { color: var(--red); }
+  .c-green { color: var(--green); }
+  .c-purple { color: var(--purple); }
+</style>
+</head>
+<body>
+<div class="app">
+  <!-- Top Bar: Master Equation + Mode Tabs + Context Controls -->
+  <header class="topbar">
+    <div class="eq-group">
+      <div class="eq-main math" id="masterEq"></div>
+      <div class="eq-hint" id="eqHint">Click any module on the blackboard to inspect its mechanism &amp; data &middot; Press Esc to close</div>
+    </div>
+
+    <div class="controls">
+      <div class="pill-group" id="modeTabs" role="tablist">
+        <button data-mode="arch" class="active" type="button">1. Architecture</button>
+        <button data-mode="train" type="button">2. Training</button>
+        <button data-mode="infer" type="button">3. Inference</button>
+      </div>
+
+      <div class="pill-group" id="reactionTabs">
+        <button data-rxn="nt" class="active" type="button">Piperidine NT</button>
+        <button data-rxn="dehp" type="button">DEHPase</button>
+        <button data-rxn="ke" type="button">Kemp Elim.</button>
+        <button data-rxn="se" type="button">Serine Est.</button>
+      </div>
+
+      <!-- Training noise slider (visible in Train mode) -->
+      <div class="slider-pill" id="trainSliderWrap" style="display:none">
+        <span class="math"><i>t</i></span>
+        <input id="noiseSlider" type="range" min="0" max="100" value="48">
+        <span class="mono" id="noiseVal">0.48</span>
+      </div>
+
+      <!-- Inference controls (visible in Infer mode) -->
+      <button class="btn-ghost active-green" id="btnBasinToggle" type="button" style="display:none">Strong Basin (Hit)</button>
+      <div class="slider-pill yellow" id="mrSliderWrap" style="display:none">
+        <span class="math">&tau;<sub>MR</sub></span>
+        <input id="mrSlider" type="range" min="0" max="10" value="10">
+        <span class="mono" id="mrVal">10</span>
+      </div>
+      <div class="slider-pill" id="mpdSliderWrap" style="display:none">
+        <span class="math">&tau;<sub>MPD</sub></span>
+        <input id="mpdSlider" type="range" min="0" max="10" value="10">
+        <span class="mono" id="mpdVal">10</span>
+      </div>
+
+      <button class="btn-ghost" id="btnPlay" type="button">Pause</button>
+    </div>
+  </header>
+
+  <!-- Main Blackboard Canvas -->
+  <section class="stage-wrap">
+    <div class="top-toast" id="topToast"></div>
+    <canvas id="apnCanvas"></canvas>
+  </section>
+
+  <!-- Progressive Disclosure Detail Panel (Closed by Default) -->
+  <section class="detail-panel" id="detailPanel" aria-live="polite">
+    <div class="detail-head">
+      <div class="detail-title">
+        <span class="detail-dot" id="detailDot"></span>
+        <span id="detailTitleText"></span>
+        <span class="detail-tag mono" id="detailTag"></span>
+      </div>
+      <div class="detail-actions" id="detailActions"></div>
+    </div>
+    <div class="detail-grid" id="detailContent"></div>
+  </section>
+</div>
+
+<script>
+// ============================================================================
+// AlphaProtein Novo — Authentic 3Blue1Brown (Manim) Interactive Visualizer
+// Paper: "Designing enzymes for new-to-nature chemistry and non-natural
+//         substrates with AlphaProtein Novo" (Google DeepMind & Caltech, 2026)
+// ============================================================================
+
+const W = 1180;
+const H = 540;
+
+const C = {
+  bg: '#0B0D11',
+  panel: '#10141C',
+  border: 'rgba(148, 163, 184, 0.22)',
+  ink: '#F1F5F9',
+  dim: '#94A3B8',
+  muted: '#64748B',
+  blue: '#58C4DD',
+  teal: '#5CD0B3',
+  yellow: '#F4D348',
+  red: '#FC6255',
+  green: '#83C167',
+  purple: '#C59CE0',
+};
+
+// ---- Reaction Presets (Grounded directly in Paper Fig. 1–4 & Table 1) ----
+const REACTIONS = {
+  nt: {
+    id: 'nt',
+    short: 'Piperidine NT',
+    full: 'Nitrene Transferase (Piperidine Synthesis)',
+    motifName: 'His-Coordinated Heme + Nitrene',
+    motifResidues: [
+      { sym: 'H257', role: 'Axial His', x: 0, y: 36, color: C.blue },
+      { sym: 'Fe', role: 'Heme Core', x: 0, y: 0, color: C.red },
+      { sym: 'N-Ar', role: 'Nitrene', x: 28, y: -24, color: C.yellow },
+      { sym: 'C5/C6', role: 'Benzylic C-H', x: -30, y: -26, color: C.teal },
+    ],
+    states: ['Apo', 'Nitr', 'PIP'],
+    stateGlossary: 'Apo = empty pocket · Nitr = nitrene intermediate · PIP = 6-ring piperidine product',
+    metricLabel: 'Near-Attack C-N',
+    activeMetric: '2.9 Å',
+    inactiveMetric: '5.4 Å',
+    bestDesign: 'GDM_NT_270',
+    headline: '99:1 PIP:PYR · 94% e.e.',
+    subHeadline: '22 TTN · Inverts natural 30:70 cap',
+    hitRateBest: '100% selective hits (R2)',
+    naturalCompare: 'Natural screen (188 variants): max 30:70 PIP:PYR (favors 5-ring pyrrolidine). AP Novo inverts regioselectivity to 99:1 six-membered piperidine.',
+    af3Note: 'Models nitrene intermediate & divergent 5-/6-membered products across AF3 seeds to enforce benzylic C-H attack geometry.',
+    mrTarget: 7, mpdTarget: 7,
+  },
+  dehp: {
+    id: 'dehp',
+    short: 'DEHPase',
+    full: 'Serine Esterase for DEHP Plasticizer Hydrolysis',
+    motifName: 'Ser-His-Asp Triad + OAH + DEHP TI1',
+    motifResidues: [
+      { sym: 'S165', role: 'Nucleophile', x: -24, y: 24, color: C.red },
+      { sym: 'H201', role: 'Gen. Base', x: 26, y: 26, color: C.yellow },
+      { sym: 'D33', role: 'Acid', x: 38, y: -6, color: C.purple },
+      { sym: 'OAH', role: 'N102 / T164', x: -34, y: -18, color: C.blue },
+      { sym: 'DEHP', role: 'TI1 Ester', x: 2, y: -24, color: C.teal },
+    ],
+    states: ['Apo', 'ES', 'TI1'],
+    stateGlossary: 'Apo = empty pocket · ES = enzyme-substrate · TI1 = covalent tetrahedral intermediate',
+    metricLabel: 'ES-TI1 RMSD',
+    activeMetric: '0.4 Å',
+    inactiveMetric: '5.0 Å',
+    bestDesign: 'GDM_DEHP_376',
+    headline: '14× @ 90 °C · 2× in 75% MeCN',
+    subHeadline: '191 aa (60% smaller) · 47 TTN @ 90 °C',
+    hitRateBest: '11% novel / 39% recycled',
+    naturalCompare: 'Natural screen (65 esterases): 1 hit (1.5%). Natural QHH & thermophilic Q7SIG1 are completely inactive at 90 °C or 75% acetonitrile.',
+    af3Note: 'Evaluates 5 catalytic states (including ES and covalent TI1) to verify low ligand RMSD and Ser Oγ-to-carbonyl pre-organization.',
+    mrTarget: 10, mpdTarget: 10,
+  },
+  ke: {
+    id: 'ke',
+    short: 'Kemp Elim.',
+    full: 'Kemp Eliminase (5-NBO Ring Opening)',
+    motifName: 'Catalytic Base + H-Bond Donor + 6-NBT',
+    motifResidues: [
+      { sym: 'E45', role: 'Cat. Base', x: -28, y: 20, color: C.red },
+      { sym: 'S104', role: 'H-Donor', x: 28, y: 22, color: C.teal },
+      { sym: '6-NBT', role: 'TS Analog', x: 0, y: -20, color: C.yellow },
+    ],
+    states: ['Apo', '6-NBT', '5-NBO'],
+    stateGlossary: 'Apo = empty pocket · 6-NBT = transition-state analog · 5-NBO = substrate',
+    metricLabel: 'Base-N3 Dist',
+    activeMetric: '2.6 Å',
+    inactiveMetric: '4.5 Å',
+    bestDesign: 'GDM_KE_1872',
+    headline: 'kcat/KM = 45,000 M⁻¹s⁻¹',
+    subHeadline: 'pH 10 (14,600 @ pH 7.5 · 70× prev. novel)',
+    hitRateBest: '34% prosp. / 60% MR+MPD',
+    naturalCompare: '1,536 novel-scaffold designs tested across 809 structural clusters. Retrospective 10/10 MR + 10/10 MPD raises hit rate from 12% to 60%.',
+    af3Note: 'Mean distance between catalytic base and N3 of transition-state analog 6-NBT across 7 seeds gives 2.7× enrichment at 50% recall.',
+    mrTarget: 10, mpdTarget: 10,
+  },
+  se: {
+    id: 'se',
+    short: 'Serine Est.',
+    full: 'Serine Esterase (4MU-Ac Hydrolysis)',
+    motifName: 'Ser-His-Asp Triad + OAH + 4MU-Ac',
+    motifResidues: [
+      { sym: 'S125', role: 'Nucleophile', x: -22, y: 26, color: C.red },
+      { sym: 'H100', role: 'Gen. Base', x: 24, y: 24, color: C.yellow },
+      { sym: 'D197', role: 'Acid', x: 36, y: -8, color: C.purple },
+      { sym: 'Q126', role: 'OAH', x: -34, y: -16, color: C.blue },
+      { sym: '4MU', role: 'ES / TI1', x: 0, y: -24, color: C.teal },
+    ],
+    states: ['Apo', 'ES', 'TI1'],
+    stateGlossary: 'Apo = empty pocket · ES = enzyme-substrate · TI1 = covalent tetrahedral intermediate',
+    metricLabel: 'ES-TI1 RMSD',
+    activeMetric: '0.4 Å',
+    inactiveMetric: '5.0 Å',
+    bestDesign: 'GDM_SE_2937',
+    headline: 'kcat/KM = 360,000 M⁻¹s⁻¹',
+    subHeadline: 'Non-NSE: 4,900 M⁻¹s⁻¹ (4× prev. novel)',
+    hitRateBest: '44% MR / 80% MR+MPD',
+    naturalCompare: '1,569 novel-scaffold designs across 1,253 clusters. MR filtering jumps hit rate 30-fold (1% → 44%); combining 10/10 MR + 10/10 MPD reaches 80%!',
+    af3Note: 'Minimum ligand RMSD between ES and TI1 across 10 AF3 seeds/state correlates with k_obs (Spearman ρ = -0.19) and polar triad geometry.',
+    mrTarget: 10, mpdTarget: 10,
+  },
+};
+
+// ---- Retrospective Hit-Rate Surfaces (Interpolated from Paper Fig. 4D–E) ----
+// Returns hit rate (%) given (mrThresh 0..10, mpdThresh 0..10, reactionId)
+function getRetroHitRate(mr, mpd, rxnId) {
+  const isKE = (rxnId === 'ke' || rxnId === 'nt');
+  const base = isKE ? 12 : 7;
+  const maxRate = isKE ? 60 : 80;
+  // Smooth monotonic synergy matching paper's Fig. 4D (12% -> 35% -> 60%) and 4E (7% -> 34% -> 80%)
+  const mrFrac = Math.pow(mr / 10, 1.45);
+  const mpdFrac = Math.pow(mpd / 10, 1.45);
+  const mrOnly = isKE ? 23 : 27;
+  const mpdOnly = isKE ? 18 : 22;
+  const synergy = (maxRate - base - mrOnly - mpdOnly) * mrFrac * mpdFrac;
+  const val = base + mrOnly * mrFrac + mpdOnly * mpdFrac + synergy;
+  return Math.min(maxRate, Math.round(val));
+}
+
+// ---- Deterministic Toy Ensemble Data for Inference Mode ----
+const STRONG_MR = [
+  { pass: true, states: [1, 1, 1], val: 0.35, dist: 2.5 },
+  { pass: true, states: [1, 1, 1], val: 0.42, dist: 2.6 },
+  { pass: true, states: [1, 1, 1], val: 0.38, dist: 2.7 },
+  { pass: true, states: [1, 1, 1], val: 0.48, dist: 2.6 },
+  { pass: true, states: [1, 1, 1], val: 0.31, dist: 2.5 },
+  { pass: true, states: [1, 1, 1], val: 0.44, dist: 2.8 },
+  { pass: true, states: [1, 1, 1], val: 0.39, dist: 2.6 },
+  { pass: true, states: [1, 1, 1], val: 0.51, dist: 2.7 },
+  { pass: true, states: [1, 1, 1], val: 0.36, dist: 2.5 },
+  { pass: true, states: [1, 1, 1], val: 0.41, dist: 2.6 },
+];
+const STRONG_MPD = [
+  { pass: true, states: [1, 1, 1], val: 0.40, dist: 2.6 },
+  { pass: true, states: [1, 1, 1], val: 0.45, dist: 2.7 },
+  { pass: true, states: [1, 1, 1], val: 0.37, dist: 2.5 },
+  { pass: true, states: [1, 1, 1], val: 0.49, dist: 2.8 },
+  { pass: true, states: [1, 1, 1], val: 0.34, dist: 2.6 },
+  { pass: true, states: [1, 1, 1], val: 0.43, dist: 2.7 },
+  { pass: true, states: [1, 1, 1], val: 0.41, dist: 2.5 },
+  { pass: true, states: [1, 1, 1], val: 0.46, dist: 2.6 },
+  { pass: true, states: [1, 1, 1], val: 0.39, dist: 2.7 },
+  { pass: true, states: [1, 1, 1], val: 0.42, dist: 2.6 },
+];
+const FRAGILE_MR = [
+  { pass: true,  states: [1, 1, 1], val: 0.55, dist: 2.8 },
+  { pass: false, states: [1, 0, 0], val: 3.90, dist: 4.6 },
+  { pass: false, states: [1, 1, 0], val: 4.80, dist: 5.1 },
+  { pass: false, states: [0, 0, 0], val: 5.20, dist: 5.5 },
+  { pass: true,  states: [1, 1, 1], val: 0.62, dist: 2.9 },
+  { pass: false, states: [1, 0, 0], val: 4.40, dist: 4.8 },
+  { pass: false, states: [1, 0, 1], val: 3.60, dist: 4.3 },
+  { pass: false, states: [0, 0, 0], val: 5.10, dist: 5.3 },
+  { pass: false, states: [1, 0, 0], val: 4.10, dist: 4.7 },
+  { pass: false, states: [1, 1, 0], val: 3.40, dist: 4.2 },
+];
+const FRAGILE_MPD = [
+  { pass: true,  states: [1, 1, 1], val: 0.58, dist: 2.9 },
+  { pass: false, states: [1, 0, 0], val: 4.20, dist: 4.9 },
+  { pass: false, states: [0, 0, 0], val: 5.40, dist: 5.6 },
+  { pass: false, states: [1, 0, 0], val: 4.60, dist: 5.0 },
+  { pass: false, states: [1, 1, 0], val: 3.80, dist: 4.4 },
+  { pass: false, states: [0, 0, 0], val: 5.00, dist: 5.2 },
+  { pass: false, states: [1, 0, 0], val: 4.30, dist: 4.8 },
+  { pass: false, states: [1, 0, 0], val: 4.90, dist: 5.1 },
+  { pass: false, states: [0, 0, 0], val: 5.30, dist: 5.4 },
+  { pass: false, states: [1, 0, 0], val: 4.10, dist: 4.6 },
+];
+
+// Deterministic Training Toy Protein (12 residues, indices 3, 6, 8 are anchored Motif M)
+const TRAIN_RESIDUES = [
+  { aa: 'A', motif: false, x: -72, y: -42, nx: 1.1, ny: -0.9, maskAt: 0.14 },
+  { aa: 'L', motif: false, x: -50, y: -58, nx: -0.8, ny: -1.2, maskAt: 0.36 },
+  { aa: 'V', motif: false, x: -24, y: -48, nx: 0.9, ny: 1.1, maskAt: 0.62 },
+  { aa: 'S', motif: true,  x: -16, y: -16, nx: 0, ny: 0, maskAt: 2.0 },
+  { aa: 'G', motif: false, x: -46, y: 12,  nx: -1.3, ny: 0.7, maskAt: 0.25 },
+  { aa: 'K', motif: false, x: -38, y: 46,  nx: 0.6, ny: 1.3, maskAt: 0.78 },
+  { aa: 'H', motif: true,  x: 16,  y: 22,  nx: 0, ny: 0, maskAt: 2.0 },
+  { aa: 'E', motif: false, x: 48,  y: 44,  nx: 1.2, ny: 0.8, maskAt: 0.44 },
+  { aa: 'D', motif: true,  x: 26,  y: -14, nx: 0, ny: 0, maskAt: 2.0 },
+  { aa: 'I', motif: false, x: 64,  y: 6,   nx: 1.1, ny: -1.0, maskAt: 0.52 },
+  { aa: 'T', motif: false, x: 56,  y: -38, nx: -0.9, ny: -1.1, maskAt: 0.19 },
+  { aa: 'F', motif: false, x: 24,  y: -56, nx: 0.7, ny: -1.2, maskAt: 0.85 },
+];
+
+// ---- Application State ----
+const state = {
+  mode: 'arch',          // 'arch' | 'train' | 'infer'
+  rxn: 'nt',             // 'nt' | 'dehp' | 'ke' | 'se'
+  selected: null,        // node id or null (panel starts closed!)
+  hovered: null,
+  playing: true,
+  phase: 0,              // continuous animation time
+  trainT: 0.48,          // training noise level t in [0, 1]
+  strongBasin: true,     // inference candidate toggle
+  mrThresh: 10,          // tau_MR
+  mpdThresh: 10,         // tau_MPD
+};
+
+// ---- DOM References ----
+const canvas = document.getElementById('apnCanvas');
+const ctx = canvas.getContext('2d');
+const masterEq = document.getElementById('masterEq');
+const eqHint = document.getElementById('eqHint');
+const topToast = document.getElementById('topToast');
+const detailPanel = document.getElementById('detailPanel');
+const detailDot = document.getElementById('detailDot');
+const detailTitleText = document.getElementById('detailTitleText');
+const detailTag = document.getElementById('detailTag');
+const detailActions = document.getElementById('detailActions');
+const detailContent = document.getElementById('detailContent');
+
+const trainSliderWrap = document.getElementById('trainSliderWrap');
+const noiseSlider = document.getElementById('noiseSlider');
+const noiseVal = document.getElementById('noiseVal');
+const btnBasinToggle = document.getElementById('btnBasinToggle');
+const mrSliderWrap = document.getElementById('mrSliderWrap');
+const mpdSliderWrap = document.getElementById('mpdSliderWrap');
+const mrSlider = document.getElementById('mrSlider');
+const mpdSlider = document.getElementById('mpdSlider');
+const mrVal = document.getElementById('mrVal');
+const mpdVal = document.getElementById('mpdVal');
+const btnPlay = document.getElementById('btnPlay');
+
+// ---- Jump to Other Visual Atlas Explainers ----
+function jumpToAtlasModel(modelId, fallbackFile) {
+  if (window.parent && window.parent !== window) {
+    window.parent.postMessage({ type: 'select-model', id: modelId }, '*');
+  } else {
+    window.location.href = fallbackFile;
+  }
+}
+
+// ---- Hit Regions per Mode (Recomputed cleanly) ----
+let hitBoxes = [];
+
+function getArchNodes() {
+  return [
+    { id: 'motif',    x: 30,  y: 140, w: 156, h: 255, cx: 108, cy: 267, color: C.blue,   title: 'Catalytic Motif M' },
+    { id: 'cogen',    x: 235, y: 128, w: 186, h: 280, cx: 328, cy: 268, color: C.teal,   title: 'AP Novo Diffusion' },
+    { id: 'ensemble', x: 476, y: 120, w: 196, h: 296, cx: 574, cy: 268, color: C.yellow, title: 'Sequence Ensemble' },
+    { id: 'af3',      x: 727, y: 120, w: 194, h: 296, cx: 824, cy: 268, color: C.blue,   title: 'AF3 Multi-State Oracle' },
+    { id: 'wetlab',   x: 966, y: 132, w: 176, h: 272, cx: 1054, cy: 268, color: C.green, title: 'Basin Score & Enzyme' },
+  ];
+}
+
+function getTrainNodes() {
+  return [
+    { id: 'train_clean',   x: 42,  y: 112, w: 224, h: 316, cx: 154, cy: 270, color: C.teal,   title: 'Clean Complex & Motif M' },
+    { id: 'train_corrupt', x: 320, y: 112, w: 230, h: 316, cx: 435, cy: 270, color: C.purple, title: 'Forward Co-Corruption' },
+    { id: 'train_net',     x: 616, y: 148, w: 204, h: 244, cx: 718, cy: 270, color: C.yellow, title: 'AP Novo Network f_θ' },
+    { id: 'train_loss',    x: 882, y: 112, w: 256, h: 316, cx: 1010, cy: 270, color: C.red,   title: 'Joint Co-Gen Loss' },
+  ];
+}
+
+function getInferNodes() {
+  return [
+    { id: 'infer_basin',   x: 34,  y: 72,  w: 286, h: 260, cx: 177, cy: 202, color: C.green,  title: 'Functional Basin Landscape' },
+    { id: 'infer_motif',   x: 34,  y: 350, w: 286, h: 138, cx: 177, cy: 419, color: C.teal,   title: 'Motif Scaffolding & MPD' },
+    { id: 'infer_matrix',  x: 346, y: 72,  w: 472, h: 416, cx: 582, cy: 280, color: C.yellow, title: 'AF3 Ensemble Matrix' },
+    { id: 'infer_heatmap', x: 844, y: 72,  w: 302, h: 416, cx: 995, cy: 280, color: C.blue,   title: 'Hit-Rate Surface & Verdict' },
+  ];
+}
+
+// ---- Canvas Setup (HiDPI Retina) ----
+function resizeCanvas() {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  canvas.width = Math.round(W * dpr);
+  canvas.height = Math.round(H * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+resizeCanvas();
+window.addEventListener('resize', resizeCanvas);
+
+// ---- Drawing Primitives ----
+function roundRect(x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+function drawCard(node, opts = {}) {
+  const { dashed = false, dim = false, active = false, hovered = false } = opts;
+  ctx.save();
+  ctx.globalAlpha = dim ? 0.24 : 1;
+
+  // Glow for active/hovered
+  if (active || hovered) {
+    ctx.shadowColor = node.color;
+    ctx.shadowBlur = active ? 22 : 12;
+  }
+
+  roundRect(node.x, node.y, node.w, node.h, 12);
+  ctx.fillStyle = active ? 'rgba(20, 26, 38, 0.96)' : 'rgba(14, 18, 26, 0.90)';
+  ctx.fill();
+
+  ctx.lineWidth = active ? 2 : (hovered ? 1.6 : 1.25);
+  ctx.strokeStyle = active ? node.color : (hovered ? node.color : 'rgba(148, 163, 184, 0.24)');
+  if (dashed) ctx.setLineDash([6, 4]);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.shadowBlur = 0;
+
+  // Top accent bar
+  ctx.beginPath();
+  ctx.moveTo(node.x + 14, node.y + 1);
+  ctx.lineTo(node.x + node.w - 14, node.y + 1);
+  ctx.strokeStyle = node.color;
+  ctx.lineWidth = 2.2;
+  ctx.globalAlpha = dim ? 0.2 : (active ? 1 : 0.72);
+  ctx.stroke();
+
+  ctx.restore();
+}
+
+function drawArrow(x1, y1, x2, y2, color, opts = {}) {
+  const { dim = false, pulseT = null, dashed = false, curve = 0, reverse = false } = opts;
+  ctx.save();
+  ctx.globalAlpha = dim ? 0.14 : 0.85;
+  ctx.strokeStyle = color;
+  ctx.lineWidth = dim ? 1.2 : 1.9;
+  if (dashed) ctx.setLineDash([5, 4]);
+
+  const mx = (x1 + x2) * 0.5;
+  const my = (y1 + y2) * 0.5 + curve;
+
+  ctx.beginPath();
+  ctx.moveTo(x1, y1);
+  if (curve !== 0) ctx.quadraticCurveTo(mx, my, x2, y2);
+  else ctx.lineTo(x2, y2);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Arrowhead
+  const tx = curve !== 0 ? (x2 - mx) : (x2 - x1);
+  const ty = curve !== 0 ? (y2 - my) : (y2 - y1);
+  const ang = Math.atan2(ty, tx);
+  const head = 7;
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(x2, y2);
+  ctx.lineTo(x2 - head * Math.cos(ang - 0.42), y2 - head * Math.sin(ang - 0.42));
+  ctx.lineTo(x2 - head * Math.cos(ang + 0.42), y2 - head * Math.sin(ang + 0.42));
+  ctx.closePath();
+  ctx.fill();
+
+  // ShowPassingFlash tapered glow pulse
+  if (pulseT !== null && !dim) {
+    const t = reverse ? (1 - (pulseT % 1)) : (pulseT % 1);
+    const px = (1 - t) * (1 - t) * x1 + 2 * (1 - t) * t * mx + t * t * x2;
+    const py = (1 - t) * (1 - t) * y1 + 2 * (1 - t) * t * my + t * t * y2;
+    const grad = ctx.createRadialGradient(px, py, 0, px, py, 10);
+    grad.addColorStop(0, '#FFFFFF');
+    grad.addColorStop(0.35, color);
+    grad.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(px, py, 10, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drawPill(x, y, text, color, bgAlpha = 0.14) {
+  ctx.save();
+  ctx.font = '600 10px -apple-system, BlinkMacSystemFont, "Inter", sans-serif';
+  const tw = ctx.measureText(text).width;
+  const pw = tw + 14;
+  const ph = 18;
+  roundRect(x - pw / 2, y - ph / 2, pw, ph, 9);
+  ctx.fillStyle = color + Math.round(bgAlpha * 255).toString(16).padStart(2, '0');
+  ctx.fill();
+  ctx.strokeStyle = color;
+  ctx.globalAlpha = 0.65;
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = color;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, x, y + 0.5);
+  ctx.restore();
+}
+
+function drawNeuron(x, y, r, color, fillAlpha = 0.85, label = '') {
+  ctx.save();
+  ctx.shadowColor = color;
+  ctx.shadowBlur = 10;
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fillStyle = color;
+  ctx.globalAlpha = fillAlpha;
+  ctx.fill();
+  ctx.shadowBlur = 0;
+  ctx.globalAlpha = 1;
+  ctx.strokeStyle = '#FFFFFF';
+  ctx.globalAlpha = 0.45;
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  if (label) {
+    ctx.globalAlpha = 1;
+    ctx.font = '600 9.5px "JetBrains Mono", ui-monospace, monospace';
+    ctx.fillStyle = '#0B0D11';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(label, x, y + 0.5);
+  }
+  ctx.restore();
+}
+
+// ============================================================================
+// MODE 1: ARCHITECTURE — Full AP Novo Pipeline (AF3 & Diffusion Omitted)
+// ============================================================================
+function renderArch() {
+  const nodes = getArchNodes();
+  hitBoxes = nodes;
+  const rxn = REACTIONS[state.rxn];
+  const sel = state.selected;
+  const p = state.phase;
+
+  // Stage Title Banner (subtle)
+  ctx.save();
+  ctx.font = '600 11px "JetBrains Mono", ui-monospace, monospace';
+  ctx.fillStyle = C.muted;
+  ctx.textAlign = 'left';
+  ctx.fillText('STAGE 1: MOTIF', 36, 108);
+  ctx.fillText('STAGE 2: CO-GEN DIFFUSION', 240, 108);
+  ctx.fillText('STAGE 3: SEQUENCE ENSEMBLE', 480, 108);
+  ctx.fillText('STAGE 4: AF3 ORACLE', 732, 108);
+  ctx.fillText('STAGE 5: WET-LAB', 972, 108);
+  ctx.restore();
+
+  // Helper to check dimming
+  const isDim = id => sel !== null && sel !== id;
+
+  // ---- Connections ----
+  // Motif -> Co-Gen
+  drawArrow(186, 268, 235, 268, C.blue, {
+    dim: sel !== null && sel !== 'motif' && sel !== 'cogen',
+    pulseT: p * 0.45,
+  });
+
+  // Co-Gen -> MR (upper) & MPD (lower)
+  drawArrow(421, 224, 476, 198, C.teal, {
+    dim: sel !== null && sel !== 'cogen' && sel !== 'ensemble',
+    pulseT: (p * 0.45 + 0.25) % 1,
+    curve: -10,
+  });
+  drawArrow(421, 312, 476, 344, C.purple, {
+    dim: sel !== null && sel !== 'cogen' && sel !== 'ensemble',
+    pulseT: (p * 0.45 + 0.35) % 1,
+    curve: 10,
+  });
+
+  // Label B on wire
+  ctx.save();
+  ctx.globalAlpha = (sel !== null && sel !== 'cogen' && sel !== 'ensemble') ? 0.2 : 0.9;
+  ctx.font = 'italic 13px "Latin Modern Math", Georgia, serif';
+  ctx.fillStyle = C.teal;
+  ctx.textAlign = 'center';
+  ctx.fillText('B', 448, 196);
+  ctx.fillStyle = C.purple;
+  ctx.fillText('B, s₀', 448, 346);
+  ctx.restore();
+
+  // Ensemble -> AF3 Oracle (two parallel streams)
+  drawArrow(672, 198, 727, 222, C.yellow, {
+    dim: sel !== null && sel !== 'ensemble' && sel !== 'af3',
+    pulseT: (p * 0.45 + 0.5) % 1,
+  });
+  drawArrow(672, 344, 727, 318, C.purple, {
+    dim: sel !== null && sel !== 'ensemble' && sel !== 'af3',
+    pulseT: (p * 0.45 + 0.58) % 1,
+  });
+
+  // AF3 -> Wet-Lab
+  drawArrow(921, 268, 966, 268, C.green, {
+    dim: sel !== null && sel !== 'af3' && sel !== 'wetlab',
+    pulseT: (p * 0.45 + 0.78) % 1,
+  });
+
+  // ---- Node 1: Catalytic Motif M ----
+  const nMotif = nodes[0];
+  drawCard(nMotif, { dim: isDim('motif'), active: sel === 'motif', hovered: state.hovered === 'motif' });
+  ctx.save();
+  ctx.globalAlpha = isDim('motif') ? 0.24 : 1;
+  ctx.font = '600 13px -apple-system, BlinkMacSystemFont, "Inter", sans-serif';
+  ctx.fillStyle = C.ink;
+  ctx.textAlign = 'center';
+  ctx.fillText('Catalytic Motif', nMotif.cx, nMotif.y + 26);
+  ctx.font = 'italic 12px "Latin Modern Math", Georgia, serif';
+  ctx.fillStyle = C.blue;
+  ctx.fillText('M  (Theozyme)', nMotif.cx, nMotif.y + 44);
+
+  // Active-site mini geometry
+  const mcx = nMotif.cx;
+  const mcy = nMotif.y + 132;
+  // Pocket ring
+  ctx.beginPath();
+  ctx.arc(mcx, mcy, 52, 0, Math.PI * 2);
+  ctx.strokeStyle = 'rgba(88, 196, 221, 0.22)';
+  ctx.setLineDash([3, 3]);
+  ctx.lineWidth = 1.2;
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Interaction lines between motif residues
+  const res = rxn.motifResidues;
+  for (let i = 0; i < res.length; i++) {
+    for (let j = i + 1; j < res.length; j++) {
+      ctx.beginPath();
+      ctx.moveTo(mcx + res[i].x, mcy + res[i].y);
+      ctx.lineTo(mcx + res[j].x, mcy + res[j].y);
+      ctx.strokeStyle = 'rgba(244, 211, 72, 0.32)';
+      ctx.setLineDash([2, 3]);
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+  }
+  res.forEach((r, idx) => {
+    const wob = Math.sin(p * 2.2 + idx * 1.4) * 1.5;
+    drawNeuron(mcx + r.x, mcy + r.y + wob, 11, r.color, 0.9, r.sym.slice(0, 4));
+  });
+
+  // Bottom motif info
+  ctx.font = '500 10.5px -apple-system, BlinkMacSystemFont, "Inter", sans-serif';
+  ctx.fillStyle = C.dim;
+  ctx.fillText(rxn.short, nMotif.cx, nMotif.y + 216);
+  drawPill(nMotif.cx, nMotif.y + 236, 'Fixed Active Site', C.blue, 0.14);
+  ctx.restore();
+
+  // ---- Node 2: AP Novo Diffusion (Dual Track — Internals Omitted) ----
+  const nCogen = nodes[1];
+  drawCard(nCogen, { dim: isDim('cogen'), active: sel === 'cogen', hovered: state.hovered === 'cogen' });
+  ctx.save();
+  ctx.globalAlpha = isDim('cogen') ? 0.24 : 1;
+  ctx.font = '600 13px -apple-system, BlinkMacSystemFont, "Inter", sans-serif';
+  ctx.fillStyle = C.ink;
+  ctx.textAlign = 'center';
+  ctx.fillText('AP Novo Diffusion', nCogen.cx, nCogen.y + 26);
+  ctx.font = '500 10.5px -apple-system, BlinkMacSystemFont, "Inter", sans-serif';
+  ctx.fillStyle = C.muted;
+  ctx.fillText('Joint Sequence-Structure', nCogen.cx, nCogen.y + 43);
+
+  // Upper sub-card: 3D Gaussian Coords
+  roundRect(nCogen.x + 14, nCogen.y + 58, nCogen.w - 28, 76, 8);
+  ctx.fillStyle = 'rgba(92, 208, 179, 0.08)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(92, 208, 179, 0.38)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  ctx.font = '600 11px -apple-system, BlinkMacSystemFont, "Inter", sans-serif';
+  ctx.fillStyle = C.teal;
+  ctx.fillText('3D Coords  xₜ → B', nCogen.cx, nCogen.y + 76);
+  // Mini scaffold fold icon
+  ctx.beginPath();
+  for (let i = 0; i < 7; i++) {
+    const px = nCogen.x + 36 + i * 19;
+    const py = nCogen.y + 100 + Math.sin(i * 1.15 + p * 1.6) * 9;
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  }
+  ctx.strokeStyle = C.teal;
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.font = '500 9.5px "JetBrains Mono", ui-monospace, monospace';
+  ctx.fillStyle = C.muted;
+  ctx.fillText('Gaussian Diff. (omitted)', nCogen.cx, nCogen.y + 123);
+
+  // Coupling indicator
+  ctx.font = '600 10px "JetBrains Mono", ui-monospace, monospace';
+  ctx.fillStyle = C.yellow;
+  ctx.fillText('⇅  Co-Generation  ⇅', nCogen.cx, nCogen.y + 148);
+
+  // Lower sub-card: Masked Discrete Seq
+  roundRect(nCogen.x + 14, nCogen.y + 160, nCogen.w - 28, 76, 8);
+  ctx.fillStyle = 'rgba(197, 156, 224, 0.08)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(197, 156, 224, 0.38)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  ctx.font = '600 11px -apple-system, BlinkMacSystemFont, "Inter", sans-serif';
+  ctx.fillStyle = C.purple;
+  ctx.fillText('Sequence  sₜ → s₀', nCogen.cx, nCogen.y + 178);
+  // Mini token chips
+  const toks = ['A', '[M]', 'S', 'L', '[M]', 'H'];
+  toks.forEach((tk, idx) => {
+    const tx = nCogen.x + 28 + idx * 23;
+    const ty = nCogen.y + 201;
+    const isMask = tk === '[M]';
+    roundRect(tx - 9, ty - 9, 18, 18, 4);
+    ctx.fillStyle = isMask ? 'rgba(197,156,224,0.22)' : 'rgba(92,208,179,0.16)';
+    ctx.fill();
+    ctx.strokeStyle = isMask ? C.purple : C.teal;
+    ctx.lineWidth = 0.9;
+    ctx.stroke();
+    ctx.font = '600 8.5px "JetBrains Mono", monospace';
+    ctx.fillStyle = isMask ? C.purple : C.ink;
+    ctx.fillText(tk, tx, ty + 3);
+  });
+  ctx.font = '500 9.5px "JetBrains Mono", ui-monospace, monospace';
+  ctx.fillStyle = C.muted;
+  ctx.fillText('Masked Diff. (omitted)', nCogen.cx, nCogen.y + 225);
+
+  drawPill(nCogen.cx, nCogen.y + 258, 'Motif Scaffolding', C.teal, 0.14);
+  ctx.restore();
+
+  // ---- Node 3: Sequence Ensemble (MR + MPD) — Paper's Key Discovery ----
+  const nEns = nodes[2];
+  drawCard(nEns, { dim: isDim('ensemble'), active: sel === 'ensemble', hovered: state.hovered === 'ensemble' });
+  ctx.save();
+  ctx.globalAlpha = isDim('ensemble') ? 0.24 : 1;
+  ctx.font = '600 13px -apple-system, BlinkMacSystemFont, "Inter", sans-serif';
+  ctx.fillStyle = C.ink;
+  ctx.textAlign = 'center';
+  ctx.fillText('Sequence Ensemble', nEns.cx, nEns.y + 26);
+  ctx.font = '500 10.5px -apple-system, BlinkMacSystemFont, "Inter", sans-serif';
+  ctx.fillStyle = C.yellow;
+  ctx.fillText('Key Discovery: Backbone Scoring', nEns.cx, nEns.y + 43);
+
+  // Upper sub-box: MR (LigandMPNN)
+  roundRect(nEns.x + 14, nEns.y + 56, nEns.w - 28, 94, 8);
+  ctx.fillStyle = 'rgba(244, 211, 72, 0.07)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(244, 211, 72, 0.36)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  ctx.font = '600 11px -apple-system, BlinkMacSystemFont, "Inter", sans-serif';
+  ctx.fillStyle = C.yellow;
+  ctx.fillText('Multi-Resequence (MR)', nEns.cx, nEns.y + 74);
+  ctx.font = '500 9.5px "JetBrains Mono", monospace';
+  ctx.fillStyle = C.dim;
+  ctx.fillText('LigandMPNN(B) × 10 seqs', nEns.cx, nEns.y + 89);
+
+  // 2x5 ensemble dots
+  for (let i = 0; i < 10; i++) {
+    const col = i % 5;
+    const row = Math.floor(i / 5);
+    const dx = nEns.x + 42 + col * 28;
+    const dy = nEns.y + 111 + row * 20;
+    const pulse = 0.65 + 0.35 * Math.sin(p * 3 + i * 0.5);
+    drawNeuron(dx, dy, 6.2, C.yellow, pulse);
+  }
+
+  // Synergy badge
+  ctx.font = '600 10px "JetBrains Mono", monospace';
+  ctx.fillStyle = C.green;
+  ctx.fillText('+ Synergistic Ensemble +', nEns.cx, nEns.y + 164);
+
+  // Lower sub-box: MPD (Partial Diffusion)
+  roundRect(nEns.x + 14, nEns.y + 176, nEns.w - 28, 94, 8);
+  ctx.fillStyle = 'rgba(197, 156, 224, 0.07)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(197, 156, 224, 0.38)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  ctx.font = '600 11px -apple-system, BlinkMacSystemFont, "Inter", sans-serif';
+  ctx.fillStyle = C.purple;
+  ctx.fillText('Multi-Partial-Diff (MPD)', nEns.cx, nEns.y + 194);
+  ctx.font = '500 9.5px "JetBrains Mono", monospace';
+  ctx.fillStyle = C.dim;
+  ctx.fillText('~0.5 Å RMSD · ~88% id × 10', nEns.cx, nEns.y + 209);
+
+  for (let i = 0; i < 10; i++) {
+    const col = i % 5;
+    const row = Math.floor(i / 5);
+    const dx = nEns.x + 42 + col * 28;
+    const dy = nEns.y + 231 + row * 20;
+    const pulse = 0.65 + 0.35 * Math.sin(p * 3 + i * 0.5 + 1.5);
+    drawNeuron(dx, dy, 6.2, C.purple, pulse);
+  }
+  ctx.restore();
+
+  // ---- Node 4: AF3 Multi-State Oracle (Black-box — Details Omitted!) ----
+  const nAF3 = nodes[3];
+  drawCard(nAF3, { dashed: true, dim: isDim('af3'), active: sel === 'af3', hovered: state.hovered === 'af3' });
+  ctx.save();
+  ctx.globalAlpha = isDim('af3') ? 0.24 : 1;
+  ctx.font = '600 13px -apple-system, BlinkMacSystemFont, "Inter", sans-serif';
+  ctx.fillStyle = C.ink;
+  ctx.textAlign = 'center';
+  ctx.fillText('AlphaFold 3 Oracle', nAF3.cx, nAF3.y + 26);
+  drawPill(nAF3.cx, nAF3.y + 46, 'Details Omitted ↗', C.blue, 0.16);
+
+  // States x Seeds matrix
+  ctx.font = '600 10px "JetBrains Mono", monospace';
+  ctx.fillStyle = C.dim;
+  ctx.fillText('Multi-State × Multi-Seed', nAF3.cx, nAF3.y + 74);
+
+  const states = rxn.states;
+  const gx = nAF3.x + 56;
+  const gy = nAF3.y + 92;
+  const cellW = 16;
+  const cellH = 18;
+  for (let r = 0; r < states.length; r++) {
+    ctx.font = '600 9.5px "JetBrains Mono", monospace';
+    ctx.fillStyle = C.dim;
+    ctx.textAlign = 'right';
+    ctx.fillText(states[r], gx - 6, gy + r * 24 + 12);
+    for (let s = 0; s < 7; s++) {
+      const scan = Math.floor((p * 6) % 7) === s;
+      roundRect(gx + s * (cellW + 2), gy + r * 24, cellW, cellH, 3.5);
+      ctx.fillStyle = scan ? 'rgba(131, 193, 103, 0.72)' : 'rgba(131, 193, 103, 0.28)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(131, 193, 103, 0.65)';
+      ctx.lineWidth = 0.8;
+      ctx.stroke();
+    }
+  }
+  ctx.textAlign = 'center';
+  ctx.font = '500 9.5px "JetBrains Mono", monospace';
+  ctx.fillStyle = C.muted;
+  ctx.fillText('Seeds 1 ··· 7–10', nAF3.cx + 14, gy + 78);
+
+  // Geometric Filter Readout Box
+  roundRect(nAF3.x + 14, nAF3.y + 186, nAF3.w - 28, 92, 8);
+  ctx.fillStyle = 'rgba(11, 13, 17, 0.72)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(88, 196, 221, 0.30)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  ctx.font = '600 10.5px -apple-system, BlinkMacSystemFont, "Inter", sans-serif';
+  ctx.fillStyle = C.blue;
+  ctx.fillText('Mechanism-Inspired Filter', nAF3.cx, nAF3.y + 205);
+  ctx.font = '500 10.5px "JetBrains Mono", monospace';
+  ctx.fillStyle = C.dim;
+  ctx.fillText(rxn.metricLabel, nAF3.cx, nAF3.y + 225);
+
+  ctx.font = '600 11px "JetBrains Mono", monospace';
+  ctx.fillStyle = C.green;
+  ctx.fillText('Active: ' + rxn.activeMetric, nAF3.cx, nAF3.y + 246);
+  ctx.fillStyle = C.red;
+  ctx.fillText('Inactive: ' + rxn.inactiveMetric, nAF3.cx, nAF3.y + 264);
+  ctx.restore();
+
+  // ---- Node 5: Basin Score & Wet-Lab Outcome ----
+  const nWet = nodes[4];
+  drawCard(nWet, { dim: isDim('wetlab'), active: sel === 'wetlab', hovered: state.hovered === 'wetlab' });
+  ctx.save();
+  ctx.globalAlpha = isDim('wetlab') ? 0.24 : 1;
+  ctx.font = '600 13px -apple-system, BlinkMacSystemFont, "Inter", sans-serif';
+  ctx.fillStyle = C.ink;
+  ctx.textAlign = 'center';
+  ctx.fillText('Confirmed Enzyme', nWet.cx, nWet.y + 26);
+  ctx.font = 'italic 11.5px "Latin Modern Math", Georgia, serif';
+  ctx.fillStyle = C.green;
+  ctx.fillText('P(pass | B) → Wet-Lab', nWet.cx, nWet.y + 44);
+
+  // Basin Gauge Arc
+  const gcx = nWet.cx;
+  const gcy = nWet.y + 114;
+  ctx.beginPath();
+  ctx.arc(gcx, gcy, 36, Math.PI * 0.8, Math.PI * 2.2);
+  ctx.strokeStyle = 'rgba(148, 163, 184, 0.2)';
+  ctx.lineWidth = 6;
+  ctx.lineCap = 'round';
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.arc(gcx, gcy, 36, Math.PI * 0.8, Math.PI * 2.12);
+  ctx.strokeStyle = C.green;
+  ctx.lineWidth = 6;
+  ctx.lineCap = 'round';
+  ctx.stroke();
+
+  ctx.font = '700 14px "JetBrains Mono", monospace';
+  ctx.fillStyle = C.green;
+  ctx.fillText('10/10', gcx, gcy - 2);
+  ctx.font = '500 9px -apple-system, BlinkMacSystemFont, "Inter", sans-serif';
+  ctx.fillStyle = C.dim;
+  ctx.fillText('MR+MPD', gcx, gcy + 14);
+
+  // Lead Design Card
+  roundRect(nWet.x + 12, nWet.y + 162, nWet.w - 24, 94, 8);
+  ctx.fillStyle = 'rgba(131, 193, 103, 0.10)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(131, 193, 103, 0.42)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  ctx.font = '700 11.5px "JetBrains Mono", monospace';
+  ctx.fillStyle = C.yellow;
+  ctx.fillText(rxn.bestDesign, nWet.cx, nWet.y + 182);
+
+  ctx.font = '600 10.5px "JetBrains Mono", monospace';
+  ctx.fillStyle = C.ink;
+  ctx.fillText(rxn.headline, nWet.cx, nWet.y + 204);
+
+  ctx.font = '500 9.5px -apple-system, BlinkMacSystemFont, "Inter", sans-serif';
+  ctx.fillStyle = C.green;
+  ctx.fillText(rxn.hitRateBest, nWet.cx, nWet.y + 226);
+  ctx.fillStyle = C.muted;
+  ctx.fillText('T₅₀ > 80 °C · TM 0.33', nWet.cx, nWet.y + 244);
+  ctx.restore();
+
+  // Bottom Legend Bar
+  ctx.save();
+  ctx.font = '500 10.5px -apple-system, BlinkMacSystemFont, "Inter", sans-serif';
+  ctx.fillStyle = C.dim;
+  ctx.textAlign = 'center';
+  ctx.fillText('States: ' + rxn.stateGlossary, W / 2, 496);
+  ctx.fillStyle = C.muted;
+  ctx.fillText('Dashed blocks (AF3, Gaussian/Masked Diffusion) are already visualized in the Visual Atlas — click any block to inspect or jump.', W / 2, 516);
+  ctx.restore();
+}
+
+// ============================================================================
+// MODE 2: TRAINING — Joint Structure-Sequence Co-Generation Objective
+// ============================================================================
+function renderTrain() {
+  const nodes = getTrainNodes();
+  hitBoxes = nodes;
+  const sel = state.selected;
+  const isDim = id => sel !== null && sel !== id;
+  const t = state.trainT;
+  const p = state.phase;
+
+  // Forward arrows
+  drawArrow(266, 200, 320, 200, C.teal, { dim: sel && sel !== 'train_clean' && sel !== 'train_corrupt', pulseT: p * 0.5 });
+  drawArrow(266, 340, 320, 340, C.purple, { dim: sel && sel !== 'train_clean' && sel !== 'train_corrupt', pulseT: (p * 0.5 + 0.15) % 1 });
+
+  drawArrow(550, 210, 616, 232, C.teal, { dim: sel && sel !== 'train_corrupt' && sel !== 'train_net', pulseT: (p * 0.5 + 0.3) % 1 });
+  drawArrow(550, 330, 616, 308, C.purple, { dim: sel && sel !== 'train_corrupt' && sel !== 'train_net', pulseT: (p * 0.5 + 0.4) % 1 });
+
+  // Forward prediction to Losses
+  drawArrow(820, 224, 882, 198, C.green, { dim: sel && sel !== 'train_net' && sel !== 'train_loss', pulseT: (p * 0.5 + 0.65) % 1 });
+  drawArrow(820, 316, 882, 342, C.green, { dim: sel && sel !== 'train_net' && sel !== 'train_loss', pulseT: (p * 0.5 + 0.72) % 1 });
+
+  // Reverse gradient arrow (Backprop)
+  drawArrow(882, 270, 820, 270, C.red, {
+    dim: sel && sel !== 'train_net' && sel !== 'train_loss',
+    pulseT: (p * 0.55) % 1,
+    dashed: true,
+  });
+
+  // ---- Node 1: Clean Protein Complex + Anchored Motif M ----
+  const nClean = nodes[0];
+  drawCard(nClean, { dim: isDim('train_clean'), active: sel === 'train_clean', hovered: state.hovered === 'train_clean' });
+  ctx.save();
+  ctx.globalAlpha = isDim('train_clean') ? 0.24 : 1;
+  ctx.font = '600 13px -apple-system, BlinkMacSystemFont, "Inter", sans-serif';
+  ctx.fillStyle = C.ink;
+  ctx.textAlign = 'center';
+  ctx.fillText('Clean Training Complex', nClean.cx, nClean.y + 26);
+  ctx.font = '500 10.5px "JetBrains Mono", monospace';
+  ctx.fillStyle = C.teal;
+  ctx.fillText('PDB + UniRef90 Distill + CCD', nClean.cx, nClean.y + 44);
+
+  // Clean 2D-projected backbone
+  const cx1 = nClean.cx;
+  const cy1 = nClean.y + 150;
+  ctx.beginPath();
+  TRAIN_RESIDUES.forEach((r, i) => {
+    if (i === 0) ctx.moveTo(cx1 + r.x, cy1 + r.y);
+    else ctx.lineTo(cx1 + r.x, cy1 + r.y);
+  });
+  ctx.strokeStyle = 'rgba(92, 208, 179, 0.45)';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  TRAIN_RESIDUES.forEach(r => {
+    drawNeuron(cx1 + r.x, cy1 + r.y, r.motif ? 9 : 6.5, r.motif ? C.blue : C.teal, 0.9, r.motif ? r.aa : '');
+  });
+
+  // Clean sequence strip
+  ctx.font = '500 10px "JetBrains Mono", monospace';
+  ctx.fillStyle = C.dim;
+  ctx.fillText('Ground-Truth Sequence s₀', nClean.cx, nClean.y + 244);
+  TRAIN_RESIDUES.forEach((r, i) => {
+    const bx = nClean.x + 17 + i * 16.5;
+    const by = nClean.y + 266;
+    roundRect(bx - 7, by - 9, 14, 18, 3);
+    ctx.fillStyle = r.motif ? 'rgba(88,196,221,0.28)' : 'rgba(92,208,179,0.14)';
+    ctx.fill();
+    ctx.strokeStyle = r.motif ? C.blue : 'rgba(92,208,179,0.45)';
+    ctx.lineWidth = 0.9;
+    ctx.stroke();
+    ctx.font = '600 9px "JetBrains Mono", monospace';
+    ctx.fillStyle = r.motif ? C.blue : C.ink;
+    ctx.fillText(r.aa, bx, by + 3);
+  });
+  drawPill(nClean.cx, nClean.y + 298, 'Blue = Anchored Motif M', C.blue, 0.14);
+  ctx.restore();
+
+  // ---- Node 2: Forward Corruption at Noise Level t ----
+  const nCorr = nodes[1];
+  drawCard(nCorr, { dim: isDim('train_corrupt'), active: sel === 'train_corrupt', hovered: state.hovered === 'train_corrupt' });
+  ctx.save();
+  ctx.globalAlpha = isDim('train_corrupt') ? 0.24 : 1;
+  ctx.font = '600 13px -apple-system, BlinkMacSystemFont, "Inter", sans-serif';
+  ctx.fillStyle = C.ink;
+  ctx.textAlign = 'center';
+  ctx.fillText('Concurrent Corruption', nCorr.cx, nCorr.y + 26);
+  ctx.font = '600 11px "JetBrains Mono", monospace';
+  ctx.fillStyle = C.purple;
+  ctx.fillText('Noise Level  t = ' + t.toFixed(2), nCorr.cx, nCorr.y + 44);
+
+  // Upper: Noisy 3D coordinates (motif stays fixed!)
+  const cx2 = nCorr.cx;
+  const cy2 = nCorr.y + 148;
+  const spread = t * 52;
+  ctx.beginPath();
+  TRAIN_RESIDUES.forEach((r, i) => {
+    const px = cx2 + r.x * (1 - t * 0.35) + r.nx * spread;
+    const py = cy2 + r.y * (1 - t * 0.35) + r.ny * spread;
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  });
+  ctx.strokeStyle = `rgba(92, 208, 179, ${Math.max(0.08, 0.45 * (1 - t))})`;
+  ctx.lineWidth = 1.4;
+  ctx.stroke();
+
+  TRAIN_RESIDUES.forEach(r => {
+    const px = r.motif ? (cx2 + r.x) : (cx2 + r.x * (1 - t * 0.35) + r.nx * spread);
+    const py = r.motif ? (cy2 + r.y) : (cy2 + r.y * (1 - t * 0.35) + r.ny * spread);
+    drawNeuron(px, py, r.motif ? 9 : 6.2, r.motif ? C.blue : C.teal, r.motif ? 1 : (0.9 - t * 0.35), r.motif ? r.aa : '');
+  });
+
+  // Lower: Masked sequence strip (motif never masked!)
+  let maskedCount = 0;
+  ctx.font = '500 10px "JetBrains Mono", monospace';
+  ctx.fillStyle = C.dim;
+  ctx.fillText('Masked Sequence sₜ (Motif Locked)', nCorr.cx, nCorr.y + 244);
+  TRAIN_RESIDUES.forEach((r, i) => {
+    const isMasked = !r.motif && (t >= r.maskAt);
+    if (isMasked) maskedCount++;
+    const bx = nCorr.x + 19 + i * 17;
+    const by = nCorr.y + 266;
+    roundRect(bx - 7.5, by - 9, 15, 18, 3);
+    ctx.fillStyle = r.motif ? 'rgba(88,196,221,0.28)' : (isMasked ? 'rgba(197,156,224,0.28)' : 'rgba(92,208,179,0.14)');
+    ctx.fill();
+    ctx.strokeStyle = r.motif ? C.blue : (isMasked ? C.purple : 'rgba(92,208,179,0.45)');
+    ctx.lineWidth = 0.9;
+    ctx.stroke();
+    ctx.font = '600 8.5px "JetBrains Mono", monospace';
+    ctx.fillStyle = r.motif ? C.blue : (isMasked ? C.purple : C.ink);
+    ctx.fillText(isMasked ? 'M' : r.aa, bx, by + 3);
+  });
+  drawPill(nCorr.cx, nCorr.y + 298, `Masked: ${maskedCount}/9 scaffold`, C.purple, 0.14);
+  ctx.restore();
+
+  // ---- Node 3: Shared Co-Gen Network f_theta ----
+  const nNet = nodes[2];
+  drawCard(nNet, { dashed: true, dim: isDim('train_net'), active: sel === 'train_net', hovered: state.hovered === 'train_net' });
+  ctx.save();
+  ctx.globalAlpha = isDim('train_net') ? 0.24 : 1;
+  ctx.font = '600 13px -apple-system, BlinkMacSystemFont, "Inter", sans-serif';
+  ctx.fillStyle = C.ink;
+  ctx.textAlign = 'center';
+  ctx.fillText('AP Novo Trunk fθ', nNet.cx, nNet.y + 28);
+  drawPill(nNet.cx, nNet.y + 50, 'Backbone Internals Omitted', C.yellow, 0.14);
+
+  // Clean 3-layer glowing mini neural network icon
+  const layers = [
+    { x: nNet.cx - 56, n: 4, color: C.teal },
+    { x: nNet.cx,      n: 5, color: C.yellow },
+    { x: nNet.cx + 56, n: 4, color: C.green },
+  ];
+  for (let l = 0; l < layers.length - 1; l++) {
+    const L1 = layers[l], L2 = layers[l + 1];
+    for (let i = 0; i < L1.n; i++) {
+      const y1 = nNet.y + 138 + (i - (L1.n - 1) / 2) * 26;
+      for (let j = 0; j < L2.n; j++) {
+        const y2 = nNet.y + 138 + (j - (L2.n - 1) / 2) * 26;
+        ctx.beginPath();
+        ctx.moveTo(L1.x, y1);
+        ctx.lineTo(L2.x, y2);
+        ctx.strokeStyle = 'rgba(244, 211, 72, 0.18)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      }
+    }
+  }
+  layers.forEach((L, li) => {
+    for (let i = 0; i < L.n; i++) {
+      const y1 = nNet.y + 138 + (i - (L.n - 1) / 2) * 26;
+      drawNeuron(L.x, y1, 6, L.color, 0.7 + 0.3 * Math.sin(p * 3 + li + i));
+    }
+  });
+
+  ctx.font = '500 10.5px "JetBrains Mono", monospace';
+  ctx.fillStyle = C.dim;
+  ctx.fillText('Inputs: (xₜ, sₜ, M, t)', nNet.cx, nNet.y + 214);
+  ctx.fillStyle = C.green;
+  ctx.fillText('Outputs: (x̂₀, pθ(s₀))', nNet.cx, nNet.y + 230);
+  ctx.restore();
+
+  // ---- Node 4: Joint Loss & Backprop ----
+  const nLoss = nodes[3];
+  drawCard(nLoss, { dim: isDim('train_loss'), active: sel === 'train_loss', hovered: state.hovered === 'train_loss' });
+  ctx.save();
+  ctx.globalAlpha = isDim('train_loss') ? 0.24 : 1;
+  ctx.font = '600 13px -apple-system, BlinkMacSystemFont, "Inter", sans-serif';
+  ctx.fillStyle = C.ink;
+  ctx.textAlign = 'center';
+  ctx.fillText('Joint Co-Gen Objective', nLoss.cx, nLoss.y + 26);
+  ctx.font = '500 10.5px "JetBrains Mono", monospace';
+  ctx.fillStyle = C.red;
+  ctx.fillText('∇θ Backprop (Shared Weights)', nLoss.cx, nLoss.y + 44);
+
+  // Structure Loss Box
+  const coordLoss = (0.18 + 0.72 * t * t).toFixed(2);
+  roundRect(nLoss.x + 16, nLoss.y + 62, nLoss.w - 32, 98, 8);
+  ctx.fillStyle = 'rgba(92, 208, 179, 0.07)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(92, 208, 179, 0.35)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  ctx.font = '600 11.5px -apple-system, BlinkMacSystemFont, "Inter", sans-serif';
+  ctx.fillStyle = C.teal;
+  ctx.fillText('1. Continuous Coord Loss', nLoss.cx, nLoss.y + 82);
+  ctx.font = 'italic 12px "Latin Modern Math", Georgia, serif';
+  ctx.fillStyle = C.ink;
+  ctx.fillText('L(Gaussian) = || x̂₀ − x₀ ||²', nLoss.cx, nLoss.y + 104);
+
+  // Live loss bar
+  roundRect(nLoss.x + 32, nLoss.y + 122, nLoss.w - 64, 12, 6);
+  ctx.fillStyle = 'rgba(148,163,184,0.14)';
+  ctx.fill();
+  roundRect(nLoss.x + 32, nLoss.y + 122, (nLoss.w - 64) * Math.min(1, parseFloat(coordLoss)), 12, 6);
+  ctx.fillStyle = C.teal;
+  ctx.fill();
+  ctx.font = '600 10px "JetBrains Mono", monospace';
+  ctx.fillStyle = C.dim;
+  ctx.fillText('Loss ≈ ' + coordLoss, nLoss.cx, nLoss.y + 148);
+
+  // Sequence Loss Box
+  const seqLoss = (0.12 + 0.80 * (maskedCount / 9)).toFixed(2);
+  roundRect(nLoss.x + 16, nLoss.y + 178, nLoss.w - 32, 98, 8);
+  ctx.fillStyle = 'rgba(197, 156, 224, 0.07)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(197, 156, 224, 0.35)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  ctx.font = '600 11.5px -apple-system, BlinkMacSystemFont, "Inter", sans-serif';
+  ctx.fillStyle = C.purple;
+  ctx.fillText('2. Discrete Masked CE Loss', nLoss.cx, nLoss.y + 198);
+  ctx.font = 'italic 12px "Latin Modern Math", Georgia, serif';
+  ctx.fillStyle = C.ink;
+  ctx.fillText('L(Masked) = − Σ log pθ(s₀ | xₜ, sₜ)', nLoss.cx, nLoss.y + 220);
+
+  roundRect(nLoss.x + 32, nLoss.y + 238, nLoss.w - 64, 12, 6);
+  ctx.fillStyle = 'rgba(148,163,184,0.14)';
+  ctx.fill();
+  roundRect(nLoss.x + 32, nLoss.y + 238, (nLoss.w - 64) * Math.min(1, parseFloat(seqLoss)), 12, 6);
+  ctx.fillStyle = C.purple;
+  ctx.fill();
+  ctx.font = '600 10px "JetBrains Mono", monospace';
+  ctx.fillStyle = C.dim;
+  ctx.fillText('Masked CE ≈ ' + seqLoss, nLoss.cx, nLoss.y + 264);
+
+  drawPill(nLoss.cx, nLoss.y + 298, 'Enables Direct Co-Gen & MPD', C.green, 0.14);
+  ctx.restore();
+
+  // Bottom caption
+  ctx.save();
+  ctx.font = '500 11px -apple-system, BlinkMacSystemFont, "Inter", sans-serif';
+  ctx.fillStyle = C.muted;
+  ctx.textAlign = 'center';
+  ctx.fillText('Drag the t slider above to watch scaffold coordinates & sequence tokens corrupt concurrently while catalytic Motif M stays anchored.', W / 2, 512);
+  ctx.restore();
+}
+
+// ============================================================================
+// MODE 3: INFERENCE — Interactive Ensemble Filtering & Basin Volume Simulator
+// ============================================================================
+function renderInfer() {
+  const nodes = getInferNodes();
+  hitBoxes = nodes;
+  const sel = state.selected;
+  const isDim = id => sel !== null && sel !== id;
+  const rxn = REACTIONS[state.rxn];
+  const strong = state.strongBasin;
+  const mrList = strong ? STRONG_MR : FRAGILE_MR;
+  const mpdList = strong ? STRONG_MPD : FRAGILE_MPD;
+  const mrPassCount = mrList.filter(x => x.pass).length;
+  const mpdPassCount = mpdList.filter(x => x.pass).length;
+  const accepted = (mrPassCount >= state.mrThresh) && (mpdPassCount >= state.mpdThresh);
+  const p = state.phase;
+
+  // ---- Node 1: Functional Basin Landscape ----
+  const nBasin = nodes[0];
+  drawCard(nBasin, { dim: isDim('infer_basin'), active: sel === 'infer_basin', hovered: state.hovered === 'infer_basin' });
+  ctx.save();
+  ctx.globalAlpha = isDim('infer_basin') ? 0.24 : 1;
+  ctx.font = '600 12.5px -apple-system, BlinkMacSystemFont, "Inter", sans-serif';
+  ctx.fillStyle = C.ink;
+  ctx.textAlign = 'center';
+  ctx.fillText('Joint Sequence-Structure Basin', nBasin.cx, nBasin.y + 24);
+  ctx.font = '500 10px "JetBrains Mono", monospace';
+  ctx.fillStyle = strong ? C.green : C.red;
+  ctx.fillText(strong ? 'Wide Functional Basin (Robust B)' : 'Narrow Island (Fragile False Positive)', nBasin.cx, nBasin.y + 40);
+
+  // Contour Rings
+  const bcx = nBasin.cx;
+  const bcy = nBasin.y + 144;
+  const radii = strong ? [74, 54, 34] : [26, 17, 10];
+  radii.forEach((rad, i) => {
+    ctx.beginPath();
+    ctx.ellipse(bcx, bcy, rad * 1.25, rad * 0.88, -0.18, 0, Math.PI * 2);
+    ctx.fillStyle = strong ? `rgba(131, 193, 103, ${0.08 + i * 0.06})` : `rgba(252, 98, 85, ${0.08 + i * 0.07})`;
+    ctx.fill();
+    ctx.strokeStyle = strong ? 'rgba(131, 193, 103, 0.48)' : 'rgba(252, 98, 85, 0.55)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  });
+
+  // Plot 10 MR dots (Yellow) & 10 MPD dots (Purple)
+  for (let i = 0; i < 10; i++) {
+    const ang1 = (i / 10) * Math.PI * 2 + 0.2;
+    const dist1 = strong ? (22 + (i % 3) * 14) : (i === 0 || i === 4 ? 10 : 48 + (i % 3) * 14);
+    const x1 = bcx + Math.cos(ang1) * dist1 * 1.15;
+    const y1 = bcy + Math.sin(ang1) * dist1 * 0.78;
+    drawNeuron(x1, y1, 4.5, mrList[i].pass ? C.yellow : C.red, 0.9);
+
+    const ang2 = (i / 10) * Math.PI * 2 + 0.52;
+    const dist2 = strong ? (26 + ((i + 1) % 3) * 15) : (i === 0 ? 12 : 54 + ((i + 1) % 3) * 13);
+    const x2 = bcx + Math.cos(ang2) * dist2 * 1.15;
+    const y2 = bcy + Math.sin(ang2) * dist2 * 0.78;
+    drawNeuron(x2, y2, 4.5, mpdList[i].pass ? C.purple : C.red, 0.9);
+  }
+  // Center design backbone B star
+  drawNeuron(bcx, bcy, 6.5, C.teal, 1, 'B');
+
+  // Legend
+  ctx.font = '500 10px "JetBrains Mono", monospace';
+  ctx.fillStyle = C.yellow;
+  ctx.fillText('● MR (LigandMPNN)', nBasin.cx - 62, nBasin.y + 240);
+  ctx.fillStyle = C.purple;
+  ctx.fillText('● MPD (Partial Diff)', nBasin.cx + 62, nBasin.y + 240);
+  ctx.restore();
+
+  // ---- Node 2: Motif Scaffolding & Partial Diffusion Summary ----
+  const nMot = nodes[1];
+  drawCard(nMot, { dim: isDim('infer_motif'), active: sel === 'infer_motif', hovered: state.hovered === 'infer_motif' });
+  ctx.save();
+  ctx.globalAlpha = isDim('infer_motif') ? 0.24 : 1;
+  ctx.font = '600 12px -apple-system, BlinkMacSystemFont, "Inter", sans-serif';
+  ctx.fillStyle = C.ink;
+  ctx.textAlign = 'center';
+  ctx.fillText('Active Campaign: ' + rxn.short, nMot.cx, nMot.y + 26);
+
+  ctx.font = '500 10.5px "JetBrains Mono", monospace';
+  ctx.fillStyle = C.teal;
+  ctx.fillText('1. Denoise B around Motif M', nMot.cx, nMot.y + 54);
+  ctx.fillStyle = C.yellow;
+  ctx.fillText('2. Sample 10 MR + 10 MPD neighbors', nMot.cx, nMot.y + 76);
+  ctx.fillStyle = C.blue;
+  ctx.fillText('3. Filter via AF3 (' + rxn.states.join('/') + ')', nMot.cx, nMot.y + 98);
+  ctx.fillStyle = C.muted;
+  ctx.fillText('MPD noise: ~0.5 Å RMSD · ~88% seq ID', nMot.cx, nMot.y + 120);
+  ctx.restore();
+
+  // ---- Node 3: AF3 Ensemble Evaluation Matrix (10 MR + 10 MPD) ----
+  const nMat = nodes[2];
+  drawCard(nMat, { dim: isDim('infer_matrix'), active: sel === 'infer_matrix', hovered: state.hovered === 'infer_matrix' });
+  ctx.save();
+  ctx.globalAlpha = isDim('infer_matrix') ? 0.24 : 1;
+  ctx.font = '600 13px -apple-system, BlinkMacSystemFont, "Inter", sans-serif';
+  ctx.fillStyle = C.ink;
+  ctx.textAlign = 'center';
+  ctx.fillText('AF3 Multi-State Ensemble Matrix (Details Omitted)', nMat.cx, nMat.y + 26);
+
+  // Two columns: MR (left) and MPD (right)
+  const colDefs = [
+    { label: `MR (LigandMPNN)  ${mrPassCount}/10`, list: mrList, x0: nMat.x + 18, accent: C.yellow, thresh: state.mrThresh },
+    { label: `MPD (Partial Diff)  ${mpdPassCount}/10`, list: mpdList, x0: nMat.x + 244, accent: C.purple, thresh: state.mpdThresh },
+  ];
+
+  const activeRow = Math.floor((p * 3.5) % 10);
+  const useDist = (state.rxn === 'ke' || state.rxn === 'nt');
+
+  colDefs.forEach(col => {
+    ctx.font = '600 11px "JetBrains Mono", monospace';
+    ctx.fillStyle = col.accent;
+    ctx.textAlign = 'left';
+    ctx.fillText(col.label, col.x0 + 4, nMat.y + 52);
+
+    // Sub-headers (aligned directly over each column)
+    ctx.font = '500 9px "JetBrains Mono", monospace';
+    ctx.fillStyle = C.muted;
+    ctx.textAlign = 'left';
+    ctx.fillText('#', col.x0 + 6, nMat.y + 70);
+    ctx.textAlign = 'center';
+    rxn.states.forEach((stName, si) => {
+      ctx.fillText(stName, col.x0 + 44 + si * 28, nMat.y + 70);
+    });
+    ctx.textAlign = 'left';
+    ctx.fillText(useDist ? 'Dist' : 'RMSD', col.x0 + 128, nMat.y + 70);
+    ctx.fillText('AF3', col.x0 + 178, nMat.y + 70);
+
+    col.list.forEach((item, idx) => {
+      const ry = nMat.y + 82 + idx * 31;
+      const isScan = idx === activeRow && state.playing;
+      roundRect(col.x0, ry, 210, 25, 5);
+      ctx.fillStyle = isScan
+        ? 'rgba(244, 211, 72, 0.14)'
+        : (item.pass ? 'rgba(131, 193, 103, 0.07)' : 'rgba(252, 98, 85, 0.08)');
+      ctx.fill();
+      ctx.strokeStyle = isScan
+        ? C.yellow
+        : (item.pass ? 'rgba(131, 193, 103, 0.28)' : 'rgba(252, 98, 85, 0.30)');
+      ctx.lineWidth = isScan ? 1.2 : 0.8;
+      ctx.stroke();
+
+      // Index
+      ctx.font = '600 9.5px "JetBrains Mono", monospace';
+      ctx.fillStyle = C.dim;
+      ctx.textAlign = 'left';
+      ctx.fillText(String(idx + 1).padStart(2, '0'), col.x0 + 6, ry + 16);
+
+      // 3 State dots
+      item.states.forEach((st, si) => {
+        ctx.beginPath();
+        ctx.arc(col.x0 + 44 + si * 28, ry + 12.5, 4.5, 0, Math.PI * 2);
+        ctx.fillStyle = st ? C.green : C.red;
+        ctx.fill();
+      });
+
+      // Metric value
+      const mVal = useDist ? (item.dist.toFixed(1) + 'Å') : (item.val.toFixed(2) + 'Å');
+      ctx.fillStyle = item.pass ? C.ink : C.red;
+      ctx.fillText(mVal, col.x0 + 126, ry + 16);
+
+      // Pass / Fail badge
+      ctx.font = '700 10px "JetBrains Mono", monospace';
+      ctx.fillStyle = item.pass ? C.green : C.red;
+      ctx.fillText(item.pass ? 'PASS' : 'FAIL', col.x0 + 174, ry + 16);
+    });
+  });
+
+  // Note at bottom of matrix
+  ctx.textAlign = 'center';
+  ctx.font = '500 10px -apple-system, BlinkMacSystemFont, "Inter", sans-serif';
+  ctx.fillStyle = C.muted;
+  ctx.fillText(strong
+    ? 'All 10 MR & 10 MPD neighbors maintain pre-organized catalytic geometry across AF3 states.'
+    : 'Seq #01 passes a single AF3 filter, but 8/10 MR & 9/10 MPD collapse — caught before wet-lab!',
+    nMat.cx, nMat.y + 403);
+  ctx.restore();
+
+  // ---- Node 4: Live Hit-Rate Heatmap (Fig. 4D–E) & Final Verdict ----
+  const nHeat = nodes[3];
+  drawCard(nHeat, { dim: isDim('infer_heatmap'), active: sel === 'infer_heatmap', hovered: state.hovered === 'infer_heatmap' });
+  ctx.save();
+  ctx.globalAlpha = isDim('infer_heatmap') ? 0.24 : 1;
+  ctx.font = '600 12.5px -apple-system, BlinkMacSystemFont, "Inter", sans-serif';
+  ctx.fillStyle = C.ink;
+  ctx.textAlign = 'center';
+  ctx.fillText('MR × MPD Hit-Rate Surface', nHeat.cx, nHeat.y + 24);
+  ctx.font = '500 10px "JetBrains Mono", monospace';
+  ctx.fillStyle = C.blue;
+  const estHit = getRetroHitRate(state.mrThresh, state.mpdThresh, state.rxn);
+  ctx.fillText(`Filter (${state.mrThresh}/10, ${state.mpdThresh}/10) → ${estHit}% Hit Rate`, nHeat.cx, nHeat.y + 40);
+
+  // 11x11 Heatmap Grid (MR on X: 0..10, MPD on Y: 0..10)
+  const hSize = 176;
+  const hx0 = nHeat.cx - hSize / 2 + 10;
+  const hy0 = nHeat.y + 56;
+  const cell = hSize / 11;
+
+  for (let mr = 0; mr <= 10; mr++) {
+    for (let mpd = 0; mpd <= 10; mpd++) {
+      const hr = getRetroHitRate(mr, mpd, state.rxn);
+      const norm = Math.min(1, hr / 80);
+      // Manim-inspired viridis-like gradient: deep slate -> teal -> green -> yellow
+      const rCol = Math.round(20 + norm * 224);
+      const gCol = Math.round(35 + norm * 176);
+      const bCol = Math.round(60 + (1 - Math.abs(norm - 0.5) * 2) * 140);
+      ctx.fillStyle = `rgb(${rCol}, ${gCol}, ${bCol})`;
+      const cx = hx0 + mr * cell;
+      const cy = hy0 + (10 - mpd) * cell;
+      ctx.fillRect(cx, cy, cell - 1, cell - 1);
+    }
+  }
+
+  // Highlight selected (tau_MR, tau_MPD) cell
+  const selX = hx0 + state.mrThresh * cell;
+  const selY = hy0 + (10 - state.mpdThresh) * cell;
+  ctx.strokeStyle = '#FFFFFF';
+  ctx.lineWidth = 2.2;
+  ctx.strokeRect(selX - 1, selY - 1, cell + 1, cell + 1);
+
+  // Axis labels
+  ctx.font = '500 9.5px "JetBrains Mono", monospace';
+  ctx.fillStyle = C.dim;
+  ctx.textAlign = 'center';
+  ctx.fillText('MR Pass Threshold (0 → 10)', hx0 + hSize / 2, hy0 + hSize + 15);
+  ctx.save();
+  ctx.translate(hx0 - 14, hy0 + hSize / 2);
+  ctx.rotate(-Math.PI / 2);
+  ctx.fillText('MPD Threshold (0 → 10)', 0, 0);
+  ctx.restore();
+
+  // Verdict Stamp Box
+  roundRect(nHeat.x + 18, nHeat.y + 266, nHeat.w - 36, 130, 10);
+  ctx.fillStyle = accepted ? 'rgba(131, 193, 103, 0.12)' : 'rgba(252, 98, 85, 0.12)';
+  ctx.fill();
+  ctx.strokeStyle = accepted ? C.green : C.red;
+  ctx.lineWidth = 1.6;
+  ctx.stroke();
+
+  ctx.font = '700 15px "JetBrains Mono", monospace';
+  ctx.fillStyle = accepted ? C.green : C.red;
+  ctx.fillText(accepted ? '✓  SEND TO WET-LAB' : '✕  REJECT BACKBONE', nHeat.cx, nHeat.y + 294);
+
+  ctx.font = '600 11px "JetBrains Mono", monospace';
+  ctx.fillStyle = C.ink;
+  ctx.fillText(`MR: ${mrPassCount}/10 (≥${state.mrThresh}) · MPD: ${mpdPassCount}/10 (≥${state.mpdThresh})`, nHeat.cx, nHeat.y + 320);
+
+  ctx.font = '500 10.5px -apple-system, BlinkMacSystemFont, "Inter", sans-serif';
+  ctx.fillStyle = C.dim;
+  ctx.fillText(accepted ? `Expected Hit Rate: ~${estHit}%` : 'Backbone basin too narrow', nHeat.cx, nHeat.y + 344);
+  ctx.fillStyle = accepted ? C.yellow : C.muted;
+  ctx.fillText(accepted ? `Lead: ${rxn.bestDesign}` : 'Saves wet-lab synthesis cost', nHeat.cx, nHeat.y + 366);
+  ctx.fillStyle = C.muted;
+  ctx.font = '500 9.5px "JetBrains Mono", monospace';
+  ctx.fillText(accepted ? rxn.headline : 'Toggle "Strong Basin" above to compare', nHeat.cx, nHeat.y + 385);
+  ctx.restore();
+
+  // Bottom caption
+  ctx.save();
+  ctx.font = '500 10.5px -apple-system, BlinkMacSystemFont, "Inter", sans-serif';
+  ctx.fillStyle = C.dim;
+  ctx.textAlign = 'center';
+  ctx.fillText('States: ' + rxn.stateGlossary + '  ·  Toggle Strong Basin vs Fragile Backbone & MR/MPD sliders above.', W / 2, 514);
+  ctx.restore();
+}
+
+// ============================================================================
+// Master Equation & Topbar Sync
+// ============================================================================
+function updateTopbar() {
+  if (state.mode === 'arch') {
+    masterEq.innerHTML =
+      `<span class="c-blue"><i>M</i></span>` +
+      ` &rarr; <span class="c-teal">AP Novo(<i>x</i><sub>t</sub>, <i>s</i><sub>t</sub>)</span>` +
+      ` &rarr; <span class="c-yellow">Ensemble(MR, MPD)</span>` +
+      ` &rarr; <span class="c-blue">AF3(states, seeds)</span>` +
+      ` &rarr; <span class="c-green"><i>P</i>(pass | <i>B</i>)</span>`;
+    eqHint.textContent = 'Click any pipeline module to inspect its mechanism & paper results · Press Esc to close';
+  } else if (state.mode === 'train') {
+    masterEq.innerHTML =
+      `<span class="c-red">&Lscr;<sub>AP Novo</sub></span> = ` +
+      `<span class="c-teal">&Lscr;<sub>Gaussian</sub>(<span class="mhat"><i>x</i></span><sub>0</sub>, <i>x</i><sub>0</sub> | <i>M</i>)</span> + ` +
+      `&lambda;<span class="c-purple">&Lscr;<sub>Masked</sub>(<span class="mhat"><i>s</i></span><sub>0</sub>, <i>s</i><sub>0</sub> | <i>M</i>)</span>`;
+    eqHint.textContent = 'Concurrent 3D Gaussian diffusion + masked discrete sequence diffusion with anchored catalytic motif M';
+  } else {
+    masterEq.innerHTML =
+      `<span class="c-green">Pass(<i>B</i>)</span> = ` +
+      `<span class="c-yellow">[<i>N</i><sub>MR</sub> &ge; &tau;<sub>MR</sub>]</span> &middot; ` +
+      `<span class="c-purple">[<i>N</i><sub>MPD</sub> &ge; &tau;<sub>MPD</sub>]</span> ` +
+      `&nbsp;<span style="font-size:13px;color:var(--muted)">(AF3 Multi-State &times; Multi-Seed)</span>`;
+    eqHint.textContent = 'Interactive backbone basin simulator: compare a robust hit vs a fragile single-sequence false positive';
+  }
+
+  // Toggle contextual controls
+  trainSliderWrap.style.display = state.mode === 'train' ? 'inline-flex' : 'none';
+  btnBasinToggle.style.display = state.mode === 'infer' ? 'inline-block' : 'none';
+  mrSliderWrap.style.display = state.mode === 'infer' ? 'inline-flex' : 'none';
+  mpdSliderWrap.style.display = state.mode === 'infer' ? 'inline-flex' : 'none';
+  document.getElementById('reactionTabs').style.display = state.mode === 'train' ? 'none' : 'inline-flex';
+
+  // Sync tab active classes
+  document.querySelectorAll('#modeTabs button').forEach(b => b.classList.toggle('active', b.dataset.mode === state.mode));
+  document.querySelectorAll('#reactionTabs button').forEach(b => b.classList.toggle('active', b.dataset.rxn === state.rxn));
+
+  // Sync basin toggle
+  btnBasinToggle.textContent = state.strongBasin ? 'Strong Basin (Hit)' : 'Fragile Backbone (FP)';
+  btnBasinToggle.classList.toggle('active-green', state.strongBasin);
+  btnBasinToggle.classList.toggle('active-red', !state.strongBasin);
+
+  noiseSlider.value = Math.round(state.trainT * 100);
+  noiseVal.textContent = state.trainT.toFixed(2);
+  mrSlider.value = state.mrThresh;
+  mrVal.textContent = state.mrThresh;
+  mpdSlider.value = state.mpdThresh;
+  mpdVal.textContent = state.mpdThresh;
+  btnPlay.textContent = state.playing ? 'Pause' : 'Play';
+}
+
+// ============================================================================
+// Click-to-Inspect Progressive Disclosure Panel
+// ============================================================================
+function renderDetailPanel() {
+  if (!state.selected) {
+    detailPanel.classList.remove('open');
+    topToast.classList.remove('show');
+    topToast.textContent = '';
+    return;
+  }
+
+  const rxn = REACTIONS[state.rxn];
+  let title = '', tag = '', color = C.blue, leftHtml = '', rightHtml = '', actionsHtml = '';
+
+  if (state.selected === 'motif' || state.selected === 'infer_motif') {
+    title = `Catalytic Motif M — ${rxn.full}`;
+    tag = 'THEOZYME INPUT';
+    color = C.blue;
+    leftHtml = `
+      <p>AP Novo starts from a <strong class="c-blue">hypothesised catalytic motif</strong> comprising key sidechain functional groups and small-molecule ligands (substrate, transition-state analog, or covalent intermediate).</p>
+      <p><strong>Active-site geometry:</strong> ${rxn.motifName}.</p>
+      <p><strong>Why natural mining fails:</strong> ${rxn.naturalCompare}</p>`;
+    rightHtml = `
+      <table class="metric-table">
+        <tr><th>Residue / Ligand</th><th>Catalytic Role</th></tr>
+        ${rxn.motifResidues.map(r => `<tr><td class="mono" style="color:${r.color}">${r.sym}</td><td>${r.role}</td></tr>`).join('')}
+      </table>`;
+  } else if (state.selected === 'cogen' || state.selected === 'train_net' || state.selected === 'train_corrupt') {
+    title = 'AP Novo Joint Sequence-Structure Diffusion';
+    tag = 'CO-GENERATION · INTERNALS OMITTED';
+    color = C.teal;
+    leftHtml = `
+      <p>The AP Novo diffusion model scaffolds the unindexed catalytic motif <span class="math c-blue"><i>M</i></span> by concurrently running:</p>
+      <p>&bull; <strong class="c-teal">Gaussian diffusion</strong> on 3D atom coordinates <span class="math"><i>x</i><sub>t</sub></span> (same family as Image Diffusion / AF3).</p>
+      <p>&bull; <strong class="c-purple">Masked discrete diffusion</strong> on amino acid sequence tokens <span class="math"><i>s</i><sub>t</sub></span> (same family as Text Diffusion).</p>
+      <p>Co-generated "AP Novo sequences" achieve comparable wet-lab activity to LigandMPNN resequences and unlock <strong>Multi-Partial-Diffusion (MPD)</strong> filtering.</p>`;
+    rightHtml = `
+      <div class="eq-box math">
+        <span class="c-teal"><i>x</i><sub>t</sub> = &alpha;<sub>t</sub><i>x</i><sub>0</sub> + &sigma;<sub>t</sub>&epsilon;</span> &nbsp;&Vert;&nbsp;
+        <span class="c-purple"><i>s</i><sub>t</sub> ~ Mask(<i>s</i><sub>0</sub>, <i>t</i>)</span>
+      </div>
+      <table class="metric-table">
+        <tr><th>Property</th><th>Detail</th></tr>
+        <tr><td>Scaffold Novelty</td><td class="mono c-green">Median TM-score 0.33 vs PDB</td></tr>
+        <tr><td>Scaffold Diversity</td><td class="mono c-teal">Median pairwise TM 0.34</td></tr>
+        <tr><td>Seq. Identity to Nature</td><td class="mono">&le; 29% (Uniref / MGnify / BFD)</td></tr>
+      </table>`;
+    actionsHtml = `
+      <button class="btn-jump" onclick="jumpToAtlasModel('diffusion','diffusion-explainer.html')">Image Diffusion &rarr;</button>
+      <button class="btn-jump" onclick="jumpToAtlasModel('text-diffusion','text-diffusion-explainer.html')">Text Diffusion &rarr;</button>`;
+  } else if (state.selected === 'ensemble' || state.selected === 'infer_basin' || state.selected === 'infer_heatmap') {
+    title = 'Sequence-Ensemble Backbone Scoring (MR + MPD)';
+    tag = 'CORE DISCOVERY · FIG. 4';
+    color = C.yellow;
+    leftHtml = `
+      <p><strong>Key insight:</strong> Passing a single sequence through AF3 filters is noisy. Evaluating an <em>ensemble of sequences</em> derived from the same backbone <span class="math c-teal"><i>B</i></span> measures the <strong class="c-green">functional basin volume</strong> <span class="math"><i>P</i>(pass | <i>B</i>)</span>.</p>
+      <p>&bull; <strong class="c-yellow">Multi-Resequence (MR):</strong> Generate 7–10 sequences on fixed <span class="math"><i>B</i></span> with LigandMPNN; require all to pass AF3 filters (Serine Esterase hit rate: <strong>1% &rarr; 44%</strong>, 30&times; jump).</p>
+      <p>&bull; <strong class="c-purple">Multi-Partial-Diffusion (MPD):</strong> Add small noise to <span class="math">(<i>B</i>, <i>s</i>)</span> and partially denoise (~0.5 &Aring; RMSD, ~88% seq ID) to probe the local joint sequence-structure basin.</p>`;
+    rightHtml = `
+      <table class="metric-table">
+        <tr><th>Filtering Strategy</th><th>Kemp Elim.</th><th>Serine Est.</th></tr>
+        <tr><td>All Designs (Baseline)</td><td class="mono">12%</td><td class="mono">7%</td></tr>
+        <tr><td>Prospective MR Only</td><td class="mono c-yellow">23% (2&times;)</td><td class="mono c-yellow">44% (30&times;)</td></tr>
+        <tr><td>Combined 10/10 MR + 10/10 MPD</td><td class="mono c-green">60%</td><td class="mono c-green">80%</td></tr>
+      </table>`;
+  } else if (state.selected === 'af3' || state.selected === 'infer_matrix') {
+    title = 'AlphaFold 3 Multi-State & Multi-Seed Oracle';
+    tag = 'AF3 DETAILS OMITTED · FIG. 3';
+    color = C.blue;
+    leftHtml = `
+      <p>AlphaProtein Novo uses <strong class="c-blue">AlphaFold 3</strong> (already visualized in this Atlas — internal Pairformer &amp; Diffusion layers omitted here) as an atomic-precision structural oracle.</p>
+      <p><strong>Multi-State:</strong> Predicts multiple catalytic states (<span class="mono c-teal">${rxn.stateGlossary}</span>) to verify catalytic pre-organization.</p>
+      <p><strong>Multi-Seed:</strong> Runs 7–10 random seeds per state to ensure robust active-site geometry. ${rxn.af3Note}</p>`;
+    rightHtml = `
+      <table class="metric-table">
+        <tr><th>Reaction</th><th>Mechanism-Inspired Metric</th><th>Signal</th></tr>
+        <tr><td>Kemp Elim.</td><td>Base &harr; 6-NBT N3 dist</td><td class="mono c-green">2.6 &Aring; vs 4.5 &Aring; (2.7&times; EF)</td></tr>
+        <tr><td>Serine Est. / DEHP</td><td>ES &harr; TI1 ligand RMSD</td><td class="mono c-green">0.4 &Aring; vs 5.0 &Aring; (&rho;=-0.19)</td></tr>
+        <tr><td>Piperidine NT</td><td>Near-attack C–N &amp; pocket</td><td class="mono c-green">99:1 PIP:PYR</td></tr>
+      </table>`;
+    actionsHtml = `
+      <button class="btn-jump" onclick="jumpToAtlasModel('alphafold3','alphafold3-explainer.html')">Open AlphaFold 3 Explainer &rarr;</button>`;
+  } else if (state.selected === 'wetlab') {
+    title = `Wet-Lab Outcomes — ${rxn.full}`;
+    tag = 'EXPERIMENTAL VALIDATION · TABLE 1';
+    color = C.green;
+    leftHtml = `
+      <p>Across 5 challenging reactions, &gt;95% of AP Novo designs expressed cleanly in <em>E. coli</em>, with extreme thermostability (<strong class="c-green">T<sub>50</sub> &gt; 80 &deg;C</strong>) and organic-solvent tolerance.</p>
+      <p><strong>Lead (${rxn.bestDesign}):</strong> ${rxn.headline} (${rxn.subHeadline}).</p>
+      <p>${rxn.naturalCompare}</p>`;
+    rightHtml = `
+      <table class="metric-table">
+        <tr><th>Reaction</th><th>Best Design</th><th>Catalytic Property</th></tr>
+        <tr><td>Piperidine NT</td><td class="mono c-yellow">GDM_NT_270</td><td class="mono c-green">22 TTN, 99:1 r.r., 94% e.e.</td></tr>
+        <tr><td>DEHPase</td><td class="mono c-yellow">GDM_DEHP_376</td><td class="mono c-green">47 TTN @ 90&deg;C, 40 @ 75% MeCN</td></tr>
+        <tr><td>Kemp Elim.</td><td class="mono c-yellow">GDM_KE_1872</td><td class="mono c-green">k<sub>cat</sub>/K<sub>M</sub> = 44,940 M<sup>-1</sup>s<sup>-1</sup></td></tr>
+        <tr><td>Serine Est.</td><td class="mono c-yellow">GDM_SE_2937</td><td class="mono c-green">k<sub>cat</sub>/K<sub>M</sub> = 360,000 M<sup>-1</sup>s<sup>-1</sup></td></tr>
+        <tr><td>Carbene Transf.</td><td class="mono c-yellow">GDM_CT_103</td><td class="mono c-green">&gt;99:1 d.r., 96% e.e. (S,S)</td></tr>
+      </table>`;
+  } else if (state.selected === 'train_clean' || state.selected === 'train_loss') {
+    title = 'Co-Generation Training Data & Loss Objective';
+    tag = 'TRAINING · METHODS';
+    color = C.red;
+    leftHtml = `
+      <p>AP Novo is trained on <strong class="c-teal">PDB mmCIF assemblies</strong>, a <strong class="c-blue">UniRef90 structure distillation set</strong>, and <strong class="c-yellow">CCD small-molecule ligands</strong>.</p>
+      <p>During training, catalytic motif atoms and residue identities are conditioned uncorrupted while scaffold coordinates undergo Gaussian noise and scaffold sequence tokens undergo discrete masking.</p>`;
+    rightHtml = `
+      <div class="eq-box math">
+        <span class="c-red">&Lscr;</span> = <span class="c-teal">&Lscr;<sub>Gaussian</sub>(<span class="mhat"><i>x</i></span><sub>0</sub>, <i>x</i><sub>0</sub>)</span> + &lambda;<span class="c-purple">&Lscr;<sub>Masked</sub>(<span class="mhat"><i>s</i></span><sub>0</sub>, <i>s</i><sub>0</sub>)</span>
+      </div>
+      <p style="font-size:11.8px;color:var(--ink-dim);margin-top:6px;">
+        Because sequence and structure share one generative model, AP Novo can both <strong>design sequences directly</strong> and perform <strong>partial diffusion (MPD)</strong> around any candidate backbone.
+      </p>`;
+  }
+
+  detailDot.style.background = color;
+  detailDot.style.boxShadow = `0 0 10px ${color}`;
+  detailTitleText.textContent = title;
+  detailTag.textContent = tag;
+  detailActions.innerHTML = actionsHtml + `<button class="btn-close" id="btnCloseDetail" type="button" title="Close (Esc)">&times;</button>`;
+  detailContent.innerHTML = `<div class="detail-body">${leftHtml}</div><div>${rightHtml}</div>`;
+  detailPanel.classList.add('open');
+
+  topToast.textContent = `Inspecting: ${title} · Click blank canvas or press Esc to return`;
+  topToast.classList.add('show');
+
+  document.getElementById('btnCloseDetail').addEventListener('click', () => {
+    state.selected = null;
+    renderDetailPanel();
+  });
+}
+
+// ============================================================================
+// Main Render Loop
+// ============================================================================
+let lastTs = performance.now();
+function drawFrame(ts) {
+  const dt = Math.min(0.05, (ts - lastTs) / 1000);
+  lastTs = ts;
+  if (state.playing) {
+    state.phase += dt * 0.9;
+  }
+
+  ctx.clearRect(0, 0, W, H);
+  if (state.mode === 'arch') renderArch();
+  else if (state.mode === 'train') renderTrain();
+  else renderInfer();
+
+  requestAnimationFrame(drawFrame);
+}
+
+// ============================================================================
+// Pointer & Keyboard Interactions
+// ============================================================================
+function getCanvasCoords(e) {
+  const rect = canvas.getBoundingClientRect();
+  return {
+    x: ((e.clientX - rect.left) / rect.width) * W,
+    y: ((e.clientY - rect.top) / rect.height) * H,
+  };
+}
+
+function findHit(x, y) {
+  for (const b of hitBoxes) {
+    if (x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) return b.id;
+  }
+  return null;
+}
+
+canvas.addEventListener('mousemove', e => {
+  const { x, y } = getCanvasCoords(e);
+  const hit = findHit(x, y);
+  state.hovered = hit;
+  canvas.style.cursor = hit ? 'pointer' : 'default';
+});
+
+canvas.addEventListener('mouseleave', () => {
+  state.hovered = null;
+  canvas.style.cursor = 'default';
+});
+
+canvas.addEventListener('click', e => {
+  const { x, y } = getCanvasCoords(e);
+  const hit = findHit(x, y);
+  state.selected = (hit && hit === state.selected) ? null : hit;
+  renderDetailPanel();
+});
+
+window.addEventListener('keydown', e => {
+  if (e.key === 'Escape') {
+    state.selected = null;
+    renderDetailPanel();
+  } else if (e.key === ' ' && e.target.tagName !== 'INPUT' && e.target.tagName !== 'BUTTON') {
+    e.preventDefault();
+    state.playing = !state.playing;
+    updateTopbar();
+  }
+});
+
+// ---- Control Listeners ----
+document.querySelectorAll('#modeTabs button').forEach(btn => {
+  btn.addEventListener('click', () => {
+    state.mode = btn.dataset.mode;
+    state.selected = null;
+    updateTopbar();
+    renderDetailPanel();
+  });
+});
+
+document.querySelectorAll('#reactionTabs button').forEach(btn => {
+  btn.addEventListener('click', () => {
+    state.rxn = btn.dataset.rxn;
+    updateTopbar();
+    renderDetailPanel();
+  });
+});
+
+noiseSlider.addEventListener('input', () => {
+  state.trainT = parseInt(noiseSlider.value, 10) / 100;
+  noiseVal.textContent = state.trainT.toFixed(2);
+});
+
+btnBasinToggle.addEventListener('click', () => {
+  state.strongBasin = !state.strongBasin;
+  updateTopbar();
+});
+
+mrSlider.addEventListener('input', () => {
+  state.mrThresh = parseInt(mrSlider.value, 10);
+  mrVal.textContent = state.mrThresh;
+});
+
+mpdSlider.addEventListener('input', () => {
+  state.mpdThresh = parseInt(mpdSlider.value, 10);
+  mpdVal.textContent = state.mpdThresh;
+});
+
+btnPlay.addEventListener('click', () => {
+  state.playing = !state.playing;
+  updateTopbar();
+});
+
+// ---- Deterministic Test Hook for Playwright Verification ----
+window.setAppState = function(patch = {}) {
+  if (patch.mode !== undefined) state.mode = patch.mode;
+  if (patch.rxn !== undefined) state.rxn = patch.rxn;
+  if (patch.selected !== undefined) state.selected = patch.selected;
+  if (patch.playing !== undefined) state.playing = patch.playing;
+  if (patch.phase !== undefined) state.phase = patch.phase;
+  if (patch.trainT !== undefined) state.trainT = patch.trainT;
+  if (patch.strongBasin !== undefined) state.strongBasin = patch.strongBasin;
+  if (patch.mrThresh !== undefined) state.mrThresh = patch.mrThresh;
+  if (patch.mpdThresh !== undefined) state.mpdThresh = patch.mpdThresh;
+  updateTopbar();
+  renderDetailPanel();
+  ctx.clearRect(0, 0, W, H);
+  if (state.mode === 'arch') renderArch();
+  else if (state.mode === 'train') renderTrain();
+  else renderInfer();
+};
+
+// ---- Init ----
+updateTopbar();
+renderDetailPanel();
+requestAnimationFrame(drawFrame);
+</script>
+</body>
+</html>
