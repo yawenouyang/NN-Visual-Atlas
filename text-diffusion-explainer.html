@@ -395,9 +395,8 @@
 
     <div class="controls">
       <div class="pill-group" id="modeTabs">
-        <button data-mode="arch" class="active" type="button">1. Architecture</button>
-        <button data-mode="train" type="button">2. Training</button>
-        <button data-mode="infer" type="button">3. Inference</button>
+        <button data-mode="train" class="active" type="button">1. Training</button>
+        <button data-mode="infer" type="button">2. Inference</button>
       </div>
       <div class="pill-group purple" id="stepTabs">
         <button data-step="3" type="button">t = 3</button>
@@ -657,7 +656,7 @@ const rgbA = (c, a = 1) => a >= 0.999 ? `rgb(${c[0]},${c[1]},${c[2]})` : `rgba($
 const fmt  = v => (v === -Infinity ? '−∞' : v >= 0 ? `+${v.toFixed(2)}` : v.toFixed(2));
 
 const state = {
-  mode: 'arch',           // 'arch' | 'train' | 'infer'
+  mode: 'train',          // 'train' | 'infer'
   presetIdx: 0,
   strategy: 'confidence', // 'confidence' | 'ar' | 'random'
   causalMask: false,      // false = Bidirectional Diffusion, true = Causal GPT Ablation
@@ -672,9 +671,8 @@ const state = {
 };
 
 function normalizeMode(m) {
-  if (m === 'denoiser') return 'arch';
-  if (m === 'chain') return 'infer';
-  return (m === 'arch' || m === 'train' || m === 'infer') ? m : 'arch';
+  if (m === 'chain' || m === 'infer') return 'infer';
+  return 'train';
 }
 
 window.setAppState = (opts = {}) => {
@@ -1965,7 +1963,6 @@ function renderPanel() {
       </div>
       <div class="panel-foot">
         <span style="color:var(--muted)">Like an image U-Net, all diffusion steps share one set of Transformer weights θ</span>
-        <button id="btnDiveDen" class="btn-ghost accent" type="button">Inspect Bidirectional Transformer at t = ${t} →</button>
       </div>
     `;
 
@@ -1976,11 +1973,6 @@ function renderPanel() {
         state.selected = { type: 'shared', t: nt };
         syncHeaderUI(); rebuildLabels(); renderCanvas(); renderPanel();
       });
-    });
-    document.getElementById('btnDiveDen').addEventListener('click', () => {
-      state.denStep = t;
-      state.selected = null;
-      switchMode('arch');
     });
     return;
   }
@@ -2251,14 +2243,8 @@ function renderPanel() {
         </div>
         <div class="panel-foot">
           <span style="color:var(--muted)">Uses the exact same Bidirectional Transformer architecture for both training and inference</span>
-          <button id="btnGoArch" class="btn-ghost accent" type="button">Switch to "1. Architecture" to inspect attention →</button>
         </div>
       `;
-
-      document.getElementById('btnGoArch').addEventListener('click', () => {
-        state.selected = null;
-        switchMode('arch');
-      });
     } else {
       // sel.mod === 'loss'
       panelTitle.innerHTML = `

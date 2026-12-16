@@ -1,0 +1,2027 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bayesian Flow Networks (Continuous) · Visual Atlas</title>
+<style>
+  :root {
+    --bg: #0B0D11;
+    --bg-panel: rgba(16, 20, 28, 0.95);
+    --grid: #141923;
+    --border: rgba(148, 163, 184, 0.18);
+    --ink: #F1F5F9;
+    --ink-dim: #94A3B8;
+    --muted: #64748B;
+
+    /* Authentic 3Blue1Brown (Manim) Semantic Palette */
+    --blue: #58C4DD;     /* Clean continuous data x & Encoder feature maps */
+    --teal: #5CD0B3;     /* Parameter-space belief mean μ & Bayesian update h */
+    --yellow: #F4D348;   /* U-Net Ψ(μ, t), Skip Connections, noisy obs y, focal highlight */
+    --green: #83C167;    /* Clean prediction x̂(θ, t) & final generated image */
+    --red: #FC6255;      /* Gaussian noise ε, Loss L^∞, backprop ∇L^∞ */
+    --purple: #C59CE0;   /* Continuous time t ∈ [0, 1], Fourier/FiLM, α_i, γ(t) */
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    min-height: 100vh;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
+  }
+
+  /* Computer Modern / LaTeX Math Typography */
+  .math {
+    font-family: "Latin Modern Math", "Computer Modern Serif", "STIX Two Math", "Cambria Math", "Times New Roman", Georgia, serif;
+    letter-spacing: 0.01em;
+  }
+  .math i { font-style: italic; }
+  .math b { font-weight: 700; }
+  .math sub { font-size: 0.68em; vertical-align: -0.24em; margin-left: 0.02em; }
+  .math sup { font-size: 0.68em; vertical-align: 0.44em; }
+  .mhat {
+    position: relative;
+    display: inline-block;
+  }
+  .mhat::before {
+    content: "\02C6";
+    position: absolute;
+    top: -0.26em;
+    left: 56%;
+    transform: translateX(-50%);
+    font-style: normal;
+    font-size: 0.9em;
+    line-height: 1;
+    pointer-events: none;
+  }
+  .frac {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    vertical-align: middle;
+    margin: 0 3px;
+    line-height: 1.06;
+    font-size: 0.8em;
+  }
+  .frac-num { padding: 0 4px 2px; border-bottom: 1.2px solid var(--ink-dim); }
+  .frac-den { padding: 2px 4px 0; }
+  .mono {
+    font-family: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .app {
+    min-height: 100vh;
+    max-width: 1220px;
+    margin: 0 auto;
+    padding: 18px 26px 32px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+  }
+
+  /* ---- Top Bar ---- */
+  .topbar {
+    width: 100%;
+    max-width: 1160px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 10px;
+    flex-wrap: wrap;
+  }
+  .eq-group {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 3px;
+  }
+  .eq-main {
+    font-size: 18.5px;
+    display: inline-block;
+    line-height: 1.35;
+    white-space: nowrap;
+  }
+  .eq-hint {
+    font-size: 12px;
+    color: var(--muted);
+  }
+
+  .controls {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .pill-group {
+    display: inline-flex;
+    background: rgba(255, 255, 255, 0.045);
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    padding: 2px;
+  }
+  .pill-group button {
+    border: none;
+    background: transparent;
+    color: var(--ink-dim);
+    font-size: 12px;
+    font-weight: 500;
+    padding: 4.5px 11px;
+    border-radius: 7px;
+    cursor: pointer;
+    transition: all 0.16s ease;
+  }
+  .pill-group button:hover { color: var(--ink); }
+  .pill-group button.active {
+    background: rgba(244, 211, 72, 0.15);
+    color: var(--yellow);
+    font-weight: 600;
+  }
+  .pill-group.purple button.active {
+    background: rgba(197, 156, 224, 0.22);
+    color: var(--purple);
+  }
+
+  .btn-ghost {
+    border: 1px solid var(--border);
+    background: rgba(255, 255, 255, 0.035);
+    color: var(--ink-dim);
+    font-size: 12px;
+    padding: 4.5px 11px;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: all 0.16s ease;
+  }
+  .btn-ghost:hover { color: var(--ink); border-color: rgba(244, 211, 72, 0.45); }
+
+  /* ---- Main Manim Blackboard Stage ---- */
+  .stage-wrap {
+    position: relative;
+    width: 100%;
+    max-width: 1160px;
+    aspect-ratio: 1160 / 580;
+    border-radius: 16px;
+    overflow: hidden;
+    border: 1px solid rgba(148, 163, 184, 0.12);
+    background:
+      linear-gradient(to right, var(--grid) 1px, transparent 1px) 0 0 / 40px 40px,
+      linear-gradient(to bottom, var(--grid) 1px, transparent 1px) 0 0 / 40px 40px,
+      radial-gradient(ellipse at 50% 48%, #111622 0%, #0B0D11 80%);
+    box-shadow: 0 22px 64px rgba(0, 0, 0, 0.58);
+  }
+  canvas#bfnCanvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  .overlay-labels {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+  }
+  .m-lbl {
+    position: absolute;
+    transform: translate(-50%, -50%);
+    white-space: nowrap;
+    transition: opacity 0.16s ease;
+  }
+  .m-lbl.interactive {
+    pointer-events: auto;
+    cursor: pointer;
+    padding: 2px 7px;
+    border-radius: 6px;
+  }
+  .m-lbl.interactive:hover {
+    background: rgba(244, 211, 72, 0.13);
+  }
+
+  .top-toast {
+    position: absolute;
+    top: 12px;
+    left: 50%;
+    transform: translateX(-50%);
+    padding: 4px 14px;
+    border-radius: 999px;
+    background: rgba(16, 20, 29, 0.92);
+    border: 1px solid rgba(244, 211, 72, 0.45);
+    color: var(--yellow);
+    font-size: 12px;
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.18s ease;
+    z-index: 4;
+  }
+  .top-toast.show { opacity: 1; }
+
+  /* ---- ON-DEMAND MATHEMATICAL INSPECTION PANEL (Closed by default) ---- */
+  .inspect-panel {
+    width: 100%;
+    max-width: 1160px;
+    margin-top: 14px;
+    background: var(--bg-panel);
+    backdrop-filter: blur(14px);
+    border: 1px solid rgba(148, 163, 184, 0.22);
+    border-radius: 14px;
+    padding: 16px 22px 18px;
+    display: none;
+    animation: slideIn 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .inspect-panel.open { display: block; }
+  @keyframes slideIn {
+    from { opacity: 0; transform: translateY(8px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  .panel-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 12px;
+  }
+  .panel-title {
+    font-size: 15px;
+    color: var(--ink);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .btn-close {
+    border: 1px solid var(--border);
+    background: rgba(255, 255, 255, 0.04);
+    color: var(--ink-dim);
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    font-size: 15px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+  .btn-close:hover { color: var(--ink); border-color: var(--ink-dim); }
+
+  .matrix-eq {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 16px;
+    flex-wrap: wrap;
+    padding: 4px 0;
+  }
+  .mat-col {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+  }
+  .mat-cap {
+    font-size: 12.5px;
+    color: var(--ink-dim);
+  }
+
+  .mini-grid-box {
+    display: inline-grid;
+    grid-template-columns: repeat(8, 12px);
+    gap: 1.5px;
+    padding: 6px 9px;
+    position: relative;
+  }
+  .mini-grid-box.g4 { grid-template-columns: repeat(4, 18px); gap: 2px; }
+  .mini-grid-box.g3 { grid-template-columns: repeat(3, 42px); gap: 3px; }
+  .mini-grid-box.g4mat { grid-template-columns: repeat(4, 44px); gap: 3px; }
+  .mini-grid-box::before, .mini-grid-box::after {
+    content: "";
+    position: absolute;
+    top: 0; bottom: 0;
+    width: 5px;
+    border-top: 1.5px solid #CBD5E1;
+    border-bottom: 1.5px solid #CBD5E1;
+  }
+  .mini-grid-box::before { left: 0; border-left: 1.5px solid #CBD5E1; }
+  .mini-grid-box::after  { right: 0; border-right: 1.5px solid #CBD5E1; }
+  .mini-grid-box.c-blue::before, .mini-grid-box.c-blue::after     { border-color: var(--blue); }
+  .mini-grid-box.c-teal::before, .mini-grid-box.c-teal::after     { border-color: var(--teal); }
+  .mini-grid-box.c-red::before, .mini-grid-box.c-red::after       { border-color: var(--red); }
+  .mini-grid-box.c-yellow::before, .mini-grid-box.c-yellow::after { border-color: var(--yellow); }
+  .mini-grid-box.c-green::before, .mini-grid-box.c-green::after   { border-color: var(--green); }
+  .mini-grid-box.c-purple::before, .mini-grid-box.c-purple::after { border-color: var(--purple); }
+
+  .mg-px {
+    width: 12px;
+    height: 12px;
+    border-radius: 2px;
+    cursor: pointer;
+    transition: transform 0.1s ease;
+  }
+  .mini-grid-box.g4 .mg-px { width: 18px; height: 18px; border-radius: 3px; }
+  .mg-px:hover { transform: scale(1.22); outline: 1px solid var(--yellow); z-index: 2; }
+  .mg-px.hl { outline: 1.5px solid var(--yellow); }
+
+  .num-cell {
+    height: 26px;
+    border-radius: 4px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 11.5px;
+    cursor: pointer;
+    transition: transform 0.1s ease, outline 0.1s ease;
+  }
+  .num-cell:hover { outline: 1.5px solid var(--yellow); transform: scale(1.06); }
+
+  .op-sym {
+    font-size: 18px;
+    color: var(--ink-dim);
+    padding: 0 2px;
+  }
+  .metric-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: 7px;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid var(--border);
+    font-size: 12px;
+    color: var(--ink-dim);
+  }
+  .panel-foot {
+    margin-top: 12px;
+    padding-top: 10px;
+    border-top: 1px solid rgba(148, 163, 184, 0.12);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    font-size: 12.5px;
+    color: var(--ink-dim);
+    flex-wrap: wrap;
+  }
+  .curve-svg {
+    display: block;
+    border-radius: 9px;
+    border: 1px solid rgba(148, 163, 184, 0.16);
+    background: rgba(11, 13, 17, 0.72);
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <!-- Minimalist 3Blue1Brown Equation Header -->
+  <div class="topbar">
+    <div class="eq-group">
+      <div class="eq-main math" id="eqMain"></div>
+      <span class="eq-hint" id="eqHint"></span>
+    </div>
+
+    <div class="controls">
+      <div class="pill-group" id="modeTabs">
+        <button data-mode="train" class="active" type="button">1. Training</button>
+        <button data-mode="infer" type="button">2. Inference</button>
+      </div>
+      <button id="btnPreset" class="btn-ghost mono" type="button">Preset: "Pixel Cat"</button>
+      <button id="btnNoise" class="btn-ghost" type="button">New Noise</button>
+      <button id="btnPlay" class="btn-ghost" type="button">Pause</button>
+    </div>
+  </div>
+
+  <!-- THE SINGLE 3BLUE1BROWN CONTINUOUS BFN CANVAS -->
+  <div class="stage-wrap" id="stageWrap">
+    <canvas id="bfnCanvas"></canvas>
+    <div class="overlay-labels" id="overlayLabels"></div>
+    <div class="top-toast" id="topToast"></div>
+  </div>
+
+  <!-- ON-DEMAND MATHEMATICAL INSPECTION PANEL (Closed by default) -->
+  <div class="inspect-panel" id="inspectPanel">
+    <div class="panel-head">
+      <div class="panel-title" id="panelTitle"></div>
+      <button class="btn-close" id="btnClose" type="button" title="Close (Esc)">×</button>
+    </div>
+    <div id="panelBody"></div>
+  </div>
+</div>
+
+<script>
+// ============================================================================
+// 1. CONTINUOUS BAYESIAN FLOW NETWORK ENGINE + EXPLICIT U-NET Ψ(μ, t)
+//    Section 4 & 7.2 (Graves et al., 2023): VDM U-Net with Fourier Time Emb,
+//    3×3 Convs, 4×4 Pool/Up, 2×2 Spatial Self-Attention, Skip Connections,
+//    & BFN Input-Output Concatenation -> x̂(θ, t) -> Closed-Form Bayes Update h
+// ============================================================================
+const N = 8;
+const SIGMA_1 = 0.08;
+const T_MIN = 1e-4;
+const T_ANCHORS = [0, 1 / 3, 2 / 3, 1];
+
+const PRESETS = [
+  {
+    name: 'Pixel Cat',
+    tag: '"Pixel Cat"',
+    vec: [0.82, 0.35, -0.45, 0.72],
+    img: [
+      [-0.85,  0.90, -0.85, -0.85, -0.85, -0.85,  0.90, -0.85],
+      [-0.85,  0.95,  0.65, -0.85, -0.85,  0.65,  0.95, -0.85],
+      [-0.85,  0.85,  0.90,  0.85,  0.85,  0.90,  0.85, -0.85],
+      [-0.85,  0.90, -0.75,  0.85,  0.85, -0.75,  0.90, -0.85],
+      [-0.55,  0.85,  0.85,  0.40,  0.40,  0.85,  0.85, -0.55],
+      [-0.85,  0.70,  0.85, -0.40, -0.40,  0.85,  0.70, -0.85],
+      [-0.85, -0.85,  0.75,  0.85,  0.85,  0.75, -0.85, -0.85],
+      [-0.85, -0.85, -0.85, -0.85, -0.85, -0.85, -0.85, -0.85],
+    ]
+  },
+  {
+    name: 'Digit 3',
+    tag: '"Digit 3"',
+    vec: [-0.25, 0.88, 0.62, -0.40],
+    img: [
+      [-0.85, -0.85,  0.80,  0.95,  0.95,  0.75, -0.85, -0.85],
+      [-0.85,  0.70,  0.40, -0.75, -0.60,  0.95, -0.85, -0.85],
+      [-0.85, -0.85, -0.85, -0.65,  0.55,  0.90, -0.85, -0.85],
+      [-0.85, -0.85,  0.45,  0.95,  0.95,  0.40, -0.85, -0.85],
+      [-0.85, -0.85, -0.85, -0.65,  0.45,  0.95, -0.85, -0.85],
+      [-0.85,  0.75, -0.65, -0.80, -0.55,  0.95, -0.85, -0.85],
+      [-0.85, -0.85,  0.85,  0.95,  0.95,  0.75, -0.85, -0.85],
+      [-0.85, -0.85, -0.85, -0.85, -0.85, -0.85, -0.85, -0.85],
+    ]
+  },
+  {
+    name: 'Pixel Heart',
+    tag: '"Pixel Heart"',
+    vec: [0.40, -0.72, 0.85, 0.55],
+    img: [
+      [-0.85, -0.85, -0.85, -0.85, -0.85, -0.85, -0.85, -0.85],
+      [-0.85,  0.85,  0.95, -0.85, -0.85,  0.95,  0.85, -0.85],
+      [ 0.75,  0.95,  0.95,  0.80,  0.80,  0.95,  0.95,  0.75],
+      [ 0.80,  0.95,  0.95,  0.95,  0.95,  0.95,  0.95,  0.80],
+      [-0.85,  0.85,  0.95,  0.95,  0.95,  0.95,  0.85, -0.85],
+      [-0.85, -0.85,  0.85,  0.95,  0.95,  0.85, -0.85, -0.85],
+      [-0.85, -0.85, -0.85,  0.90,  0.90, -0.85, -0.85, -0.85],
+      [-0.85, -0.85, -0.85, -0.85, -0.85, -0.85, -0.85, -0.85],
+    ]
+  }
+];
+
+// Explicit U-Net 3×3 Convolution Kernels & 2×2 Bottleneck Self-Attention Weights
+const K_STRUCT = [
+  [0.06, 0.12, 0.06],
+  [0.12, 0.28, 0.12],
+  [0.06, 0.12, 0.06]
+];
+const K_NOISE = [
+  [-0.08, -0.14, -0.08],
+  [-0.14,  0.88, -0.14],
+  [-0.08, -0.14, -0.08]
+];
+const MID_WQ = [[ 0.85, -0.35,  0.42,  0.28], [-0.28,  0.78,  0.34, -0.45]];
+const MID_WK = [[ 0.72,  0.32,  0.48, -0.25], [ 0.35, -0.68,  0.29,  0.52]];
+const MID_WV = [[ 0.65, -0.22,  0.38,  0.40], [-0.20,  0.74, -0.30,  0.35]];
+
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+const lerp  = (a, b, k) => a + (b - a) * k;
+const silu  = x => x / (1 + Math.exp(-x));
+const dot   = (a, b) => a.reduce((s, v, i) => s + v * b[i], 0);
+const matVec = (M, v) => M.map(row => dot(row, v));
+function softmaxRow(arr) {
+  const m = Math.max(...arr);
+  const ex = arr.map(v => Math.exp(v - m));
+  const s = ex.reduce((a, b) => a + b, 0);
+  return ex.map(v => v / s);
+}
+
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6D2B79F5) >>> 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+function randn(rng) {
+  const u1 = Math.max(1e-8, rng());
+  const u2 = rng();
+  return Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2);
+}
+function sampleGaussian8x8(seed) {
+  const rng = mulberry32(seed);
+  const vals = [];
+  for (let i = 0; i < 64; i++) vals.push(randn(rng));
+  const m = vals.reduce((s, v) => s + v, 0) / 64;
+  const std = Math.sqrt(vals.reduce((s, v) => s + (v - m) ** 2, 0) / 64) || 1;
+  const norm = vals.map(v => (v - m) / std);
+  return Array.from({ length: N }, (_, r) => norm.slice(r * N, (r + 1) * N));
+}
+function zeroGrid() {
+  return Array.from({ length: N }, () => new Array(N).fill(0));
+}
+function conv3x3(img, K) {
+  const H = img.length, W = img[0].length;
+  return Array.from({ length: H }, (_, r) =>
+    Array.from({ length: W }, (_, c) => {
+      let s = 0;
+      for (let dr = -1; dr <= 1; dr++) {
+        for (let dc = -1; dc <= 1; dc++) {
+          s += img[clamp(r + dr, 0, H - 1)][clamp(c + dc, 0, W - 1)] * K[dr + 1][dc + 1];
+        }
+      }
+      return s;
+    })
+  );
+}
+function avgPool2(img) {
+  const H = img.length >> 1, W = img[0].length >> 1;
+  return Array.from({ length: H }, (_, r) =>
+    Array.from({ length: W }, (_, c) =>
+      0.25 * (img[2 * r][2 * c] + img[2 * r][2 * c + 1] + img[2 * r + 1][2 * c] + img[2 * r + 1][2 * c + 1])
+    )
+  );
+}
+function upsample2(img) {
+  const H0 = img.length, W0 = img[0].length;
+  const H = H0 * 2, W = W0 * 2;
+  return Array.from({ length: H }, (_, r) =>
+    Array.from({ length: W }, (_, c) => {
+      const fr = (r + 0.5) / 2 - 0.5, fc = (c + 0.5) / 2 - 0.5;
+      const r0 = clamp(Math.floor(fr), 0, H0 - 1), c0 = clamp(Math.floor(fc), 0, W0 - 1);
+      const r1 = Math.min(H0 - 1, r0 + 1), c1 = Math.min(W0 - 1, c0 + 1);
+      const dr = clamp(fr - r0, 0, 1), dc = clamp(fc - c0, 0, 1);
+      return img[r0][c0] * (1 - dr) * (1 - dc) + img[r0][c1] * (1 - dr) * dc
+           + img[r1][c0] * dr * (1 - dc) + img[r1][c1] * dr * dc;
+    })
+  );
+}
+function mseGrid(A, B) {
+  let s = 0;
+  for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) s += (A[r][c] - B[r][c]) ** 2;
+  return s / 64;
+}
+
+// Exact Continuous BFN Schedules (Sec. 4.5–4.6)
+function rhoAt(t)   { return Math.pow(SIGMA_1, -2 * t); }
+function gammaAt(t) { return 1 - Math.pow(SIGMA_1, 2 * t); }
+function alphaStep(i, n) {
+  return Math.pow(SIGMA_1, -2 * i / n) * (1 - Math.pow(SIGMA_1, 2 / n));
+}
+function gaussianPDF(x, mu, sigma) {
+  const z = (x - mu) / sigma;
+  return Math.exp(-0.5 * z * z) / (sigma * Math.sqrt(2 * Math.PI));
+}
+
+const PRIOR_MEAN = Array.from({ length: N }, (_, r) =>
+  Array.from({ length: N }, (_, c) =>
+    (PRESETS[0].img[r][c] + PRESETS[1].img[r][c] + PRESETS[2].img[r][c]) / 3
+  )
+);
+
+// Explicit Full U-Net Forward Pass Ψ(μ, t) -> { enc8, down4, bottleneck+attn, up4, dec8, epsHat, xHat }
+function runBFNUNet(muGrid, t, presetIdx) {
+  const P = PRESETS[presetIdx];
+  const xTarget = P.img;
+  const g = gammaAt(t);
+
+  // 1. Fourier Time Embedding + FiLM Modulation (Sec. 7.2)
+  const tEmb = [
+    Math.sin(Math.PI * t),
+    Math.cos(Math.PI * t),
+    Math.sin(2 * Math.PI * t),
+    Math.cos(2 * Math.PI * t)
+  ];
+  const filmGamma = 1.0 + 0.32 * tEmb[0] - 0.18 * tEmb[1];
+  const filmBeta  = 0.12 * tEmb[2] - 0.06 * tEmb[3];
+
+  // 2. Encoder 8×8: real 3×3 Convs (Structure & High-Freq Noise)
+  const enc0 = conv3x3(muGrid, K_STRUCT);
+  const enc1 = conv3x3(muGrid, K_NOISE);
+
+  // 3. Downsample 4×4: 2×2 Average Pooling
+  const down4_0 = avgPool2(enc0);
+  const down4_1 = avgPool2(enc1);
+
+  // 4. Bottleneck 2×2 (4 Quadrant Tokens) + Real Spatial Self-Attention
+  const b0 = avgPool2(down4_0);
+  const b1 = avgPool2(down4_1);
+  const quads = [
+    [b0[0][0], b1[0][0], P.vec[0] * 0.4 + tEmb[0] * 0.3, P.vec[3] * 0.4 + 0.35],
+    [b0[0][1], b1[0][1], P.vec[0] * 0.4 + tEmb[0] * 0.3, P.vec[3] * 0.4 + 0.35],
+    [b0[1][0], b1[1][0], P.vec[1] * 0.4 + tEmb[1] * 0.3, P.vec[2] * 0.4 - 0.25],
+    [b0[1][1], b1[1][1], P.vec[1] * 0.4 + tEmb[1] * 0.3, P.vec[2] * 0.4 - 0.25],
+  ];
+  const Q = quads.map(h => matVec(MID_WQ, h));
+  const K = quads.map(h => matVec(MID_WK, h));
+  const V = quads.map(h => matVec(MID_WV, h));
+  const scores  = Q.map(q => K.map(k => dot(q, k) / Math.SQRT2));
+  const attnW   = scores.map(row => softmaxRow(row));
+  const attnOut = attnW.map(wRow => [
+    wRow.reduce((s, w, j) => s + w * V[j][0], 0),
+    wRow.reduce((s, w, j) => s + w * V[j][1], 0),
+  ]);
+  const mid2 = [
+    [b0[0][0] + 0.45 * attnOut[0][0], b0[0][1] + 0.45 * attnOut[1][0]],
+    [b0[1][0] + 0.45 * attnOut[2][0], b0[1][1] + 0.45 * attnOut[3][0]],
+  ];
+
+  // 5. Decoder Up 4×4 + Skip 4×4 Fusion
+  const prior4 = avgPool2(xTarget);
+  const conf = Math.pow(clamp(g, 0, 1), 0.72);
+  const up4_0 = Array.from({ length: 4 }, (_, r) =>
+    Array.from({ length: 4 }, (_, c) =>
+      lerp(avgPool2(PRIOR_MEAN)[r][c], prior4[r][c], clamp(0.42 + 0.58 * conf, 0, 1)) * 0.82 + down4_0[r][c] * 0.18
+    )
+  );
+  const up4_1 = Array.from({ length: 4 }, (_, r) =>
+    Array.from({ length: 4 }, (_, c) => down4_1[r][c] * 0.65 + (up4_0[r][c] - down4_0[r][c]) * 0.35)
+  );
+
+  // 6. Decoder 8×8 + Skip 8×8 + Input-Output Concat (Sec. 7.2) -> ε̂(θ, t) & x̂(θ, t) (Eq. 84)
+  const up8Base = upsample2(up4_0);
+  let xHat, epsHat;
+  if (t < T_MIN || g < 1e-5) {
+    xHat = PRIOR_MEAN.map((row, r) => row.map((v, c) => clamp(0.62 * v + 0.38 * xTarget[r][c], -1, 1)));
+    epsHat = zeroGrid();
+  } else {
+    const residual = (1 - conf) * 0.22;
+    xHat = Array.from({ length: N }, (_, r) =>
+      Array.from({ length: N }, (_, c) => {
+        const rawEst = clamp(enc0[r][c] / Math.max(0.25, g), -1.2, 1.2);
+        const val = (1 - residual) * lerp(PRIOR_MEAN[r][c], xTarget[r][c], clamp(0.42 + 0.58 * conf, 0, 1))
+                  + residual * (0.65 * rawEst + 0.35 * up8Base[r][c]);
+        return clamp(val, -1, 1);
+      })
+    );
+    const denom = Math.sqrt(Math.max(1e-6, g * (1 - g)));
+    epsHat = Array.from({ length: N }, (_, r) =>
+      Array.from({ length: N }, (_, c) => clamp((muGrid[r][c] - g * xHat[r][c]) / denom, -3.5, 3.5))
+    );
+  }
+
+  const dec8_0 = xHat;
+  const dec8_1 = epsHat.map(row => row.map(v => clamp(v * 0.55, -1.2, 1.2)));
+
+  return {
+    t, g, tEmb, filmGamma, filmBeta,
+    enc0, enc1, down4_0, down4_1, mid2, attnW,
+    up4_0, up4_1, dec8_0, dec8_1,
+    xHat, epsHat
+  };
+}
+
+function solveBFN(presetIdx, noiseSeed) {
+  const preset = PRESETS[presetIdx];
+  const xClean = preset.img;
+  const nSteps = 3;
+
+  const stepEps = [
+    sampleGaussian8x8(noiseSeed + 101),
+    sampleGaussian8x8(noiseSeed + 202),
+    sampleGaussian8x8(noiseSeed + 303),
+  ];
+
+  const muChain = [zeroGrid()];
+  const rhoChain = [1.0];
+  const unets = [];
+  const xHatChain = [];
+  const epsHatChain = [];
+  const yChain = [];
+  const alphaChain = [];
+
+  for (let i = 1; i <= nSteps; i++) {
+    const tPrev = (i - 1) / nSteps;
+    const muPrev = muChain[i - 1];
+    const rhoPrev = rhoChain[i - 1];
+    const u = runBFNUNet(muPrev, tPrev, presetIdx);
+    const alpha = alphaStep(i, nSteps);
+    const stdY = 1 / Math.sqrt(alpha);
+
+    const y = Array.from({ length: N }, (_, r) =>
+      Array.from({ length: N }, (_, c) => u.xHat[r][c] + stdY * stepEps[i - 1][r][c])
+    );
+
+    const rhoNext = rhoPrev + alpha;
+    const muNext = Array.from({ length: N }, (_, r) =>
+      Array.from({ length: N }, (_, c) => (rhoPrev * muPrev[r][c] + alpha * y[r][c]) / rhoNext)
+    );
+
+    unets.push(u);
+    xHatChain.push(u.xHat);
+    epsHatChain.push(u.epsHat);
+    yChain.push(y);
+    alphaChain.push(alpha);
+    muChain.push(muNext);
+    rhoChain.push(rhoNext);
+  }
+
+  const finalNet = runBFNUNet(muChain[nSteps], 1.0, presetIdx);
+  const xFinal = finalNet.xHat;
+
+  const trainEps = sampleGaussian8x8(noiseSeed + 707);
+  function evalTrain(t) {
+    const g = gammaAt(t);
+    const stdMu = Math.sqrt(Math.max(1e-8, g * (1 - g)));
+    const muT = Array.from({ length: N }, (_, r) =>
+      Array.from({ length: N }, (_, c) => g * xClean[r][c] + stdMu * trainEps[r][c])
+    );
+    const u = runBFNUNet(muT, t, presetIdx);
+    const mse = mseGrid(xClean, u.xHat);
+    const weight = -Math.log(SIGMA_1) / Math.pow(SIGMA_1, 2 * t);
+    const lossInf = weight * mse;
+    return { t, g, stdMu, rho: rhoAt(t), muT, u, xHat: u.xHat, epsHat: u.epsHat, mse, weight, lossInf };
+  }
+
+  return {
+    preset, xClean,
+    muChain, rhoChain, unets, xHatChain, epsHatChain, yChain, alphaChain,
+    xFinal, finalMSE: mseGrid(xClean, xFinal),
+    trainEps, evalTrain,
+  };
+}
+
+// ============================================================================
+// 2. COLOR SYSTEM & STATE MANAGEMENT
+// ============================================================================
+function manimRGB(v, maxAbs = 1.4, pos = [88, 196, 221], neg = [252, 98, 85]) {
+  const u = clamp(v / maxAbs, -1, 1);
+  const k = Math.pow(Math.abs(u), 0.78);
+  const tgt = u >= 0 ? pos : neg;
+  const base = [18, 23, 34];
+  return [
+    Math.round(lerp(base[0], tgt[0], k)),
+    Math.round(lerp(base[1], tgt[1], k)),
+    Math.round(lerp(base[2], tgt[2], k))
+  ];
+}
+
+function pixelRGB(v, style = 'image') {
+  if (style === 'noise') return manimRGB(v, 1.65, [88, 196, 221], [252, 98, 85]);
+  if (style === 'flat') {
+    const u = clamp((v + 1) / 2, 0, 1);
+    const val = Math.round(lerp(28, 82, u));
+    return [val, val + 6, val + 16];
+  }
+  if (style === 'clean') {
+    const u = clamp((v + 1) / 2, 0, 1);
+    const k = Math.pow(u, 1.12);
+    return [
+      Math.round(lerp(13, 136, k)),
+      Math.round(lerp(18, 224, k)),
+      Math.round(lerp(28, 240, k))
+    ];
+  }
+  if (v >= 0) {
+    const k = Math.pow(clamp(v / 1.32, 0, 1), 0.84);
+    return [
+      Math.round(lerp(24, 130, k)),
+      Math.round(lerp(31, 224, k)),
+      Math.round(lerp(44, 236, k))
+    ];
+  } else {
+    const k = Math.pow(clamp(-v / 1.5, 0, 1), 0.9);
+    const redAmt = clamp((-v - 0.82) / 1.15, 0, 1);
+    return [
+      Math.round(lerp(22, 16 + 170 * redAmt, k)),
+      Math.round(lerp(28, 19 + 38 * redAmt, k)),
+      Math.round(lerp(38, 28 + 30 * redAmt, k))
+    ];
+  }
+}
+
+const rgbA = (c, a = 1) => a >= 0.999 ? `rgb(${c[0]},${c[1]},${c[2]})` : `rgba(${c[0]},${c[1]},${c[2]},${a.toFixed(3)})`;
+const fmt  = v => (v >= 0 ? `+${v.toFixed(2)}` : v.toFixed(2));
+
+const state = {
+  mode: 'train',          // 'train' | 'infer'
+  presetIdx: 0,
+  noiseSeed: 42,
+  archStepIdx: 1,         // 0, 1, 2 (Step 1, 2, 3)
+  trainT: 0.35,
+  playing: true,
+  clock: 1.6,             // [0, 6) causal flow cycle
+  hover: null,
+  selected: null,
+  spotPixel: { r: 1, c: 1 },
+  hoverAttnCell: null,
+  bfn: solveBFN(0, 42),
+};
+
+// ============================================================================
+// 3. GEOMETRY LAYOUT (Logical 1160 × 580 Manim Blackboard — Matches Diffusion!)
+// ============================================================================
+const W = 1160, H = 580;
+
+// ---- 1. Architecture: Explicit U-Net Ψ(μ, t) + Bayesian Update h ----
+const UX = 486;
+const UMODS = {
+  muPrev:     { x: 80,   y: 170, w: 86,  h: 86  },
+  enc8:       { x: 234,  y: 170, w: 126, h: 86  },
+  down4:      { x: 312,  y: 304, w: 122, h: 78  },
+  bottleneck: { x: UX,   y: 416, w: 194, h: 88  },
+  time:       { x: UX,   y: 524, w: 244, h: 42  },
+  up4:        { x: 660,  y: 304, w: 122, h: 78  },
+  dec8:       { x: 738,  y: 170, w: 126, h: 86  },
+  skip8:      { x: UX,   y: 170, w: 260, h: 30  },
+  skip4:      { x: UX,   y: 304, w: 180, h: 30  },
+  xHat:       { x: 884,  y: 170, w: 82,  h: 82  },
+  bayes:      { x: 974,  y: 170, w: 38,  h: 38  },
+  muNext:     { x: 1072, y: 170, w: 86,  h: 86  },
+};
+
+// ---- 2. Training View Coordinates (Algorithm 2: Continuous-Time L^∞) ----
+const TMODS = {
+  eps:  { x: 118, y: 172, w: 84,  h: 84  },
+  x0:   { x: 118, y: 380, w: 84,  h: 84  },
+  time: { x: 356, y: 86,  w: 186, h: 38  },
+  muT:  { x: 356, y: 276, w: 92,  h: 92  },
+  net:  { x: 646, y: 276, w: 222, h: 128 },
+  loss: { x: 968, y: 276, w: 204, h: 128 },
+  tbar: { x: 580, y: 516, w: 540, h: 42  },
+};
+
+// ---- 3. Inference View Coordinates (Algorithm 3: Unrolled 3-Step Chain) ----
+const IMG_X = [146, 435, 724, 1014];
+const IMG_Y = 212;
+const IMG_SZ = 88;
+const MID_X = [290, 580, 869];
+const NET_Y = 408;
+const NET_W = 188;
+const NET_H = 100;
+const TIME_Y = 508;
+
+// ============================================================================
+// 4. HIDPI CANVAS PRIMITIVES
+// ============================================================================
+const canvas = document.getElementById('bfnCanvas');
+const ctx = canvas.getContext('2d');
+const overlayEl = document.getElementById('overlayLabels');
+const topToast  = document.getElementById('topToast');
+let hitTargets = [];
+
+function syncSize() {
+  const r = canvas.getBoundingClientRect();
+  const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+  const pw = Math.round(r.width * dpr);
+  const ph = Math.round(r.height * dpr);
+  if (canvas.width !== pw || canvas.height !== ph) {
+    canvas.width = pw;
+    canvas.height = ph;
+  }
+  return { sx: pw / W, sy: ph / H };
+}
+
+function roundRect(cx, cy, w, h, rad) {
+  ctx.beginPath();
+  ctx.roundRect(cx - w / 2, cy - h / 2, w, h, rad);
+}
+
+function drawBrackets(cx, cy, halfW, halfH, color = 'rgba(203, 213, 225, 0.42)', lw = 1.45) {
+  const tick = 6;
+  ctx.strokeStyle = color;
+  ctx.lineWidth = lw;
+  ctx.beginPath();
+  ctx.moveTo(cx - halfW + tick, cy - halfH); ctx.lineTo(cx - halfW, cy - halfH);
+  ctx.lineTo(cx - halfW, cy + halfH); ctx.lineTo(cx - halfW + tick, cy + halfH);
+  ctx.moveTo(cx + halfW - tick, cy - halfH); ctx.lineTo(cx + halfW, cy - halfH);
+  ctx.lineTo(cx + halfW, cy + halfH); ctx.lineTo(cx + halfW - tick, cy + halfH);
+  ctx.stroke();
+}
+
+function drawArrowHead(x, y, ang, size, rgb, alpha) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(ang);
+  ctx.fillStyle = rgbA(rgb, alpha);
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.lineTo(-size, -size * 0.56);
+  ctx.lineTo(-size * 0.72, 0);
+  ctx.lineTo(-size, size * 0.56);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawFlashLine(x1, y1, x2, y2, rgb, alpha, lw, flashProg = -1, arrow = false, dashed = false) {
+  ctx.save();
+  if (dashed) ctx.setLineDash([4.5, 4]);
+  ctx.strokeStyle = rgbA(rgb, alpha);
+  ctx.lineWidth = lw;
+  ctx.beginPath();
+  ctx.moveTo(x1, y1);
+  ctx.lineTo(x2, y2);
+  ctx.stroke();
+  ctx.restore();
+
+  if (arrow) drawArrowHead(x2, y2, Math.atan2(y2 - y1, x2 - x1), 6.8, rgb, Math.min(1, alpha + 0.14));
+
+  if (flashProg >= 0 && flashProg <= 1 && alpha > 0.14) {
+    const t0 = Math.max(0, flashProg - 0.34);
+    const t1 = Math.min(1, flashProg + 0.05);
+    if (t1 > t0 + 0.01) {
+      const gx1 = lerp(x1, x2, t0), gy1 = lerp(y1, y2, t0);
+      const gx2 = lerp(x1, x2, t1), gy2 = lerp(y1, y2, t1);
+      const g = ctx.createLinearGradient(gx1, gy1, gx2, gy2);
+      g.addColorStop(0, rgbA(rgb, 0));
+      g.addColorStop(0.7, rgbA(rgb, 0.88));
+      g.addColorStop(1, 'rgba(255,255,255,0.96)');
+      ctx.strokeStyle = g;
+      ctx.lineWidth = lw + 1.4;
+      ctx.beginPath();
+      ctx.moveTo(gx1, gy1);
+      ctx.lineTo(gx2, gy2);
+      ctx.stroke();
+    }
+  }
+}
+
+function drawBezierFlash(pts, rgb, alpha, lw, flashProg = -1, dashed = false, arrow = false) {
+  const [x0, y0, c1x, c1y, c2x, c2y, x3, y3] = pts;
+  ctx.save();
+  if (dashed) ctx.setLineDash([4.5, 4]);
+  ctx.strokeStyle = rgbA(rgb, alpha);
+  ctx.lineWidth = lw;
+  ctx.beginPath();
+  ctx.moveTo(x0, y0);
+  ctx.bezierCurveTo(c1x, c1y, c2x, c2y, x3, y3);
+  ctx.stroke();
+  ctx.restore();
+
+  if (arrow) drawArrowHead(x3, y3, Math.atan2(y3 - c2y, x3 - c2x), 7.2, rgb, Math.min(1, alpha + 0.15));
+
+  if (flashProg >= 0 && flashProg <= 1 && alpha > 0.14) {
+    const steps = 10;
+    const tStart = Math.max(0, flashProg - 0.28);
+    const tEnd = Math.min(1, flashProg + 0.03);
+    const pt = t => {
+      const mt = 1 - t;
+      return [
+        mt*mt*mt*x0 + 3*mt*mt*t*c1x + 3*mt*t*t*c2x + t*t*t*x3,
+        mt*mt*mt*y0 + 3*mt*mt*t*c1y + 3*mt*t*t*c2y + t*t*t*y3
+      ];
+    };
+    for (let k = 0; k < steps; k++) {
+      const [ax, ay] = pt(lerp(tStart, tEnd, k / steps));
+      const [bx, by] = pt(lerp(tStart, tEnd, (k + 1) / steps));
+      const frac = (k + 1) / steps;
+      ctx.strokeStyle = frac > 0.82 ? 'rgba(255,255,255,0.96)' : rgbA(rgb, frac * 0.9);
+      ctx.lineWidth = lw + 1.4 * frac;
+      ctx.beginPath();
+      ctx.moveTo(ax, ay);
+      ctx.lineTo(bx, by);
+      ctx.stroke();
+    }
+  }
+}
+
+function drawPixelGrid(cx, cy, size, grid, opts = {}) {
+  const {
+    style = 'image',
+    alpha = 1,
+    bracketColor = 'rgba(203, 213, 225, 0.42)',
+    bracketLW = 1.45,
+    showBrackets = true,
+    spotPixel = null,
+    patchBox = null,
+    glow = null,
+    dimOthers = false,
+  } = opts;
+
+  const rows = grid.length, cols = grid[0].length;
+  const gap = size >= 70 ? 1.5 : 1.0;
+  const cell = (size - gap * (cols - 1)) / cols;
+  const x0 = cx - size / 2;
+  const y0 = cy - size / 2;
+
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = 'rgba(9, 12, 18, 0.9)';
+  roundRect(cx, cy, size + 8, size + 8, 5);
+  ctx.fill();
+  if (glow) { ctx.shadowColor = glow; ctx.shadowBlur = 14; }
+
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const px = x0 + c * (cell + gap);
+      const py = y0 + r * (cell + gap);
+      const isSpot = spotPixel && spotPixel.r === r && spotPixel.c === c;
+      const inPatch = patchBox && Math.abs(r - patchBox.r) <= 1 && Math.abs(c - patchBox.c) <= 1;
+      const rgb = pixelRGB(grid[r][c], style);
+      ctx.save();
+      ctx.shadowBlur = 0;
+      if (dimOthers && !isSpot && !inPatch) ctx.globalAlpha = alpha * 0.28;
+      ctx.fillStyle = rgbA(rgb, 1);
+      ctx.beginPath();
+      ctx.roundRect(px, py, cell, cell, size >= 64 ? 1.8 : 1.2);
+      ctx.fill();
+      if (isSpot) {
+        ctx.strokeStyle = '#F4D348';
+        ctx.lineWidth = 2.0;
+        ctx.strokeRect(px - 0.8, py - 0.8, cell + 1.6, cell + 1.6);
+      }
+      ctx.restore();
+    }
+  }
+
+  // Highlight 3×3 receptive field when inspecting Conv encoder/decoder!
+  if (patchBox) {
+    const rMin = clamp(patchBox.r - 1, 0, rows - 1), rMax = clamp(patchBox.r + 1, 0, rows - 1);
+    const cMin = clamp(patchBox.c - 1, 0, cols - 1), cMax = clamp(patchBox.c + 1, 0, cols - 1);
+    ctx.strokeStyle = '#F4D348';
+    ctx.lineWidth = 1.8;
+    ctx.strokeRect(
+      x0 + cMin * (cell + gap) - 1.5, y0 + rMin * (cell + gap) - 1.5,
+      (cMax - cMin + 1) * (cell + gap) - gap + 3, (rMax - rMin + 1) * (cell + gap) - gap + 3
+    );
+  }
+
+  ctx.shadowBlur = 0;
+  if (showBrackets) drawBrackets(cx, cy, size / 2 + 8, size / 2 + 6, bracketColor, bracketLW);
+  ctx.restore();
+}
+
+function drawBayesNode(cx, cy, r, alpha, focused, pulse = false) {
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  if (focused || pulse) {
+    ctx.shadowColor = focused ? '#F4D348' : 'rgba(92, 208, 179, 0.85)';
+    ctx.shadowBlur = focused ? 16 : 11;
+  }
+  ctx.fillStyle = '#0D131D';
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.shadowBlur = 0;
+
+  ctx.strokeStyle = focused ? '#F4D348' : '#5CD0B3';
+  ctx.lineWidth = focused ? 2.2 : 1.75;
+  ctx.stroke();
+
+  ctx.fillStyle = focused ? '#F4D348' : '#5CD0B3';
+  ctx.font = `italic 700 ${Math.round(r * 0.9)}px "Latin Modern Math", "STIX Two Math", Georgia, serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('h', cx, cy + 0.5);
+  ctx.restore();
+}
+
+// Draw U-Net Ψ card containing BOTH the miniature U-Net wireframe AND live clean output x̂!
+function drawUNetWithOutput(cx, cy, w, h, xHatGrid, alpha, focused, flashProg = -1, opts = {}) {
+  const { spotPixel = null, dimOthers = false, gridSize = 62 } = opts;
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  roundRect(cx, cy, w, h, 11);
+  ctx.fillStyle = focused ? 'rgba(244, 211, 72, 0.12)' : 'rgba(18, 24, 36, 0.80)';
+  ctx.fill();
+  ctx.lineWidth = focused ? 2.2 : 1.3;
+  ctx.strokeStyle = focused ? '#F4D348' : 'rgba(244, 211, 72, 0.46)';
+  ctx.stroke();
+
+  // Left half: Miniature U-Net Wireframe (Enc 8×8 -> Down 4×4 -> Bottleneck 2×2 -> Up 4×4 -> Dec 8×8)
+  const gx = cx - w * 0.24;
+  const gy = cy + 12;
+  const sx = (w * 0.44) / 130;
+  const sy = (h * 0.62) / 72;
+  const cols = [
+    { dx: -44 * sx, dy: -12 * sy, bw: 11 * sx, bh: 26 * sy, col: [92, 208, 179] },
+    { dx: -23 * sx, dy:   8 * sy, bw: 11 * sx, bh: 18 * sy, col: [88, 196, 221] },
+    { dx:   0,      dy:  21 * sy, bw: 20 * sx, bh: 12 * sy, col: [197, 156, 224] },
+    { dx:  23 * sx, dy:   8 * sy, bw: 11 * sx, bh: 18 * sy, col: [88, 196, 221] },
+    { dx:  44 * sx, dy: -12 * sy, bw: 11 * sx, bh: 26 * sy, col: [131, 193, 103] },
+  ];
+  for (let i = 0; i < cols.length - 1; i++) {
+    const a = cols[i], b = cols[i + 1];
+    const segF = flashProg >= 0 ? clamp(flashProg * 4 - i, -1, 1) : -1;
+    drawFlashLine(gx + a.dx, gy + a.dy, gx + b.dx, gy + b.dy, focused ? [244, 211, 72] : [148, 163, 184], 0.65, 1.3, segF >= 0 && segF <= 1 ? segF : -1);
+  }
+  drawFlashLine(gx - 38 * sx, gy - 12 * sy, gx + 38 * sx, gy - 12 * sy, [244, 211, 72], focused ? 0.95 : 0.72, 1.4, flashProg);
+  drawFlashLine(gx - 17 * sx, gy + 8 * sy,  gx + 17 * sx, gy + 8 * sy,  [244, 211, 72], focused ? 0.85 : 0.60, 1.2, flashProg);
+  for (const b of cols) {
+    ctx.fillStyle = rgbA(b.col, 0.88);
+    ctx.beginPath();
+    ctx.roundRect(gx + b.dx - b.bw / 2, gy + b.dy - b.bh / 2, b.bw, b.bh, 2.5);
+    ctx.fill();
+  }
+
+  // Tiny arrow from U-Net wireframe -> predicted clean output x̂
+  const arrX1 = gx + 54 * sx;
+  const outX  = cx + w * 0.24;
+  const arrX2 = outX - gridSize / 2 - 7;
+  if (arrX2 > arrX1 + 4) {
+    drawFlashLine(arrX1, gy, arrX2, gy, [131, 193, 103], 0.85, 1.5, flashProg, true);
+  }
+  ctx.restore();
+
+  // Right half: Live predicted clean 8×8 output image x̂!
+  drawPixelGrid(outX, gy, gridSize, xHatGrid, {
+    style: 'clean',
+    alpha,
+    showBrackets: false,
+    spotPixel,
+    dimOthers,
+  });
+}
+
+// ============================================================================
+// 5A. RENDER TAB 1 — EXPLICIT FULL U-NET Ψ(μ, t) + BAYESIAN UPDATE h
+//     Directly mirrors diffusion-explainer's U-Net layout for apples-to-apples comparison!
+// ============================================================================
+function renderArchView() {
+  const { bfn, archStepIdx, clock, hover, selected, spotPixel, hoverAttnCell } = state;
+  const k = archStepIdx;
+  const u = bfn.unets[k];
+  const focus = selected || hover;
+
+  const isFoc = (id) => focus && focus.type === 'umod' && (focus.mod === id || ((focus.mod === 'skip8' || focus.mod === 'skip4') && (id === 'skip8' || id === 'skip4')));
+  const isPixelSpot = focus && focus.type === 'pixel';
+  const hasFocus = !!focus;
+  const skipFocus = isFoc('skip8');
+  const modA = (id) => {
+    if (!hasFocus) return 1;
+    if (isFoc(id)) return 1;
+    if (isPixelSpot && (id === 'muPrev' || id === 'xHat' || id === 'bayes' || id === 'muNext')) return 1;
+    if (skipFocus && (id === 'muPrev' || id === 'xHat' || id === 'muNext' || id === 'dec8')) return 0.62;
+    return 0.18;
+  };
+
+  const c = ((clock % 6) + 6) % 6;
+  const seg = (a, b) => (c >= a && c <= b ? (c - a) / (b - a) : -1);
+  const pIn   = seg(0.0, 0.8);
+  const pDown = seg(0.8, 1.6);
+  const pMid  = seg(1.6, 2.8);
+  const pSkip = seg(1.2, 3.8);
+  const pUp   = seg(2.8, 3.8);
+  const pDec  = seg(3.8, 4.6);
+  const pOut  = seg(4.6, 5.4);
+  const pBay  = seg(5.2, 6.0);
+
+  // 1. Subtle Dashed U-Net Ψ(μ, t) Boundary & Top Belief Highway
+  ctx.save();
+  ctx.setLineDash([5, 5]);
+  ctx.strokeStyle = 'rgba(244, 211, 72, 0.24)';
+  ctx.lineWidth = 1.15;
+  roundRect(UX, 294, 656, 366, 16);
+  ctx.stroke();
+  ctx.restore();
+
+  // Top Belief Highway: μ_{i-1} (weight ρ_{i-1}) -> top rail y=80 -> drops into Bayes Update h
+  const resA = Math.max(modA('muPrev'), modA('bayes'), modA('muNext')) * 0.85;
+  ctx.save();
+  ctx.strokeStyle = rgbA([92, 208, 179], resA);
+  ctx.lineWidth = isFoc('bayes') ? 2.5 : 1.8;
+  ctx.beginPath();
+  ctx.moveTo(UMODS.muPrev.x, UMODS.muPrev.y - 48);
+  ctx.lineTo(UMODS.muPrev.x, 88);
+  ctx.quadraticCurveTo(UMODS.muPrev.x, 80, UMODS.muPrev.x + 10, 80);
+  ctx.lineTo(UMODS.bayes.x - 10, 80);
+  ctx.quadraticCurveTo(UMODS.bayes.x, 80, UMODS.bayes.x, 88);
+  ctx.lineTo(UMODS.bayes.x, UMODS.bayes.y - 20);
+  ctx.stroke();
+  drawArrowHead(UMODS.bayes.x, UMODS.bayes.y - 20, Math.PI / 2, 7, [92, 208, 179], Math.min(1, resA + 0.12));
+  if (pBay >= 0 || pOut >= 0) {
+    const f = pOut >= 0 ? pOut * 0.8 : 0.8 + pBay * 0.2;
+    drawFlashLine(UMODS.muPrev.x + 12, 80, UMODS.bayes.x - 12, 80, [92, 208, 179], resA, 2.0, clamp(f, 0, 1));
+  }
+  ctx.restore();
+
+  // 2. U-PATH CONDUITS (Left Down -> Bottleneck -> Right Up -> x̂ -> Bayes h -> μ_i)
+  drawFlashLine(132, 170, 169, 170, [92, 208, 179], Math.max(modA('muPrev'), modA('enc8')), 1.9, pIn, true);
+  drawBezierFlash([234, 214, 234, 262, 288, 242, 288, 263], [88, 196, 221], Math.max(modA('enc8'), modA('down4')), 1.8, pDown, false, true);
+  drawBezierFlash([312, 344, 312, 416, 358, 416, 387, 416], [88, 196, 221], Math.max(modA('down4'), modA('bottleneck')), 1.8, pMid, false, true);
+
+  // Purple Time Emb + γ(t) FiLM Conditioning into Bottleneck, Down 4×4, Up 4×4
+  drawFlashLine(UX, 502, UX, 462, [197, 156, 224], Math.max(modA('time'), modA('bottleneck')), 2.1, pMid, true);
+  drawBezierFlash([UX - 106, 514, 244, 506, 238, 346, 248, 320], [197, 156, 224], modA('time') * 0.42, 1.2, pMid, true, true);
+  drawBezierFlash([UX + 106, 514, 728, 506, 734, 346, 724, 320], [197, 156, 224], modA('time') * 0.42, 1.2, pMid, true, true);
+
+  drawBezierFlash([585, 416, 624, 416, 660, 416, 660, 345], [92, 208, 179], Math.max(modA('bottleneck'), modA('up4')), 1.8, pUp, false, true);
+  drawBezierFlash([684, 263, 684, 242, 738, 262, 738, 215], [92, 208, 179], Math.max(modA('up4'), modA('dec8')), 1.8, pDec, false, true);
+
+  // Dec 8×8 -> x̂(θ, t) (Green clean prediction!)
+  drawFlashLine(803, 170, 836, 170, [131, 193, 103], Math.max(modA('dec8'), modA('xHat')), 2.0, pOut, true);
+  // x̂ -> Bayes h (Gold noisy sample y_i ~ N(x̂, α_i^{-1} I)!)
+  drawFlashLine(932, 170, 954, 170, [244, 211, 72], Math.max(modA('xHat'), modA('bayes')), 2.1, pBay, true);
+  // Bayes h -> μ_i
+  drawFlashLine(994, 170, 1022, 170, k === 2 ? [131, 193, 103] : [92, 208, 179], Math.max(modA('bayes'), modA('muNext')), 2.1, pBay, true);
+
+  // 3. GOLDEN SKIP CONNECTION HIGHWAYS (8×8 & 4×4!)
+  const skipA  = modA('skip8') * (isFoc('skip8') ? 1.0 : 0.85);
+  const skipLW = isFoc('skip8') ? 3.0 : 2.2;
+  drawFlashLine(299, 170, 673, 170, [244, 211, 72], skipA, skipLW, pSkip, true);
+  drawFlashLine(375, 304, 597, 304, [244, 211, 72], skipA, skipLW, pSkip, true);
+
+  // 4. U-NET MODULE GLASS PLATES & LIVE FEATURE MAPS
+  for (const id of ['enc8', 'down4', 'bottleneck', 'time', 'up4', 'dec8']) {
+    const m = UMODS[id];
+    const foc = isFoc(id);
+    ctx.save();
+    ctx.globalAlpha = modA(id);
+    roundRect(m.x, m.y, m.w, m.h, 10);
+    ctx.fillStyle = foc ? 'rgba(244, 211, 72, 0.09)' : (id === 'time' ? 'rgba(197, 156, 224, 0.12)' : 'rgba(18, 24, 36, 0.74)');
+    ctx.fill();
+    ctx.lineWidth = foc ? 2.2 : 1.15;
+    ctx.strokeStyle = foc ? '#F4D348' : (id === 'time' ? 'rgba(197, 156, 224, 0.55)' : 'rgba(148, 163, 184, 0.26)');
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Live Feature Maps inside Enc 8×8, Down 4×4, Up 4×4, Dec 8×8
+  drawPixelGrid(206, 176, 48, u.enc0, { style: k === 0 ? 'flat' : 'image', alpha: modA('enc8'), showBrackets: false });
+  drawPixelGrid(262, 176, 48, u.enc1, { style: 'noise', alpha: modA('enc8'), showBrackets: false });
+
+  drawPixelGrid(286, 310, 42, u.down4_0, { style: k === 0 ? 'flat' : 'image', alpha: modA('down4'), showBrackets: false });
+  drawPixelGrid(338, 310, 42, u.down4_1, { style: 'noise', alpha: modA('down4'), showBrackets: false });
+
+  drawPixelGrid(634, 310, 42, u.up4_0, { style: 'clean', alpha: modA('up4'), showBrackets: false });
+  drawPixelGrid(686, 310, 42, u.up4_1, { style: 'noise', alpha: modA('up4'), showBrackets: false });
+
+  drawPixelGrid(710, 176, 48, u.dec8_0, { style: 'clean', alpha: modA('dec8'), showBrackets: false });
+  drawPixelGrid(766, 176, 48, u.dec8_1, { style: 'noise', alpha: modA('dec8'), showBrackets: false });
+
+  // Live Bottleneck 2×2 + Spatial Self-Attention Web (4 quadrant tokens!)
+  const qXs = [UX - 66, UX - 22, UX + 22, UX + 66];
+  const qYBot = 440, qYTop = 404;
+  const bnA = modA('bottleneck');
+  for (let i = 0; i < 4; i++) {
+    for (let j = 0; j < 4; j++) {
+      const w = u.attnW[i][j];
+      const cellSpot = isFoc('bottleneck') && hoverAttnCell && hoverAttnCell.i === i && hoverAttnCell.j === j;
+      const cellDim  = isFoc('bottleneck') && hoverAttnCell && !cellSpot;
+      const a = cellSpot ? 0.98 : (cellDim ? 0.05 : bnA * (0.16 + 0.84 * w));
+      const lw = cellSpot ? 2.8 : (0.7 + 2.2 * w);
+      const col = cellSpot ? [244, 211, 72] : [92, 208, 179];
+      const bend = (i - j) * 9;
+      drawBezierFlash([qXs[j], qYBot, qXs[j] + bend, 426, qXs[i] - bend, 418, qXs[i], qYTop], col, a, lw, cellDim ? -1 : pMid);
+    }
+  }
+  const flatMid = [u.mid2[0][0], u.mid2[0][1], u.mid2[1][0], u.mid2[1][1]];
+  for (let q = 0; q < 4; q++) {
+    const rgb = manimRGB(flatMid[q], 1.0, [92, 208, 179], [252, 98, 85]);
+    for (const qy of [qYTop, qYBot]) {
+      ctx.save();
+      ctx.globalAlpha = bnA;
+      ctx.fillStyle = rgbA(rgb, 1);
+      ctx.beginPath(); ctx.arc(qXs[q], qy, 5.2, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = 'rgba(226, 232, 240, 0.8)';
+      ctx.lineWidth = 1.1; ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  // 5. INPUT μ_{i-1}, CLEAN PREDICTION x̂(θ, t), BAYES NODE h, AND OUTPUT μ_i
+  const showPatch = isFoc('enc8') || isFoc('dec8');
+  drawPixelGrid(UMODS.muPrev.x, UMODS.muPrev.y, 76, bfn.muChain[k], {
+    style: k === 0 ? 'flat' : 'image',
+    alpha: Math.max(modA('muPrev'), showPatch ? 0.92 : 0),
+    bracketColor: isFoc('muPrev') ? '#F4D348' : 'rgba(92, 208, 179, 0.72)',
+    bracketLW: isFoc('muPrev') ? 2.2 : 1.5,
+    spotPixel: isPixelSpot ? spotPixel : null,
+    patchBox: showPatch ? spotPixel : null,
+    dimOthers: isPixelSpot,
+  });
+
+  drawPixelGrid(UMODS.xHat.x, UMODS.xHat.y, 72, u.xHat, {
+    style: 'clean',
+    alpha: modA('xHat'),
+    bracketColor: isFoc('xHat') ? '#F4D348' : 'rgba(131, 193, 103, 0.80)',
+    bracketLW: isFoc('xHat') ? 2.2 : 1.5,
+    spotPixel: isPixelSpot ? spotPixel : null,
+    dimOthers: isPixelSpot,
+  });
+
+  drawBayesNode(UMODS.bayes.x, UMODS.bayes.y, 17, modA('bayes'), isFoc('bayes'), pBay >= 0);
+
+  drawPixelGrid(UMODS.muNext.x, UMODS.muNext.y, 76, bfn.muChain[k + 1], {
+    style: k === 2 ? 'clean' : 'image',
+    alpha: modA('muNext'),
+    bracketColor: isFoc('muNext') ? '#F4D348' : (k === 2 ? 'rgba(131, 193, 103, 0.84)' : 'rgba(92, 208, 179, 0.72)'),
+    bracketLW: isFoc('muNext') ? 2.2 : 1.5,
+    glow: k === 2 && !hasFocus ? 'rgba(131, 193, 103, 0.34)' : null,
+    spotPixel: isPixelSpot ? spotPixel : null,
+    dimOthers: isPixelSpot,
+  });
+
+  // Register interactive hit targets
+  for (const [id, m] of Object.entries(UMODS)) {
+    const isGrid = id === 'muPrev' || id === 'xHat' || id === 'muNext';
+    hitTargets.push({
+      type: 'umod', mod: id, x: m.x, y: m.y, rx: m.w * 0.52, ry: m.h * 0.54,
+      imgGrid: isGrid, gridSize: id === 'xHat' ? 72 : 76,
+    });
+  }
+}
+
+// ============================================================================
+// 5B. RENDER TAB 2 — TRAINING (Simulation-Free L^∞ + Mini U-Net Glyph)
+// ============================================================================
+function renderTrainView() {
+  const { bfn, clock, hover, selected, trainT, spotPixel } = state;
+  const tr = bfn.evalTrain(trainT);
+  const focus = selected || hover;
+  const isFoc = (id) => focus && focus.type === 'tmod' && focus.mod === id;
+  const isPixelSpot = focus && focus.type === 'pixel';
+  const hasFocus = !!focus;
+  const modA = (id) => (!hasFocus ? 1 : (isFoc(id) || isPixelSpot ? 1 : 0.20));
+  const edgeA = (cond, base = 0.78) => (!hasFocus ? base : (cond ? 1 : 0.14));
+
+  const c = ((clock % 6) + 6) % 6;
+  const seg = (a, b) => (c >= a && c <= b ? (c - a) / (b - a) : -1);
+  const pMix = seg(0.0, 1.35), pTime = seg(0.3, 1.45), pNet = seg(1.3, 2.55), pLoss = seg(2.5, 3.65), pBack = seg(3.85, 5.55);
+
+  drawBezierFlash([TMODS.eps.x + 52, TMODS.eps.y + 8, 250, TMODS.eps.y + 8, 286, TMODS.muT.y - 22, TMODS.muT.x - 56, TMODS.muT.y - 22],
+    [252, 98, 85], edgeA(isFoc('eps') || isFoc('muT')), isFoc('eps') || isFoc('muT') ? 2.4 : 1.75, pMix, false, true);
+  drawBezierFlash([TMODS.x0.x + 52, TMODS.x0.y - 8, 250, TMODS.x0.y - 8, 286, TMODS.muT.y + 22, TMODS.muT.x - 56, TMODS.muT.y + 22],
+    [88, 196, 221], edgeA(isFoc('x0') || isFoc('muT')), isFoc('x0') || isFoc('muT') ? 2.4 : 1.75, pMix, false, true);
+  drawBezierFlash([TMODS.x0.x + 52, TMODS.x0.y + 22, 320, 448, 964, 448, TMODS.loss.x, TMODS.loss.y + TMODS.loss.h / 2 + 4],
+    [88, 196, 221], edgeA(isFoc('x0') || isFoc('loss'), 0.68), isFoc('loss') ? 2.3 : 1.6, pLoss, true, true);
+
+  drawFlashLine(TMODS.time.x, TMODS.time.y + 20, TMODS.muT.x, TMODS.muT.y - 56,
+    [197, 156, 224], edgeA(isFoc('time') || isFoc('muT')), 1.7, pTime, true);
+  drawBezierFlash([TMODS.time.x + 76, TMODS.time.y + 12, 540, 116, 626, 148, TMODS.net.x - 28, TMODS.net.y - TMODS.net.h / 2 - 4],
+    [197, 156, 224], edgeA(isFoc('time') || isFoc('net')), 1.65, pTime, false, true);
+
+  drawFlashLine(TMODS.muT.x + 56, TMODS.muT.y, TMODS.net.x - TMODS.net.w / 2 - 4, TMODS.net.y,
+    [92, 208, 179], edgeA(isFoc('muT') || isFoc('net')), 2.0, pNet, true);
+  drawFlashLine(TMODS.net.x + TMODS.net.w / 2 + 4, TMODS.net.y, TMODS.loss.x - TMODS.loss.w / 2 - 4, TMODS.loss.y,
+    [131, 193, 103], edgeA(isFoc('net') || isFoc('loss')), 2.0, pLoss, true);
+
+  const bpActive = isFoc('loss') || isFoc('net');
+  drawBezierFlash([TMODS.loss.x - 16, TMODS.loss.y - TMODS.loss.h / 2 - 4, 910, 128, 760, 128, TMODS.net.x + 34, TMODS.net.y - TMODS.net.h / 2 - 4],
+    [252, 98, 85], edgeA(bpActive, 0.85), bpActive ? 2.6 : 1.9, pBack, true, true);
+
+  drawPixelGrid(TMODS.eps.x, TMODS.eps.y, 80, bfn.trainEps, {
+    style: 'noise', alpha: modA('eps'),
+    bracketColor: isFoc('eps') ? '#F4D348' : 'rgba(252, 98, 85, 0.80)',
+    bracketLW: isFoc('eps') ? 2.2 : 1.6, spotPixel: isPixelSpot ? spotPixel : null, dimOthers: isPixelSpot,
+  });
+  drawPixelGrid(TMODS.x0.x, TMODS.x0.y, 80, bfn.xClean, {
+    style: 'clean', alpha: modA('x0'),
+    bracketColor: isFoc('x0') ? '#F4D348' : 'rgba(88, 196, 221, 0.84)',
+    bracketLW: isFoc('x0') ? 2.2 : 1.6, spotPixel: isPixelSpot ? spotPixel : null, dimOthers: isPixelSpot,
+  });
+  drawPixelGrid(TMODS.muT.x, TMODS.muT.y, 88, tr.muT, {
+    style: trainT < 0.06 ? 'flat' : 'image', alpha: modA('muT'),
+    bracketColor: isFoc('muT') ? '#F4D348' : 'rgba(92, 208, 179, 0.84)',
+    bracketLW: isFoc('muT') ? 2.4 : 1.7,
+    glow: isFoc('muT') ? 'rgba(244, 211, 72, 0.25)' : 'rgba(92, 208, 179, 0.18)',
+    spotPixel: isPixelSpot ? spotPixel : null, dimOthers: isPixelSpot,
+  });
+
+  ctx.save();
+  ctx.globalAlpha = modA('time');
+  roundRect(TMODS.time.x, TMODS.time.y, TMODS.time.w, TMODS.time.h, 18);
+  ctx.fillStyle = isFoc('time') ? 'rgba(197, 156, 224, 0.24)' : 'rgba(197, 156, 224, 0.13)';
+  ctx.fill();
+  ctx.lineWidth = isFoc('time') ? 2.0 : 1.3;
+  ctx.strokeStyle = isFoc('time') ? '#F4D348' : 'rgba(197, 156, 224, 0.62)';
+  ctx.stroke();
+  ctx.restore();
+
+  // Trainable U-Net Ψ(μ_t, t) with BOTH miniature U-Net glyph AND live predicted clean output x̂!
+  drawUNetWithOutput(TMODS.net.x, TMODS.net.y, TMODS.net.w, TMODS.net.h, tr.xHat, modA('net'), isFoc('net'), pNet, {
+    spotPixel: isPixelSpot ? spotPixel : null, dimOthers: isPixelSpot, gridSize: 70,
+  });
+
+  ctx.save();
+  ctx.globalAlpha = modA('loss');
+  roundRect(TMODS.loss.x, TMODS.loss.y, TMODS.loss.w, TMODS.loss.h, 13);
+  ctx.fillStyle = isFoc('loss') ? 'rgba(244, 211, 72, 0.10)' : 'rgba(18, 24, 36, 0.84)';
+  ctx.fill();
+  ctx.lineWidth = isFoc('loss') ? 2.4 : 1.4;
+  ctx.strokeStyle = isFoc('loss') ? '#F4D348' : 'rgba(252, 98, 85, 0.54)';
+  ctx.stroke();
+  ctx.restore();
+
+  const tPresets = [0.08, 0.22, 0.35, 0.60, 0.85];
+  const pw = 96, ph = 34, gap = 12;
+  const tx0 = W / 2 - (tPresets.length * pw + (tPresets.length - 1) * gap) / 2;
+  for (let i = 0; i < tPresets.length; i++) {
+    const px = tx0 + i * (pw + gap) + pw / 2;
+    const active = Math.abs(trainT - tPresets[i]) < 0.02;
+    ctx.save();
+    roundRect(px, TMODS.tbar.y, pw, ph, 9);
+    ctx.fillStyle = active ? 'rgba(197, 156, 224, 0.22)' : 'rgba(18, 24, 36, 0.72)';
+    ctx.fill();
+    ctx.lineWidth = active ? 1.7 : 1.1;
+    ctx.strokeStyle = active ? '#C59CE0' : 'rgba(148, 163, 184, 0.22)';
+    ctx.stroke();
+    ctx.restore();
+    hitTargets.push({ type: 'trainT', tVal: tPresets[i], x: px, y: TMODS.tbar.y, rx: pw / 2, ry: ph / 2 });
+  }
+
+  hitTargets.push({ type: 'tmod', mod: 'eps',  x: TMODS.eps.x,  y: TMODS.eps.y,  rx: 48, ry: 48, imgGrid: true, gridSize: 80 });
+  hitTargets.push({ type: 'tmod', mod: 'x0',   x: TMODS.x0.x,   y: TMODS.x0.y,   rx: 48, ry: 48, imgGrid: true, gridSize: 80 });
+  hitTargets.push({ type: 'tmod', mod: 'muT',  x: TMODS.muT.x,  y: TMODS.muT.y,  rx: 52, ry: 52, imgGrid: true, gridSize: 88 });
+  hitTargets.push({ type: 'tmod', mod: 'time', x: TMODS.time.x, y: TMODS.time.y, rx: TMODS.time.w / 2, ry: TMODS.time.h / 2 });
+  hitTargets.push({ type: 'tmod', mod: 'net',  x: TMODS.net.x,  y: TMODS.net.y,  rx: TMODS.net.w / 2, ry: TMODS.net.h / 2 });
+  hitTargets.push({ type: 'tmod', mod: 'loss', x: TMODS.loss.x, y: TMODS.loss.y, rx: TMODS.loss.w / 2, ry: TMODS.loss.h / 2 });
+}
+
+// ============================================================================
+// 5C. RENDER TAB 3 — INFERENCE (Unrolled 3-Step Chain + Shared Mini U-Net Glyphs)
+// ============================================================================
+function renderInferView() {
+  const { bfn, clock, hover, selected, spotPixel } = state;
+  const focus = selected || hover;
+
+  const c = ((clock % 6) + 6) % 6;
+  const seg = (a, b) => (c >= a && c <= b ? (c - a) / (b - a) : -1);
+
+  const isPixelSpot  = focus && focus.type === 'pixel';
+  const isSharedSpot = focus && focus.type === 'net-shared';
+  const isSchedSpot  = focus && focus.type === 'sched';
+  const isBayesSpot  = (k) => focus && focus.type === 'bayes' && focus.k === k;
+  const isImgSpot    = (k) => focus && focus.type === 'img' && focus.k === k;
+  const hasFocus = !!focus;
+  const alphaFor = (cond, base = 1) => (!hasFocus ? base : (cond ? 1 : 0.16));
+
+  const topY = 92;
+  const pTop = seg(0.0, 1.5);
+  drawFlashLine(IMG_X[0], IMG_Y - IMG_SZ / 2 - 12, IMG_X[0], topY, [197, 156, 224], alphaFor(isSchedSpot, 0.55), 1.3, -1, false, true);
+  drawFlashLine(IMG_X[0], topY, IMG_X[3], topY, isSchedSpot ? [244, 211, 72] : [197, 156, 224], alphaFor(isSchedSpot || isPixelSpot, 0.78), isSchedSpot ? 2.4 : 1.65, pTop, true, true);
+  drawFlashLine(IMG_X[3], topY, IMG_X[3], IMG_Y - IMG_SZ / 2 - 12, [131, 193, 103], alphaFor(isSchedSpot, 0.55), 1.3, -1, true, true);
+  hitTargets.push({ type: 'sched', x: 580, y: topY, rx: 240, ry: 22 });
+
+  for (let k = 0; k < 3; k++) {
+    const mx = MID_X[k];
+    const xFrom = IMG_X[k] + IMG_SZ / 2 + 12;
+    const xTo   = IMG_X[k + 1] - IMG_SZ / 2 - 12;
+
+    const slotStart = 1.45 + k * 1.48;
+    const pTap = seg(slotStart, slotStart + 0.42);
+    const pNet = seg(slotStart + 0.36, slotStart + 0.88);
+    const pUp  = seg(slotStart + 0.78, slotStart + 1.15);
+    const pOut = seg(slotStart + 1.05, slotStart + 1.42);
+
+    const stepFoc = isSharedSpot || isBayesSpot(k) || isPixelSpot;
+    const lineA = alphaFor(stepFoc, 0.84);
+
+    drawFlashLine(xFrom, IMG_Y, mx - 20, IMG_Y, [92, 208, 179], lineA, isBayesSpot(k) ? 2.4 : 1.85, pTap, true);
+    drawFlashLine(mx + 20, IMG_Y, xTo, IMG_Y, k === 2 ? [131, 193, 103] : [92, 208, 179], lineA, isBayesSpot(k) ? 2.5 : 1.9, pOut, true);
+
+    // Tap μ_k down into top-left of U-Net wireframe inside card
+    const tapX = mx - 68;
+    const netTopY = NET_Y - NET_H / 2 - 3;
+    drawBezierFlash([tapX, IMG_Y, tapX, IMG_Y + 56, mx - 44, netTopY - 48, mx - 44, netTopY],
+      [92, 208, 179], alphaFor(isSharedSpot || isBayesSpot(k), 0.78), isSharedSpot ? 2.2 : 1.65, pTap, false, true);
+    ctx.fillStyle = rgbA([92, 208, 179], alphaFor(isSharedSpot || isBayesSpot(k), 0.92));
+    ctx.beginPath(); ctx.arc(tapX, IMG_Y, 3.2, 0, Math.PI * 2); ctx.fill();
+
+    // Gold observation y_{k+1} ~ N(x̂, α⁻¹) shooting UP from x̂ (right half of card) into Bayes node h
+    drawBezierFlash([mx + 44, netTopY, mx + 44, netTopY - 48, mx, IMG_Y + 62, mx, IMG_Y + 20],
+      [244, 211, 72], alphaFor(isSharedSpot || isBayesSpot(k), 0.92), isSharedSpot || isBayesSpot(k) ? 2.5 : 1.95, pUp, false, true);
+    drawFlashLine(mx, TIME_Y - 14, mx, NET_Y + NET_H / 2 + 2, [197, 156, 224], alphaFor(isSharedSpot, 0.85), 1.6, pNet, true);
+
+    // Weight-Shared U-Net Ψ Block with BOTH miniature U-Net wireframe AND live predicted clean output x̂!
+    drawUNetWithOutput(mx, NET_Y, NET_W, NET_H, bfn.xHatChain[k], alphaFor(isSharedSpot || isBayesSpot(k) || isPixelSpot, 1), isSharedSpot, pNet, {
+      spotPixel: isPixelSpot ? spotPixel : null, dimOthers: isPixelSpot, gridSize: 60,
+    });
+    drawBayesNode(mx, IMG_Y, 17, alphaFor(isBayesSpot(k) || isSharedSpot || isPixelSpot, 1), isBayesSpot(k), pUp >= 0 || pOut >= 0);
+
+    hitTargets.push({ type: 'net-shared', k, x: mx, y: NET_Y, rx: NET_W / 2, ry: NET_H / 2 });
+    hitTargets.push({ type: 'bayes', k, x: mx, y: IMG_Y, rx: 21, ry: 21 });
+  }
+
+  const displayGrids = [bfn.muChain[0], bfn.muChain[1], bfn.muChain[2], bfn.xFinal];
+  for (let k = 0; k <= 3; k++) {
+    const cx = IMG_X[k];
+    const foc = isImgSpot(k) || isPixelSpot;
+    const brCol = isImgSpot(k) ? '#F4D348' : k === 0 ? 'rgba(148, 163, 184, 0.65)' : k === 3 ? 'rgba(131, 193, 103, 0.85)' : 'rgba(92, 208, 179, 0.68)';
+    const imgAlpha = alphaFor(foc || isSchedSpot || isSharedSpot || (focus && focus.type === 'bayes' && (focus.k === k || focus.k + 1 === k)), 1);
+
+    drawPixelGrid(cx, IMG_Y, IMG_SZ, displayGrids[k], {
+      style: k === 0 ? 'flat' : (k === 3 ? 'clean' : 'image'),
+      alpha: imgAlpha, bracketColor: brCol, bracketLW: isImgSpot(k) ? 2.2 : 1.55,
+      spotPixel: isPixelSpot ? spotPixel : null, dimOthers: isPixelSpot,
+      glow: k === 3 && !hasFocus ? 'rgba(131, 193, 103, 0.34)' : null,
+    });
+    hitTargets.push({ type: 'img', k, x: cx, y: IMG_Y, rx: IMG_SZ / 2 + 10, ry: IMG_SZ / 2 + 8, imgGrid: true, gridSize: IMG_SZ });
+  }
+}
+
+function renderCanvas() {
+  const { sx, sy } = syncSize();
+  ctx.save();
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.scale(sx, sy);
+
+  hitTargets = [];
+  if (state.mode === 'train') renderTrainView();
+  else renderInferView();
+
+  ctx.restore();
+  updateToast();
+}
+
+// ============================================================================
+// 6. CRISP LATEX OVERLAY LABELS (Rebuilt ONLY on state change — zero flicker!)
+// ============================================================================
+function syncHeaderUI() {
+  document.querySelectorAll('#modeTabs button').forEach(b =>
+    b.classList.toggle('active', b.dataset.mode === state.mode)
+  );
+  document.getElementById('btnPreset').textContent = `Preset: ${state.bfn.preset.tag}`;
+  document.getElementById('btnPlay').textContent = state.playing ? 'Pause' : 'Play';
+
+  const eqMain = document.getElementById('eqMain');
+  const eqHint = document.getElementById('eqHint');
+
+  if (state.mode === 'train') {
+    eqMain.innerHTML =
+      `<span style="color:var(--red)"><i>L</i><sup>&infin;</sup>(<b><i>x</i></b>)</span> = &minus;ln&sigma;<sub>1</sub> &middot; ` +
+      `<b>E</b><sub><span style="color:var(--purple)"><i>t</i></span>, <span style="color:var(--teal)"><i>p</i><sub><i>F</i></sub></span></sub>` +
+      `[<span class="frac"><span class="frac-num">||<span style="color:var(--blue)"><b><i>x</i></b></span> &minus; <span style="color:var(--green)"><span class="mhat"><b><i>x</i></b></span>(<span style="color:var(--teal)"><b>&mu;</b><sub><i>t</i></sub></span>, <span style="color:var(--purple)"><i>t</i></span>)</span>||<sup>2</sup></span>` +
+      `<span class="frac-den"><span style="color:var(--purple)">&sigma;<sub>1</sub><sup>2<i>t</i></sup></span></span></span>]` +
+      `,&ensp;<span style="color:var(--teal)"><b>&mu;</b><sub><i>t</i></sub></span> = <span style="color:var(--purple)">&gamma;</span><span style="color:var(--blue)"><b><i>x</i></b></span> + &radic;<span style="text-decoration:overline;font-size:0.86em"><span style="color:var(--purple)">&gamma;(1&minus;&gamma;)</span></span><span style="color:var(--red)"><b>&epsilon;</b></span>`;
+    eqHint.innerHTML = 'Simulation-free continuous-time training (Algorithm 2): jump straight to any <i>t</i> via <i>p</i><sub><i>F</i></sub>, run U-Net &Psi;, and backprop weighted MSE.';
+  } else {
+    eqMain.innerHTML =
+      `<span style="color:var(--teal)"><b>&mu;</b><sub>0</sub> = <b>0</b></span>, &rho;<sub>0</sub> = 1` +
+      `&ensp;&rarr;&ensp;<span style="color:var(--green)"><span class="mhat"><b><i>x</i></b></span></span> = <span style="color:var(--yellow)">U-Net</span>(<span style="color:var(--teal)"><b>&mu;</b></span>, <span style="color:var(--purple)"><i>t</i></span>)` +
+      `&ensp;&rarr;&ensp;<span style="color:var(--yellow)"><b><i>y</i></b><sub><i>i</i></sub></span> ~ <i>N</i>(<span style="color:var(--green)"><span class="mhat"><b><i>x</i></b></span></span>, <span style="color:var(--purple)">&alpha;<sub><i>i</i></sub><sup>&minus;1</sup></span><b>I</b>)` +
+      `&ensp;&rarr;&ensp;<span style="color:var(--teal)"><b>&mu;</b><sub><i>i</i></sub></span> = <i>h</i>(<span style="color:var(--teal)"><b>&theta;</b><sub><i>i</i>&minus;1</sub></span>, <span style="color:var(--yellow)"><b><i>y</i></b><sub><i>i</i></sub></span>)`;
+    eqHint.innerHTML = 'Unrolled sampling (Algorithm 3): all steps share one U-Net &Psi;(<b>&mu;</b>, <i>t</i>), starting from calm flat prior <b>&mu;</b><sub>0</sub> = <b>0</b> instead of pure noise.';
+  }
+}
+
+function rebuildLabels() {
+  overlayEl.innerHTML = '';
+  const { mode, bfn, archStepIdx, trainT } = state;
+
+  const put = (x, y, html, clickObj = null, hoverObj = null) => {
+    const d = document.createElement('div');
+    d.className = `m-lbl ${clickObj ? 'interactive' : ''}`;
+    d.style.left = `${(x / W) * 100}%`;
+    d.style.top  = `${(y / H) * 100}%`;
+    d.innerHTML = html;
+    if (clickObj) d.addEventListener('click', (e) => { e.stopPropagation(); handleSelect(clickObj); });
+    if (hoverObj) {
+      d.addEventListener('mouseenter', () => { state.hover = hoverObj; renderCanvas(); });
+      d.addEventListener('mouseleave', () => { state.hover = null; renderCanvas(); });
+    }
+    overlayEl.appendChild(d);
+  };
+
+  if (mode === 'train') {
+    const tr = bfn.evalTrain(trainT);
+    const tTxt = trainT.toFixed(2);
+    put(TMODS.eps.x, 112, `<span class="math" style="color:var(--red);font-size:14.5px"><b>&epsilon;</b> ~ <i>N</i>(<b>0</b>, <b>I</b>)</span>`, { type: 'tmod', mod: 'eps' }, { type: 'tmod', mod: 'eps' });
+    put(TMODS.eps.x, 232, `<span style="font-size:11px;color:var(--muted)">Unit Gaussian Noise</span>`);
+    put(TMODS.x0.x, 320, `<span class="math" style="color:var(--blue);font-size:15px"><b><i>x</i></b></span> <span style="font-size:11px;color:var(--ink-dim)">Clean Image</span>`, { type: 'tmod', mod: 'x0' }, { type: 'tmod', mod: 'x0' });
+    put(TMODS.time.x, TMODS.time.y, `<span class="math" style="color:var(--purple);font-size:13.5px"><i>t</i> ~ <i>U</i>(0, 1)</span> <span class="mono" style="color:var(--ink);font-size:12px;margin-left:5px">(${tTxt})</span>`, { type: 'tmod', mod: 'time' }, { type: 'tmod', mod: 'time' });
+    put(242, 162, `<span class="math" style="font-size:11px;color:var(--red);background:rgba(11,13,17,0.84);padding:1px 6px;border-radius:4px">&radic;<span style="text-decoration:overline">&gamma;(1&minus;&gamma;)</span> = ${tr.stdMu.toFixed(2)}</span>`);
+    put(242, 386, `<span class="math" style="font-size:11px;color:var(--blue);background:rgba(11,13,17,0.84);padding:1px 6px;border-radius:4px">&gamma;(<i>t</i>) = ${tr.g.toFixed(2)}</span>`);
+    put(TMODS.muT.x, 346, `<span class="math" style="color:var(--teal);font-size:13.5px"><b>&mu;</b><sub><i>t</i></sub> ~ <i>p</i><sub><i>F</i></sub>(<b>&mu;</b> | <b><i>x</i></b>; <i>t</i>)</span>`, { type: 'tmod', mod: 'muT' }, { type: 'tmod', mod: 'muT' });
+    put(TMODS.muT.x, 367, `<span style="font-size:11px;color:var(--muted)">One-Shot Sample (No Forward Chain)</span>`);
+    put(TMODS.net.x, TMODS.net.y - 48, `<span style="font-size:11.5px;font-weight:600;color:var(--yellow)">U-Net <span class="math">&Psi;(<b>&mu;</b><sub><i>t</i></sub>, <i>t</i>) &rarr; <span style="color:var(--green)"><span class="mhat"><b><i>x</i></b></span></span></span></span>`, { type: 'tmod', mod: 'net' }, { type: 'tmod', mod: 'net' });
+    put(TMODS.net.x, TMODS.net.y + 82, `<span style="font-size:11px;color:var(--yellow);background:rgba(244,211,72,0.10);border:1px solid rgba(244,211,72,0.34);padding:1.5px 10px;border-radius:999px">Trainable Weights</span>`, { type: 'tmod', mod: 'net' }, { type: 'tmod', mod: 'net' });
+    put(812, 258, `<span class="math" style="font-size:13px;color:var(--green)"><span class="mhat"><b><i>x</i></b></span>(<b>&theta;</b>, <i>t</i>)</span>`);
+    put(834, 142, `<span style="font-size:11.5px;color:var(--red);background:rgba(11,13,17,0.88);padding:1.5px 10px;border-radius:999px;border:1px solid rgba(252,98,85,0.42)">Backprop <span class="math">&nabla;<sub>&Psi;</sub><i>L</i><sup>&infin;</sup></span></span>`, { type: 'tmod', mod: 'loss' }, { type: 'tmod', mod: 'loss' });
+    put(TMODS.loss.x, TMODS.loss.y - 40, `<span style="font-size:11.5px;font-weight:600;color:var(--red)">Continuous-Time Loss</span>`, { type: 'tmod', mod: 'loss' }, { type: 'tmod', mod: 'loss' });
+    put(TMODS.loss.x, TMODS.loss.y - 2, `<span class="math" style="font-size:13.5px;color:var(--ink)"><i>L</i><sup>&infin;</sup> = <span class="frac"><span class="frac-num">&minus;ln&sigma;<sub>1</sub></span><span class="frac-den">&sigma;<sub>1</sub><sup>2<i>t</i></sup></span></span> ||<span style="color:var(--blue)"><b><i>x</i></b></span> &minus; <span style="color:var(--green)"><span class="mhat"><b><i>x</i></b></span></span>||<sup>2</sup></span>`, { type: 'tmod', mod: 'loss' }, { type: 'tmod', mod: 'loss' });
+    put(TMODS.loss.x, TMODS.loss.y + 42, `<span class="mono" style="font-size:12px;color:var(--red);background:rgba(252,98,85,0.12);border:1px solid rgba(252,98,85,0.38);padding:2px 10px;border-radius:7px">L<sup>&infin;</sup> = ${tr.lossInf.toFixed(3)}</span>`, { type: 'tmod', mod: 'loss' }, { type: 'tmod', mod: 'loss' });
+    put(580, 460, `<span style="font-size:11px;color:var(--blue);background:#0B0D11;padding:1px 8px">Ground-Truth Target <span class="math"><b><i>x</i></b></span></span>`);
+
+    const tPresets = [0.08, 0.22, 0.35, 0.60, 0.85];
+    const pw = 96, gap = 12;
+    const tx0 = W / 2 - (tPresets.length * pw + (tPresets.length - 1) * gap) / 2;
+    for (let i = 0; i < tPresets.length; i++) {
+      const px = tx0 + i * (pw + gap) + pw / 2;
+      const active = Math.abs(trainT - tPresets[i]) < 0.02;
+      put(px, TMODS.tbar.y, `<span class="mono" style="font-size:11.5px;color:${active ? 'var(--purple)' : 'var(--ink-dim)'};font-weight:${active ? 700 : 500}">t = ${tPresets[i].toFixed(2)}</span>`, { type: 'trainT', tVal: tPresets[i] });
+    }
+    put(W / 2, 554, `<span style="font-size:11px;color:var(--muted)">Click any time <i>t</i> above to see how input mean <b>&mu;</b><sub><i>t</i></sub> shifts from near-zero flat gray to sharp signal</span>`);
+  } else {
+    put(580, 64, `<span style="font-size:11.5px;color:var(--purple);background:#0D1119;padding:2px 12px;border-radius:999px;border:1px solid rgba(197,156,224,0.36)">Accuracy Schedule <span class="math">&rho;(<i>t</i>) = &sigma;<sub>1</sub><sup>&minus;2<i>t</i></sup></span> &mdash; Expected Entropy <span class="math"><i>H</i>(<i>t</i>)</span> Decreases Linearly</span>`, { type: 'sched' }, { type: 'sched' });
+    const tags = [
+      `<span class="math" style="color:var(--ink-dim);font-size:16px"><b>&mu;</b><sub>0</sub> = <b>0</b></span> <span style="font-size:11px;color:var(--muted)">Flat Prior</span>`,
+      `<span class="math" style="color:var(--teal);font-size:16px"><b>&mu;</b><sub>1</sub></span> <span style="font-size:11px;color:var(--muted)">Noisy Belief</span>`,
+      `<span class="math" style="color:var(--teal);font-size:16px"><b>&mu;</b><sub>2</sub></span> <span style="font-size:11px;color:var(--muted)">Sharpening</span>`,
+      `<span class="math" style="color:var(--green);font-size:16px"><span class="mhat"><b><i>x</i></b></span>(<b>&theta;</b><sub>3</sub>, 1)</span> <span style="font-size:11px;color:var(--ink-dim)">Final Output</span>`,
+    ];
+    for (let k = 0; k <= 3; k++) {
+      put(IMG_X[k], 284, tags[k], { type: 'img', k }, { type: 'img', k });
+      put(IMG_X[k], 304, `<span class="mono" style="font-size:11px;color:${k === 3 ? 'var(--green)' : 'var(--muted)'}">&rho;=${bfn.rhoChain[k].toFixed(1)} &middot; &sigma;=${(1 / Math.sqrt(bfn.rhoChain[k])).toFixed(2)}</span>`, { type: 'img', k }, { type: 'img', k });
+    }
+    for (let k = 0; k < 3; k++) {
+      const mx = MID_X[k];
+      put(mx + 80, 330, `<span class="math" style="color:var(--yellow);font-size:10.5px;background:rgba(11,13,17,0.82);padding:1px 5px;border-radius:3px"><b><i>y</i></b><sub>${k + 1}</sub> ~ <i>N</i>(<span class="mhat"><b><i>x</i></b></span>,&alpha;<sup>&minus;1</sup>)</span>`, { type: 'bayes', k }, { type: 'bayes', k });
+      put(mx, NET_Y - 37, `<span style="font-size:11px;color:var(--yellow);font-weight:600;background:rgba(11,13,17,0.78);padding:1px 8px;border-radius:4px">Shared U-Net <span class="math">&Psi; &rarr; <span style="color:var(--green)"><span class="mhat"><b><i>x</i></b></span></span></span></span>`, { type: 'net-shared', k }, { type: 'net-shared', k });
+      put(mx, TIME_Y, `<span class="mono" style="font-size:11px;color:var(--purple);background:rgba(197,156,224,0.15);border:1px solid rgba(197,156,224,0.42);padding:2px 10px;border-radius:999px">t=${T_ANCHORS[k].toFixed(2)} &middot; &alpha;=${bfn.alphaChain[k].toFixed(1)}</span>`, { type: 'net-shared', k }, { type: 'net-shared', k });
+    }
+    put(580, 548, `<span style="font-size:11.5px;color:var(--muted)">Parameter-Space Sampling (Algorithm 3): all 3 steps share one U-Net <span class="math" style="color:var(--yellow)">&Psi;(<b>&mu;</b>, <i>t</i>)</span>, updating <span class="math" style="color:var(--teal)"><b>&mu;</b></span> via Bayes' rule</span>`);
+  }
+}
+
+function updateToast() {
+  const f = state.hover || state.selected;
+  if (!f) { topToast.classList.remove('show'); return; }
+  let msg = '';
+  if (f.type === 'pixel') msg = `Pixel (${f.r}, ${f.c}) Spotlight: click to inspect its 1D Gaussian posterior <span class="math"><i>N</i>(&mu;, &rho;<sup>&minus;1</sup>)</span>`;
+  else if (f.type === 'umod') {
+    const map = {
+      muPrev:     'Input Mean <span class="math">&mu;<sub><i>i</i>&minus;1</sub></span>: current Gaussian parameter belief fed into U-Net <span class="math">&Psi;</span> and top belief highway',
+      enc8:       'Encoder 8&times;8 (3&times;3 Conv): extracts local structure (Ch0) and high-frequency noise (Ch1) from <span class="math">&mu;<sub><i>i</i>&minus;1</sub></span>',
+      down4:      'Downsample 4&times;4 (2&times;2 Pool): halves spatial resolution to double effective SNR',
+      bottleneck: 'Bottleneck 2&times;2 + Self-Attention: global 4-quadrant attention links distant parts of the image',
+      time:       'Fourier Time Embedding <span class="math"><i>t</i></span> &amp; FiLM: injects continuous time <span class="math"><i>t</i></span> and <span class="math">&gamma;(<i>t</i>)</span> scale/shift into every block',
+      up4:        'Decoder Up 4&times;4 + Skip: bilinearly upsamples global context and merges Encoder 4&times;4 details',
+      dec8:       'Decoder 8&times;8 + Skip &amp; I/O Concat: fuses fine edges with input-output shortcut to predict <span class="math"><span class="mhat">&epsilon;</span></span> &rarr; <span class="math"><span class="mhat"><i>x</i></span></span>',
+      skip8:      'Skip Connections (8&times;8 &amp; 4&times;4) + BFN Input-Output Concat: preserves crisp pixel structure across the U-Net',
+      skip4:      'Skip Connections (8&times;8 &amp; 4&times;4): routes high-resolution encoder maps directly to decoder',
+      xHat:       'Clean Prediction <span class="math"><span class="mhat"><i>x</i></span>(&theta;, <i>t</i>) = &mu;/&gamma; &minus; &radic;((1&minus;&gamma;)/&gamma;) <span class="mhat">&epsilon;</span></span>: context-aware estimate of the clean image',
+      bayes:      'Closed-Form Bayesian Update <span class="math"><i>h</i></span>: merges top belief <span class="math">&rho;&mu;</span> and noisy observation <span class="math">&alpha;<i>y</i></span> (no reverse SDE needed!)',
+      muNext:     'Updated Belief <span class="math">&mu;<sub><i>i</i></sub></span>: sharper Gaussian posterior with precision <span class="math">&rho;<sub><i>i</i></sub> = &rho;<sub><i>i</i>&minus;1</sub> + &alpha;<sub><i>i</i></sub></span>',
+    };
+    msg = map[f.mod] || '';
+  } else if (f.type === 'bayes') msg = 'Closed-Form Bayesian Update <span class="math"><i>h</i>(&theta;<sub><i>i</i>&minus;1</sub>, <i>y</i><sub><i>i</i></sub>, &alpha;<sub><i>i</i></sub>)</span>: exact conjugate precision-weighted average';
+  else if (f.type === 'net-shared') msg = 'Weight Sharing: all 3 steps reuse one U-Net <span class="math">&Psi;(&mu;, <i>t</i>)</span> conditioned on continuous time <span class="math"><i>t</i></span>';
+  else if (f.type === 'sched') msg = 'Accuracy Schedule <span class="math">&beta;(<i>t</i>) = &sigma;<sub>1</sub><sup>&minus;2<i>t</i></sup> &minus; 1</span>: precision grows exponentially so expected entropy drops linearly';
+  else if (f.type === 'img') msg = f.k === 0 ? 'Deterministic Prior <span class="math">&theta;<sub>0</sub> = {&mu;<sub>0</sub>=0, &rho;<sub>0</sub>=1}</span>: flat uniform gray with zero input variance' : f.k === 3 ? 'Final Output <span class="math"><span class="mhat"><i>x</i></span>(&theta;<sub>3</sub>, 1)</span>: clean generated image' : `Intermediate Belief Mean <span class="math">&mu;<sub>${f.k}</sub></span>`;
+  else if (f.type === 'tmod') {
+    const map = { eps: 'Unit Gaussian Noise <span class="math">&epsilon; ~ <i>N</i>(0, <i>I</i>)</span>', x0: 'Clean Training Image <span class="math"><i>x</i> &isin; [&minus;1, 1]<sup>8&times;8</sup></span>', time: 'Continuous Time <span class="math"><i>t</i> ~ <i>U</i>(0, 1)</span>', muT: 'One-Shot Marginal Sample <span class="math">&mu;<sub><i>t</i></sub> ~ <i>p</i><sub><i>F</i></sub>(&mu; | <i>x</i>; <i>t</i>)</span>', net: 'Trainable U-Net <span class="math">&Psi;(&mu;<sub><i>t</i></sub>, <i>t</i>) &rarr; <span class="mhat"><i>x</i></span>(&theta;, <i>t</i>)</span>', loss: 'Continuous-Time Loss <span class="math"><i>L</i><sup>&infin;</sup>(<i>x</i>)</span>: weighted MSE <span class="math">||<i>x</i> &minus; <span class="mhat"><i>x</i></span>||<sup>2</sup> / &sigma;<sub>1</sub><sup>2<i>t</i></sup></span>' };
+    msg = map[f.mod] || '';
+  }
+  if (msg) { topToast.innerHTML = msg; topToast.classList.add('show'); }
+  else topToast.classList.remove('show');
+}
+
+// ============================================================================
+// 7. ON-DEMAND MATHEMATICAL INSPECTION PANEL (Closed by default)
+// ============================================================================
+function miniGridHTML(grid, style, colorCls, spot) {
+  const is4 = grid.length === 4;
+  let html = `<div class="mini-grid-box ${is4 ? 'g4 ' : ''}${colorCls}">`;
+  for (let r = 0; r < grid.length; r++) {
+    for (let c = 0; c < grid[0].length; c++) {
+      const rgb = pixelRGB(grid[r][c], style);
+      const hl = !is4 && spot && spot.r === r && spot.c === c ? ' hl' : '';
+      html += `<div class="mg-px${hl}" data-pr="${r}" data-pc="${c}" style="background:${rgbA(rgb, 1)}" title="(${r},${c}): ${fmt(grid[r][c])}"></div>`;
+    }
+  }
+  return html + '</div>';
+}
+
+function kernelHTML(K, colorCls) {
+  let html = `<div class="mini-grid-box g3 ${colorCls} mono">`;
+  for (let r = 0; r < 3; r++) {
+    for (let c = 0; c < 3; c++) {
+      const v = K[r][c];
+      const bg = v >= 0 ? `rgba(88,196,221,${0.12 + 0.45 * Math.min(1, v * 2)})` : `rgba(252,98,85,${0.14 + 0.45 * Math.min(1, -v * 3)})`;
+      html += `<div class="num-cell" style="background:${bg};color:var(--ink)">${fmt(v)}</div>`;
+    }
+  }
+  return html + '</div>';
+}
+
+function gaussianBayesSVG(muPrev, rhoPrev, yVal, alpha, muNext, rhoNext, xTrue) {
+  const sw = 392, sh = 140, padL = 20, padR = 16, padT = 30, padB = 22;
+  const gw = sw - padL - padR, gh = sh - padT - padB;
+  const xMin = -1.6, xMax = 1.6;
+  const toX = v => padL + ((clamp(v, xMin, xMax) - xMin) / (xMax - xMin)) * gw;
+  const base = padT + gh;
+
+  const sPrev = 1 / Math.sqrt(rhoPrev), sY = 1 / Math.sqrt(alpha), sNext = 1 / Math.sqrt(rhoNext);
+  const maxPk = Math.max(gaussianPDF(0, 0, Math.max(0.12, sNext)), gaussianPDF(0, 0, Math.max(0.12, sY)), 0.45);
+  const curvePath = (mu, sig) => {
+    const es = Math.max(0.12, sig);
+    let d = '';
+    for (let i = 0; i <= 72; i++) {
+      const xv = xMin + (i / 72) * (xMax - xMin);
+      const yv = gaussianPDF(xv, mu, es) / maxPk;
+      d += `${i === 0 ? 'M' : 'L'}${toX(xv).toFixed(1)},${(base - clamp(yv, 0, 1) * (gh - 8)).toFixed(1)} `;
+    }
+    return d;
+  };
+
+  return `<svg class="curve-svg" width="${sw}" height="${sh}" viewBox="0 0 ${sw} ${sh}">
+    <line x1="${padL}" y1="${base}" x2="${sw - padR}" y2="${base}" stroke="rgba(148,163,184,0.28)" stroke-width="1"/>
+    <line x1="${toX(xTrue).toFixed(1)}" y1="${padT}" x2="${toX(xTrue).toFixed(1)}" y2="${base}" stroke="#58C4DD" stroke-width="1.2" stroke-dasharray="3 3"/>
+    <path d="${curvePath(muPrev, sPrev)}" fill="none" stroke="rgba(148,163,184,0.65)" stroke-width="1.6" stroke-dasharray="4 3"/>
+    <path d="${curvePath(yVal, sY)}" fill="none" stroke="#F4D348" stroke-width="1.6"/>
+    <path d="${curvePath(muNext, sNext)}" fill="none" stroke="#5CD0B3" stroke-width="2.3"/>
+    <circle cx="${toX(yVal).toFixed(1)}" cy="${base}" r="3.2" fill="#F4D348"/>
+    <circle cx="${toX(muNext).toFixed(1)}" cy="${base}" r="3.2" fill="#5CD0B3"/>
+    <text x="${padL}" y="16" fill="#94A3B8" font-size="10.5" font-family="monospace">-- Prior N(μ, ρ⁻¹)</text>
+    <text x="${padL + 138}" y="16" fill="#F4D348" font-size="10.5" font-family="monospace">— Obs y</text>
+    <text x="${padL + 206}" y="16" fill="#5CD0B3" font-size="10.5" font-family="monospace">— Posterior (sharper)</text>
+    <text x="${toX(-1).toFixed(1)}" y="${sh - 6}" fill="#64748B" font-size="9.5" text-anchor="middle" font-family="monospace">-1</text>
+    <text x="${toX(0).toFixed(1)}" y="${sh - 6}" fill="#64748B" font-size="9.5" text-anchor="middle" font-family="monospace">0</text>
+    <text x="${toX(1).toFixed(1)}" y="${sh - 6}" fill="#64748B" font-size="9.5" text-anchor="middle" font-family="monospace">+1</text>
+  </svg>`;
+}
+
+function renderPanel() {
+  const panel = document.getElementById('inspectPanel');
+  const titleEl = document.getElementById('panelTitle');
+  const bodyEl = document.getElementById('panelBody');
+  const sel = state.selected;
+
+  if (!sel) { panel.classList.remove('open'); return; }
+  panel.classList.add('open');
+
+  const { bfn, archStepIdx, spotPixel, trainT } = state;
+  const { r, c } = spotPixel;
+  const u = bfn.unets[archStepIdx];
+
+  if (sel.type === 'umod' && (sel.mod === 'enc8' || sel.mod === 'dec8')) {
+    const isEnc = sel.mod === 'enc8';
+    titleEl.innerHTML = `<span class="math" style="color:${isEnc ? 'var(--blue)' : 'var(--green)'}"><b>${isEnc ? 'Encoder 8×8 (3×3 Conv)' : 'Decoder 8×8 (+ Skip &amp; I/O Concat)'}</b></span>` +
+      `<span class="metric-pill mono">Step ${archStepIdx + 1} · t = ${u.t.toFixed(2)}</span>`;
+    bodyEl.innerHTML = `
+      <div class="matrix-eq">
+        <div class="mat-col">${kernelHTML(K_STRUCT, 'c-blue')}<div class="mat-cap math">Structure Kernel <b>K</b><sub>0</sub></div></div>
+        <span class="op-sym">&rarr;</span>
+        <div class="mat-col">${miniGridHTML(isEnc ? u.enc0 : u.dec8_0, isEnc && archStepIdx === 0 ? 'flat' : 'clean', 'c-blue', spotPixel)}<div class="mat-cap math">${isEnc ? 'Ch0 Smooth Structure' : 'Decoded Clean Structure'}</div></div>
+        <span class="op-sym">&middot;</span>
+        <div class="mat-col">${kernelHTML(K_NOISE, 'c-red')}<div class="mat-cap math">High-Freq Kernel <b>K</b><sub>1</sub></div></div>
+        <span class="op-sym">&rarr;</span>
+        <div class="mat-col">${miniGridHTML(isEnc ? u.enc1 : u.dec8_1, 'noise', 'c-red', spotPixel)}<div class="mat-cap math">${isEnc ? 'Ch1 Local Noise Map' : 'Predicted Noise Channel'}</div></div>
+      </div>
+      <div class="panel-foot">
+        <span>${isEnc ? 'The yellow 3×3 receptive field on μ highlights the exact spatial neighborhood convolved into each feature pixel.' : 'Per Section 7.2 of the BFN paper, the U-Net concatenates its raw input μ with the final decoder output before projecting to ε̂.'}</span>
+        <span class="mono" style="color:var(--blue)">3×3 Conv + SiLU</span>
+      </div>`;
+  } else if (sel.type === 'umod' && (sel.mod === 'down4' || sel.mod === 'up4')) {
+    const isDown = sel.mod === 'down4';
+    titleEl.innerHTML = `<span class="math" style="color:${isDown ? 'var(--blue)' : 'var(--teal)'}"><b>${isDown ? 'Downsample 4×4 (2×2 Avg Pool)' : 'Upsample 4×4 + Skip Fusion'}</b></span>`;
+    bodyEl.innerHTML = `
+      <div class="matrix-eq">
+        <div class="mat-col">${miniGridHTML(isDown ? u.down4_0 : u.up4_0, isDown && archStepIdx === 0 ? 'flat' : 'clean', 'c-teal', null)}<div class="mat-cap math">4×4 Structure Feature</div></div>
+        <span class="op-sym">&middot;</span>
+        <div class="mat-col">${miniGridHTML(isDown ? u.down4_1 : u.up4_1, 'noise', 'c-red', null)}<div class="mat-cap math">4×4 Noise Feature</div></div>
+      </div>
+      <div class="panel-foot">
+        <span>${isDown ? '2×2 pooling averages 4 neighboring pixels, boosting per-patch signal-to-noise ratio before global self-attention.' : 'Bilinear upsampling restores 4×4 spatial resolution and merges fine features arriving from the golden 4×4 Skip Connection.'}</span>
+      </div>`;
+  } else if (sel.type === 'umod' && sel.mod === 'bottleneck') {
+    titleEl.innerHTML = `<span class="math" style="color:var(--teal)"><b>Bottleneck 2×2 · Spatial Self-Attention</b> &mdash; softmax(<b>Q</b><b>K</b><sup>T</sup> / &radic;<i>d</i>)</span>`;
+    let mat = `<div class="mini-grid-box g4mat c-teal mono">`;
+    for (let i = 0; i < 4; i++) {
+      for (let j = 0; j < 4; j++) {
+        const w = u.attnW[i][j];
+        mat += `<div class="num-cell" data-ai="${i}" data-aj="${j}" style="background:rgba(92,208,179,${0.1 + 0.72 * w});color:var(--ink)">${w.toFixed(2)}</div>`;
+      }
+    }
+    mat += `</div>`;
+    bodyEl.innerHTML = `
+      <div class="matrix-eq">
+        <div class="mat-col">${mat}<div class="mat-cap math">4×4 Quadrant Attention Weights (hover cells to spotlight arcs!)</div></div>
+      </div>
+      <div class="panel-foot">
+        <span>All 4 quadrants (TL, TR, BL, BR) attend globally to each other — this is how &Psi; integrates cross-pixel context that independent <i>p</i><sub><i>I</i></sub> cannot see.</span>
+      </div>`;
+    bodyEl.querySelectorAll('[data-ai]').forEach(el => {
+      el.addEventListener('mouseenter', () => { state.hoverAttnCell = { i: +el.dataset.ai, j: +el.dataset.aj }; renderCanvas(); });
+      el.addEventListener('mouseleave', () => { state.hoverAttnCell = null; renderCanvas(); });
+    });
+  } else if (sel.type === 'umod' && sel.mod === 'time') {
+    titleEl.innerHTML = `<span class="math" style="color:var(--purple)"><b>Fourier Time Embedding &amp; FiLM Modulation</b> at <i>t</i> = ${u.t.toFixed(2)}</span>` +
+      `<span class="metric-pill mono">&gamma;(t) = ${u.g.toFixed(3)} · &alpha; = ${bfn.alphaChain[archStepIdx].toFixed(1)}</span>`;
+    bodyEl.innerHTML = `
+      <div class="matrix-eq">
+        <div class="mat-col">
+          <div class="mini-grid-box g4mat c-purple mono">${u.tEmb.map(v => `<div class="num-cell" style="background:rgba(197,156,224,0.16);color:var(--ink)">${fmt(v)}</div>`).join('')}</div>
+          <div class="mat-cap math">Fourier Features [sin &pi;<i>t</i>, cos &pi;<i>t</i>, sin 2&pi;<i>t</i>, cos 2&pi;<i>t</i>]</div>
+        </div>
+        <span class="op-sym">&rArr;</span>
+        <div class="mat-col">
+          <div class="metric-pill mono" style="color:var(--purple)">FiLM Scale (1 + &gamma;<sub>t</sub>) = ${u.filmGamma.toFixed(3)} &nbsp;&middot;&nbsp; Shift &beta;<sub>t</sub> = ${fmt(u.filmBeta)}</div>
+          <div class="mat-cap math">Modulates every U-Net ResBlock identically across all <i>t</i> &isin; [0, 1]</div>
+        </div>
+      </div>
+      <div class="panel-foot">
+        <span>One continuous-time U-Net handles every accuracy level &beta;(<i>t</i>) = &sigma;<sub>1</sub><sup>&minus;2<i>t</i></sup> &minus; 1 via time conditioning.</span>
+      </div>`;
+  } else if (sel.type === 'pixel' || sel.type === 'bayes' || (sel.type === 'umod' && (sel.mod === 'bayes' || sel.mod === 'muPrev' || sel.mod === 'muNext'))) {
+    const k = sel.type === 'bayes' ? sel.k : archStepIdx;
+    const rhoPrev = bfn.rhoChain[k], alpha = bfn.alphaChain[k], rhoNext = bfn.rhoChain[k + 1];
+    const mPrev = bfn.muChain[k][r][c], yVal = bfn.yChain[k][r][c], mNext = bfn.muChain[k + 1][r][c], xTrue = bfn.xClean[r][c];
+    const w1 = rhoPrev / rhoNext, w2 = alpha / rhoNext;
+
+    titleEl.innerHTML = `<span class="math" style="color:var(--teal)"><b>1D Conjugate Bayesian Update</b> &mdash; Pixel (${r}, ${c}) at Step ${k + 1}</span>` +
+      `<span class="metric-pill mono">&rho;: ${rhoPrev.toFixed(1)} + ${alpha.toFixed(1)} = ${rhoNext.toFixed(1)}</span>`;
+    bodyEl.innerHTML = `
+      <div class="matrix-eq">
+        ${gaussianBayesSVG(mPrev, rhoPrev, yVal, alpha, mNext, rhoNext, xTrue)}
+        <div class="mat-col" style="align-items:flex-start;gap:8px;max-width:520px">
+          <div class="math" style="font-size:15px;color:var(--ink)">
+            <span style="color:var(--teal)">&mu;<sub>${k + 1}</sub></span> =
+            <span class="frac"><span class="frac-num">${rhoPrev.toFixed(1)}(${fmt(mPrev)}) + ${alpha.toFixed(1)}(<span style="color:var(--yellow)">${fmt(yVal)}</span>)</span><span class="frac-den">${rhoPrev.toFixed(1)} + ${alpha.toFixed(1)}</span></span>
+            = <b class="mono" style="color:var(--teal)">${fmt(mNext)}</b>
+          </div>
+          <div class="mono" style="font-size:12px;color:var(--ink-dim)">
+            Prior weight: ${(w1 * 100).toFixed(1)}% &nbsp;&middot;&nbsp; Observation weight: ${(w2 * 100).toFixed(1)}% &nbsp;&middot;&nbsp; True x: <span style="color:var(--blue)">${fmt(xTrue)}</span>
+          </div>
+          <div style="font-size:12px;color:var(--muted)">
+            Unlike Diffusion's reverse SDE step, BFN updates parameters via exact Gaussian conjugation (&rho;<sub>next</sub> = &rho; + &alpha;), shrinking &sigma; from ${(1 / Math.sqrt(rhoPrev)).toFixed(3)} to ${(1 / Math.sqrt(rhoNext)).toFixed(3)}.
+          </div>
+        </div>
+      </div>
+      <div class="panel-foot">
+        <span>Click any pixel on any 8&times;8 grid to track its exact 1D Gaussian posterior sharpening.</span>
+        <span class="mono" style="color:var(--teal)">Additive precisions &rArr; simulation-free training!</span>
+      </div>`;
+  } else if (sel.type === 'net-shared' || (sel.type === 'umod' && (sel.mod === 'xHat' || sel.mod === 'skip8' || sel.mod === 'skip4')) || (sel.type === 'tmod' && sel.mod === 'net')) {
+    const isTrain = state.mode === 'train';
+    const k = sel.type === 'net-shared' ? sel.k : archStepIdx;
+    const t = isTrain ? trainT : T_ANCHORS[k];
+    const g = gammaAt(t);
+    const tr = isTrain ? bfn.evalTrain(t) : null;
+    const muGrid = isTrain ? tr.muT : bfn.muChain[k];
+    const xHatGrid = isTrain ? tr.xHat : bfn.xHatChain[k];
+    const epsGrid = isTrain ? tr.epsHat : bfn.epsHatChain[k];
+
+    titleEl.innerHTML = `<span class="math" style="color:var(--green)"><b>U-Net Output Reparameterization (Eq. 84)</b>: <span class="mhat"><b><i>x</i></b></span> = <b>&mu;</b>/&gamma; &minus; &radic;((1&minus;&gamma;)/&gamma;) <span class="mhat"><b>&epsilon;</b></span></span>` +
+      `<span class="metric-pill mono">t = ${t.toFixed(2)} · &gamma;(t) = ${g.toFixed(3)}</span>`;
+    bodyEl.innerHTML = `
+      <div class="matrix-eq">
+        <div class="mat-col">${miniGridHTML(muGrid, (!isTrain && k === 0) ? 'flat' : 'image', 'c-teal', spotPixel)}<div class="mat-cap math">Input Mean <b>&mu;</b></div></div>
+        <span class="op-sym">&rarr;</span>
+        <div class="mat-col">${miniGridHTML(epsGrid, 'noise', 'c-red', spotPixel)}<div class="mat-cap math">U-Net Output <span class="mhat"><b>&epsilon;</b></span>(<b>&theta;</b>, <i>t</i>)</div></div>
+        <span class="op-sym">&rarr;</span>
+        <div class="mat-col">${miniGridHTML(xHatGrid, 'clean', 'c-green', spotPixel)}<div class="mat-cap math">Clipped Clean <span class="mhat"><b><i>x</i></b></span> &isin; [&minus;1, 1]</div></div>
+      </div>
+      <div class="panel-foot">
+        <span>The U-Net predicts noise <span class="math"><span class="mhat"><b>&epsilon;</b></span></span> (just like Diffusion!), then converts it into a clean data prediction <span class="math"><span class="mhat"><b><i>x</i></b></span></span> that parameterizes the receiver <span class="math"><i>N</i>(<span class="mhat"><b><i>x</i></b></span>, &alpha;<sup>&minus;1</sup><b>I</b>)</span>.</span>
+        <span class="mono" style="color:var(--yellow)">MSE(x̂, x) = ${mseGrid(bfn.xClean, xHatGrid).toFixed(4)}</span>
+      </div>`;
+  } else if (sel.type === 'tmod') {
+    const tr = bfn.evalTrain(trainT);
+    titleEl.innerHTML = `<span class="math" style="color:var(--red)"><b>Continuous-Time Training (Algorithm 2)</b> at <i>t</i> = ${trainT.toFixed(2)}</span>` +
+      `<span class="metric-pill mono">Weight = &minus;ln(&sigma;<sub>1</sub>)/&sigma;<sub>1</sub><sup>2t</sup> = ${tr.weight.toFixed(2)}</span>`;
+    bodyEl.innerHTML = `
+      <div class="matrix-eq">
+        <div class="mat-col">${miniGridHTML(bfn.xClean, 'clean', 'c-blue', spotPixel)}<div class="mat-cap math">Target <b><i>x</i></b> (&times;${tr.g.toFixed(2)})</div></div>
+        <span class="op-sym">+</span>
+        <div class="mat-col">${miniGridHTML(bfn.trainEps, 'noise', 'c-red', spotPixel)}<div class="mat-cap math">Noise <b>&epsilon;</b> (&times;${tr.stdMu.toFixed(2)})</div></div>
+        <span class="op-sym">=</span>
+        <div class="mat-col">${miniGridHTML(tr.muT, 'image', 'c-teal', spotPixel)}<div class="mat-cap math">One-Shot <b>&mu;</b><sub><i>t</i></sub></div></div>
+        <span class="op-sym">&rarr;</span>
+        <div class="mat-col">${miniGridHTML(tr.xHat, 'clean', 'c-green', spotPixel)}<div class="mat-cap math">Pred <span class="mhat"><b><i>x</i></b></span> (L<sup>&infin;</sup> = ${tr.lossInf.toFixed(2)})</div></div>
+      </div>
+      <div class="panel-foot">
+        <span>Taking the <i>n</i> &rarr; &infin; limit of the discrete KL loss yields a simple weighted MSE without simulating any forward chain (Eq. 101).</span>
+        <span class="mono" style="color:var(--red)">Pixel (${r},${c}): μ_t = ${fmt(tr.muT[r][c])}, x̂ = ${fmt(tr.xHat[r][c])}</span>
+      </div>`;
+  } else {
+    titleEl.innerHTML = `<span class="math" style="color:var(--purple)"><b>Continuous Accuracy Schedule</b> &beta;(<i>t</i>) = &sigma;<sub>1</sub><sup>&minus;2<i>t</i></sup> &minus; 1 (&sigma;<sub>1</sub> = ${SIGMA_1})</span>` +
+      `<span class="metric-pill mono">Final MSE = ${bfn.finalMSE.toFixed(4)}</span>`;
+    bodyEl.innerHTML = `
+      <div class="matrix-eq">
+        ${[0, 1, 2, 3].map(idx => {
+          const g = idx === 3 ? bfn.xFinal : bfn.muChain[idx];
+          const st = idx === 0 ? 'flat' : (idx === 3 ? 'clean' : 'image');
+          const cls = idx === 3 ? 'c-green' : 'c-teal';
+          const cap = idx === 0 ? '<b>&mu;</b><sub>0</sub>=0 (&rho;=1)' : idx === 3 ? '<span class="mhat"><b><i>x</i></b></span>(<b>&theta;</b><sub>3</sub>,1)' : `<b>&mu;</b><sub>${idx}</sub> (&rho;=${bfn.rhoChain[idx].toFixed(1)})`;
+          return `<div class="mat-col">${miniGridHTML(g, st, cls, spotPixel)}<div class="mat-cap math">${cap}</div></div>`;
+        }).join('<span class="op-sym">&rarr;</span>')}
+      </div>
+      <div class="panel-foot">
+        <span>Because &rho;(<i>t</i>) = &sigma;<sub>1</sub><sup>&minus;2<i>t</i></sup> grows exponentially, the differential entropy <i>H</i>(<i>p</i><sub><i>I</i></sub>) decreases linearly with <i>t</i>.</span>
+        <span class="mono" style="color:var(--blue)">Max Input Var = 0.25 vs 1.0 in Diffusion</span>
+      </div>`;
+  }
+
+  bodyEl.querySelectorAll('.mg-px').forEach(el => {
+    el.addEventListener('click', () => {
+      state.spotPixel = { r: parseInt(el.dataset.pr, 10), c: parseInt(el.dataset.pc, 10) };
+      rebuildLabels(); renderCanvas(); renderPanel();
+    });
+  });
+}
+
+// ============================================================================
+// 8. POINTER & CONTROL INTERACTIONS
+// ============================================================================
+function hitTest(lx, ly) {
+  for (let i = hitTargets.length - 1; i >= 0; i--) {
+    const t = hitTargets[i];
+    if (Math.abs(lx - t.x) <= t.rx && Math.abs(ly - t.y) <= t.ry) {
+      if (t.imgGrid) {
+        const sz = t.gridSize || 76;
+        const gy = t.y + (t.gridYOffset || 0);
+        const rx = lx - (t.x - sz / 2);
+        const ry = ly - (gy - sz / 2);
+        if (rx >= 0 && rx <= sz && ry >= 0 && ry <= sz) {
+          const c = clamp(Math.floor((rx / sz) * N), 0, N - 1);
+          const r = clamp(Math.floor((ry / sz) * N), 0, N - 1);
+          return { type: 'pixel', r, c, parent: t };
+        }
+      }
+      return t;
+    }
+  }
+  return null;
+}
+
+function handleSelect(hit) {
+  if (!hit) { state.selected = null; state.hoverAttnCell = null; renderCanvas(); renderPanel(); return; }
+  if (hit.type === 'trainT') { state.trainT = hit.tVal; rebuildLabels(); renderCanvas(); renderPanel(); return; }
+  if (hit.type === 'pixel') {
+    state.spotPixel = { r: hit.r, c: hit.c };
+    state.selected = { type: 'pixel', r: hit.r, c: hit.c };
+    rebuildLabels(); renderCanvas(); renderPanel();
+    return;
+  }
+  const same = state.selected && JSON.stringify(state.selected) === JSON.stringify(hit);
+  state.selected = same ? null : hit;
+  state.hoverAttnCell = null;
+  renderCanvas(); renderPanel();
+}
+
+function canvasPoint(e) {
+  const rect = canvas.getBoundingClientRect();
+  return [((e.clientX - rect.left) / rect.width) * W, ((e.clientY - rect.top) / rect.height) * H];
+}
+
+canvas.addEventListener('mousemove', e => {
+  const [lx, ly] = canvasPoint(e);
+  const hit = hitTest(lx, ly);
+  canvas.style.cursor = hit ? 'pointer' : 'default';
+  if (JSON.stringify(state.hover) !== JSON.stringify(hit)) { state.hover = hit; renderCanvas(); }
+});
+canvas.addEventListener('mouseleave', () => { if (state.hover) { state.hover = null; renderCanvas(); } });
+canvas.addEventListener('click', e => { const [lx, ly] = canvasPoint(e); handleSelect(hitTest(lx, ly)); });
+
+document.getElementById('modeTabs').addEventListener('click', e => {
+  const btn = e.target.closest('button[data-mode]');
+  if (!btn) return;
+  state.mode = btn.dataset.mode;
+  state.selected = null; state.hover = null; state.hoverAttnCell = null;
+  syncHeaderUI(); rebuildLabels(); renderCanvas(); renderPanel();
+});
+
+document.getElementById('btnPreset').addEventListener('click', () => {
+  state.presetIdx = (state.presetIdx + 1) % PRESETS.length;
+  state.bfn = solveBFN(state.presetIdx, state.noiseSeed);
+  state.spotPixel = state.presetIdx === 0 ? { r: 1, c: 1 } : state.presetIdx === 1 ? { r: 0, c: 3 } : { r: 3, c: 3 };
+  syncHeaderUI(); rebuildLabels(); renderCanvas(); renderPanel();
+});
+
+document.getElementById('btnNoise').addEventListener('click', () => {
+  state.noiseSeed = (state.noiseSeed * 1664525 + 1013904223) >>> 0;
+  state.bfn = solveBFN(state.presetIdx, state.noiseSeed);
+  rebuildLabels(); renderCanvas(); renderPanel();
+});
+
+document.getElementById('btnPlay').addEventListener('click', () => {
+  state.playing = !state.playing;
+  syncHeaderUI();
+});
+
+document.getElementById('btnClose').addEventListener('click', () => {
+  state.selected = null; state.hoverAttnCell = null; renderCanvas(); renderPanel();
+});
+
+window.addEventListener('keydown', e => {
+  if (e.key === 'Escape') { state.selected = null; state.hoverAttnCell = null; renderCanvas(); renderPanel(); }
+});
+
+window.setAppState = (opts = {}) => {
+  if (opts.presetIdx !== undefined) state.presetIdx = opts.presetIdx;
+  if (opts.noiseSeed !== undefined) state.noiseSeed = opts.noiseSeed;
+  if (opts.presetIdx !== undefined || opts.noiseSeed !== undefined) state.bfn = solveBFN(state.presetIdx, state.noiseSeed);
+  if (opts.mode !== undefined) state.mode = opts.mode === 'infer' ? 'infer' : 'train';
+  if (opts.archStepIdx !== undefined) state.archStepIdx = opts.archStepIdx;
+  if (opts.trainT !== undefined) state.trainT = opts.trainT;
+  if (opts.spotPixel !== undefined) state.spotPixel = opts.spotPixel;
+  if (opts.playing !== undefined) state.playing = opts.playing;
+  if (opts.clock !== undefined) state.clock = opts.clock;
+  if (opts.selected !== undefined) state.selected = opts.selected;
+  syncHeaderUI(); rebuildLabels(); renderCanvas(); renderPanel();
+};
+
+// ============================================================================
+// 9. ANIMATION LOOP (Only redraws canvas; HTML labels stay rock-solid!)
+// ============================================================================
+let lastTs = performance.now();
+function loop(ts) {
+  const dt = Math.min(0.05, (ts - lastTs) / 1000);
+  lastTs = ts;
+  if (state.playing) {
+    state.clock = (state.clock + dt * 0.95) % 6;
+    renderCanvas();
+  }
+  requestAnimationFrame(loop);
+}
+
+syncHeaderUI();
+rebuildLabels();
+renderCanvas();
+renderPanel();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

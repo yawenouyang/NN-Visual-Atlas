@@ -386,9 +386,8 @@
 
     <div class="controls">
       <div class="pill-group" id="modeTabs">
-        <button data-mode="arch" class="active" type="button">1. Architecture</button>
-        <button data-mode="train" type="button">2. Training</button>
-        <button data-mode="infer" type="button">3. Inference</button>
+        <button data-mode="train" class="active" type="button">1. Training</button>
+        <button data-mode="infer" type="button">2. Inference</button>
       </div>
       <div class="pill-group purple" id="pathTabs">
         <button data-curved="0" class="active" type="button">Straight Flow (Rectified)</button>
@@ -647,7 +646,7 @@ const rgbA = (c, a = 1) => a >= 0.999 ? `rgb(${c[0]},${c[1]},${c[2]})` : `rgba($
 const fmt  = v => (v >= 0 ? `+${v.toFixed(2)}` : v.toFixed(2));
 
 const state = {
-  mode: 'arch',       // 'arch' | 'train' | 'infer'
+  mode: 'train',      // 'train' | 'infer'
   presetIdx: 0,
   noiseSeed: 42,
   curved: false,      // false = Straight Rectified Flow, true = Curved Path comparison
@@ -663,9 +662,8 @@ const state = {
 };
 
 function normalizeMode(m) {
-  if (m === 'field') return 'arch';
-  if (m === 'chain') return 'infer';
-  return (m === 'arch' || m === 'train' || m === 'infer') ? m : 'arch';
+  if (m === 'chain' || m === 'infer') return 'infer';
+  return 'train';
 }
 
 window.setAppState = (opts = {}) => {
@@ -1971,7 +1969,7 @@ function renderPanel() {
       </div>
       <div class="panel-foot">
         <span class="metric-pill">CFM Velocity Loss <span class="math" style="color:var(--yellow)">&Vert;<i>v</i><sub><i>&theta;</i></sub> &minus; <i>u</i>&Vert;<sup>2</sup></span> = <b class="mono" style="color:var(--green)">${loss.toFixed(4)}</b></span>
-        ${state.mode === 'infer' ? `<button id="btnDiveField" class="btn-ghost accent" type="button">Switch to 1. Architecture (2D Field &amp; Few-Step Ablation) →</button>` : ''}
+        <span style="color:var(--muted)">One weight-shared velocity field <span class="math"><i>v</i><sub><i>&theta;</i></sub>(<i>x</i><sub><i>t</i></sub>, <i>t</i>)</span> drives every ODE step</span>
       </div>
     `;
 
@@ -1983,8 +1981,6 @@ function renderPanel() {
         rebuildLabels(); renderCanvas(); renderPanel();
       });
     });
-    const btn = document.getElementById('btnDiveField');
-    if (btn) btn.addEventListener('click', () => { state.fieldStepIdx = k; state.selected = null; switchMode('arch'); });
     return;
   }
 
@@ -2110,7 +2106,7 @@ function syncHeaderUI() {
       <span style="color:var(--green)"><span class="mhat"><i>x</i></span><sub>1</sub></span>
     `;
     eqHint.innerHTML = 'Click any pixel, top path, Euler node &oplus;, or shared velocity net <span class="math"><i>v</i><sub><i>&theta;</i></sub></span> to inspect the math';
-    pathTabs.style.display = 'none';
+    pathTabs.style.display = 'inline-flex';
   }
 
   document.querySelectorAll('#modeTabs button').forEach(b => {

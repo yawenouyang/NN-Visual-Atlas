@@ -449,9 +449,8 @@
 
     <div class="controls">
       <div class="pill-group" id="modeTabs">
-        <button data-mode="arch" class="active" type="button">1. Architecture</button>
-        <button data-mode="train" type="button">2. Training</button>
-        <button data-mode="infer" type="button">3. Inference</button>
+        <button data-mode="train" class="active" type="button">1. Training</button>
+        <button data-mode="infer" type="button">2. Inference</button>
       </div>
       <div class="pill-group purple" id="stepTabs">
         <button data-step="3" type="button">t = 3</button>
@@ -914,7 +913,7 @@ const rgbA = (c, a = 1) => a >= 0.999 ? `rgb(${c[0]},${c[1]},${c[2]})` : `rgba($
 const fmt  = v => (v >= 0 ? `+${v.toFixed(2)}` : v.toFixed(2));
 
 const state = {
-  mode: 'arch',        // 'arch' | 'train' | 'infer'
+  mode: 'train',       // 'train' | 'infer'
   fadeAlpha: 1,        // smooth 0 -> 1 fade on mode switch
   presetIdx: 0,
   noiseSeed: 42,
@@ -940,7 +939,7 @@ window.setAppState = (opts = {}) => {
   state.diff = solveDiffusion(state.presetIdx, state.noiseSeed, state.sampler, state.skipOn);
 
   if (opts.mode !== undefined) {
-    const modeMap = { unet: 'arch', chain: 'infer' };
+    const modeMap = { unet: 'train', arch: 'train', chain: 'infer' };
     state.mode = modeMap[opts.mode] || opts.mode;
     state.fadeAlpha = 1;
   }
@@ -2485,7 +2484,6 @@ function renderPanel() {
           <span class="metric-pill">DDPM Loss <span class="math" style="color:var(--yellow)">&Vert;<i>&epsilon;</i> &minus; <span class="mhat"><i>&epsilon;</i></span><sub><i>&theta;</i></sub>&Vert;<sup>2</sup></span> = <b class="mono" style="color:${curMSE < 0.1 ? 'var(--green)' : 'var(--red)'}">${curMSE.toFixed(4)}</b></span>
           <span style="font-size:12px;color:var(--muted)">All 3 steps share one parameter set θ — model size is independent of T</span>
         </div>
-        ${state.mode === 'infer' ? `<button id="btnDiveUNet" class="btn-ghost accent" type="button">Inspect U-Net at t = ${t} →</button>` : ''}
       </div>
     `;
 
@@ -2497,14 +2495,6 @@ function renderPanel() {
         syncHeaderUI(); rebuildLabels(); renderCanvas(); renderPanel();
       });
     });
-    const diveBtn = document.getElementById('btnDiveUNet');
-    if (diveBtn) {
-      diveBtn.addEventListener('click', () => {
-        state.unetStep = t;
-        state.selected = null;
-        switchMode('arch');
-      });
-    }
     return;
   }
 
@@ -2649,7 +2639,6 @@ function renderPanel() {
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
             <button id="btnTrainResample" class="btn-ghost" type="button">Resample ε (#${state.noiseSeed})</button>
-            <button id="btnTrainDiveArch" class="btn-ghost accent" type="button">Open "1. Architecture" U-Net →</button>
           </div>
         </div>
       `;
@@ -2666,13 +2655,6 @@ function renderPanel() {
         state.noiseSeed += 17;
         state.diff = solveDiffusion(state.presetIdx, state.noiseSeed, state.sampler, state.skipOn);
         rebuildLabels(); renderCanvas(); renderPanel();
-      });
-    }
-    const archBtn = document.getElementById('btnTrainDiveArch');
-    if (archBtn) {
-      archBtn.addEventListener('click', () => {
-        state.selected = null;
-        switchMode('arch');
       });
     }
     return;
